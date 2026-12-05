@@ -1710,7 +1710,7 @@ final readonly class CreateRecordDraftTool implements ToolInterface, ToolEffectI
         $pattern = $this->flag($config['opacity'] ?? false) ? '/^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/' : '/^#[0-9A-Fa-f]{6}$/';
         $text    = is_string($value) ? trim($value) : null;
         if ($text === null || ($text !== '' && preg_match($pattern, $text) !== 1)) {
-            return sprintf('Refused: the value for "%s" must be a hexadecimal colour such as #2f99a4.', $column);
+            return sprintf('Refused: the value for "%s" must be a hexadecimal colour such as #2563eb.', $column);
         }
 
         return [$text, $text];

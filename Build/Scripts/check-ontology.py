@@ -582,7 +582,7 @@ def diagram(bundle: Bundle, concept: str) -> list[str] | None:
         "flowchart LR",
         *nodes,
         *edges,
-        "  classDef focus fill:#2F99A4,stroke:#15585E,color:#ffffff",
+        "  classDef focus fill:#2563EB,stroke:#15171C,color:#ffffff",
         "  class c focus",
     ]
 

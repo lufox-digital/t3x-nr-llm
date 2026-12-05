@@ -1,0 +1,1 @@
+- The DDEV landing page uses the Lufox design (Lufox logo, palette, Manrope and IBM Plex Sans, Material Symbols Rounded icons, light and dark scheme). The documentation diagrams, the ontology diagram highlight, the backend overview, analytics and playground accents and the two single-colour dashboard bar charts switch from the Netresearch teal to Lufox blue.

@@ -90,7 +90,7 @@ final readonly class ToolUsageByNameDataProvider implements ChartDataProviderInt
             'datasets' => [
                 [
                     'label'           => $datasetLabel,
-                    'backgroundColor' => array_fill(0, count($data), '#2F99A4'),
+                    'backgroundColor' => array_fill(0, count($data), '#3B82F6'),
                     'data'            => $data,
                 ],
             ],

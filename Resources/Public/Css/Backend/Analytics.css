@@ -7,11 +7,12 @@
    by html[data-color-scheme], and light-dark() follows it. Analytics.js
    resolves each token through a computed `color` before handing it to
    Chart.js, which cannot evaluate light-dark() itself. Series are graphics,
-   so 3:1 applies: #257880 is 5.2:1 and #b25e00 4.7:1 on white (the former
-   #2f99a4 / #e8a33d were 3.4:1 / 2.2:1). */
+   so 3:1 applies: Lufox blue #2563EB is 5.2:1 and #b25e00 4.7:1 on white (the
+   former #2f99a4 / #e8a33d were 3.4:1 / 2.2:1); in dark, #60A5FA is 6.0:1 on
+   #262626. */
 .nrllm-analytics {
-    --nrllm-chart-series-1: light-dark(#257880, #43b3bd);
-    --nrllm-chart-series-1-fill: light-dark(rgba(37, 120, 128, .15), rgba(67, 179, 189, .2));
+    --nrllm-chart-series-1: light-dark(#2563EB, #60A5FA);
+    --nrllm-chart-series-1-fill: light-dark(rgba(37, 99, 235, .15), rgba(96, 165, 250, .2));
     --nrllm-chart-series-2: light-dark(#b25e00, #f0b45c);
     --nrllm-chart-text: var(--typo3-text-color-base);
     --nrllm-chart-grid: light-dark(rgba(0, 0, 0, .1), rgba(255, 255, 255, .12));

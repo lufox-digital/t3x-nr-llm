@@ -41,7 +41,7 @@ flowchart LR
   c -->|"verifiedBy"| n9
   c -->|"verifiedBy"| n10
   n11 -->|"uses"| c
-  classDef focus fill:#2F99A4,stroke:#15585E,color:#ffffff
+  classDef focus fill:#2563EB,stroke:#15171C,color:#ffffff
   class c focus
 ```
 

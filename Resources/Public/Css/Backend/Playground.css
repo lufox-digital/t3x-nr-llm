@@ -18,8 +18,8 @@
     --pg-text: var(--typo3-text-color-base);
     --pg-muted: color-mix(in srgb, var(--typo3-text-color-base), transparent 35%);
     --pg-primary: var(--typo3-text-color-primary);
-    /* Brand teal and orange as text: 8.1:1 / 5.2:1 on white, 8.9:1 / 8.9:1 on #141414. */
-    --pg-teal: light-dark(#15585e, #5fc6d2);
+    /* Lufox blue and orange as text: 5.2:1 / 5.2:1 on white, 7.3:1 / 8.9:1 on #141414. */
+    --pg-blue: light-dark(#2563EB, #60A5FA);
     --pg-brand: light-dark(#a85800, #ff9e33);
     --pg-ok: var(--typo3-text-color-success);
     --pg-warn: var(--typo3-text-color-warning);
@@ -202,7 +202,7 @@
 
 .nrllm-pg-slrow.is-active {
     background: var(--pg-surface);
-    border-left-color: var(--pg-teal);
+    border-left-color: var(--pg-blue);
 }
 
 /* Step icons are filled discs with a glyph on them, so each kind takes a core
@@ -286,7 +286,7 @@
 .nrllm-pg-dh-metric {
     font-size: 11px;
     font-family: var(--pg-mono);
-    color: var(--pg-teal);
+    color: var(--pg-blue);
     font-variant-numeric: tabular-nums;
 }
 
@@ -317,8 +317,8 @@
 }
 
 .nrllm-pg-tab[aria-selected="true"] {
-    color: var(--pg-teal);
-    border-bottom-color: var(--pg-teal);
+    color: var(--pg-blue);
+    border-bottom-color: var(--pg-blue);
 }
 
 .nrllm-pg-tabpane {

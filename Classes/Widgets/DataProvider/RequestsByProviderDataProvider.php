@@ -89,7 +89,7 @@ final readonly class RequestsByProviderDataProvider implements ChartDataProvider
                 [
                     'label'           => 'Requests',
                     'data'            => $data,
-                    'backgroundColor' => array_fill(0, count($data), '#2F99A4'),
+                    'backgroundColor' => array_fill(0, count($data), '#3B82F6'),
                 ],
             ],
         ];

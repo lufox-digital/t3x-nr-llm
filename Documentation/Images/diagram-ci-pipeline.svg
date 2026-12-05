@@ -2,13 +2,13 @@
      aria-label="A push or pull request fans out into static analysis, the test matrix, security checks and documentation rendering; a subset of the resulting contexts is required by the branch ruleset, and the merge queue re-runs them before the merge lands.">
   <style>
     .box   { fill: #ffffff; stroke: #c9ccd2; stroke-width: 1.5; rx: 6; }
-    .key   { fill: #ffffff; stroke: #2F99A4; stroke-width: 2; rx: 6; }
+    .key   { fill: #ffffff; stroke: #2563EB; stroke-width: 2; rx: 6; }
     .band  { fill: #f4f6f7; stroke: #dfe3e6; stroke-width: 1; rx: 6; }
     .h     { font: 600 12px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #24262b; }
     .t     { font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #24262b; }
     .s     { font: 11px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #595A62; }
     .m     { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #595A62; }
-    .a     { font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #2F99A4; }
+    .a     { font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #2563EB; }
     .arrow { stroke: #595A62; stroke-width: 1.5; fill: none; marker-end: url(#a); }
   </style>
   <defs>

@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="760" height="470" viewBox="0 0 760 470" role="img"
      aria-label="Sequence: the application sends a chat request with tool definitions, the model answers with tool calls, the tool gate admits or denies each call, the application executes the admitted ones and returns their results, and the model produces the final answer.">
   <style>
-    .lane  { fill: #ffffff; stroke: #2F99A4; stroke-width: 2; rx: 6; }
+    .lane  { fill: #ffffff; stroke: #2563EB; stroke-width: 2; rx: 6; }
     .life  { stroke: #c9ccd2; stroke-width: 1.5; stroke-dasharray: 4 4; }
     .h     { font: 600 12px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #24262b; }
     .t     { font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #24262b; }
     .s     { font: 11px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #595A62; }
-    .m     { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #2F99A4; }
+    .m     { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #2563EB; }
     .arrow { stroke: #595A62; stroke-width: 1.5; fill: none; marker-end: url(#a); }
-    .loop  { fill: none; stroke: #2F99A4; stroke-width: 1.5; stroke-dasharray: 5 4; rx: 6; }
+    .loop  { fill: none; stroke: #2563EB; stroke-width: 1.5; stroke-dasharray: 5 4; rx: 6; }
   </style>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
