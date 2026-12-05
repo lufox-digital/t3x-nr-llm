@@ -27,7 +27,7 @@ $currentColorIcon = static fn (string $file): array => [
 ];
 
 // TYPO3 v14 ships a redesigned backend: use the flat, three-color icons that
-// adapt via currentColor. v13 uses the full-bleed teal-tile variants that match
+// adapt via currentColor. v13 uses the full-bleed blue Lufox tile variants that match
 // the classic module menu; those carry fixed fills, so `<img>` renders them
 // correctly in either scheme.
 $moduleIcon = (new Typo3Version())->getMajorVersion() >= 14
