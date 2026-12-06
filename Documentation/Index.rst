@@ -9,7 +9,7 @@
 LLM Foundation
 ==============
 
-.. image:: /Images/netresearch-underline.svg
+.. image:: /Images/lufox-underline.svg
    :alt:
    :width: 200px
    :class: no-border
@@ -193,7 +193,7 @@ provider credentials centrally.
 
    .. card:: [n] A Lufox extension
 
-      .. image:: /Images/netresearch-underline.svg
+      .. image:: /Images/lufox-underline.svg
          :alt:
          :width: 120px
          :class: no-border
