@@ -1,0 +1,1 @@
+- `composer ci:test:php:cgl` runs the code-style check before the changelog fragment check, so on a fresh clone without `composer install` it installs the dependencies first instead of exiting with 127.
