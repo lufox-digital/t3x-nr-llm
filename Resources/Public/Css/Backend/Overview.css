@@ -25,8 +25,8 @@
        inside muted text would fade twice (2.6:1 measured). Same mix, anchored. */
     --nrllm-ov-muted: color-mix(in srgb, var(--typo3-text-color-base), transparent 35%);
     --nrllm-ov-primary: var(--typo3-text-color-primary);
-    /* Orange as text: 5.2:1 on white, 8.9:1 on #141414 (#ff8700 is 2.4:1 on white). */
-    --nrllm-ov-brand: light-dark(#a85800, #ff9e33);
+    /* Lufox blue as text: #2563EB is 5.2:1 on white, #60A5FA 7.3:1 on #141414. */
+    --nrllm-ov-brand: light-dark(#2563EB, #60A5FA);
     --nrllm-ov-ok-bd: var(--typo3-state-success-bg);
     --nrllm-ov-ok-fg: var(--typo3-state-success-color);
     --nrllm-ov-ok-tx: var(--typo3-surface-container-success-text);
@@ -42,11 +42,13 @@
     --nrllm-ov-code-bg: var(--typo3-surface-container-base);
     --nrllm-ov-radius: 6px;
 
-    /* Teal carries data (sparkline heights, provider bar lengths), so it needs
-       3:1 against the card and the bar track. #2f99a4 reached 2.87:1 on the
-       14.3 light track; #257880 in light gives >= 4.37:1, #2f99a4 in dark
-       >= 4.44:1 (13.4.35 and 14.3.7, card and track). */
-    --nrllm-ov-teal: light-dark(#257880, #2f99a4);
+    /* The bar colour carries data (sparkline heights, provider bar lengths), so
+       it needs 3:1 against the card and the bar track. The former teal #2f99a4
+       reached 2.87:1 on the 14.3 light track; #257880 in light gave >= 4.37:1,
+       #2f99a4 in dark >= 4.44:1 (13.4.35 and 14.3.7, card and track). Lufox
+       blue #2563EB is darker than #257880 and #60A5FA lighter than #2f99a4, so
+       both keep at least those ratios. */
+    --nrllm-ov-bar: light-dark(#2563EB, #60A5FA);
 }
 
 .nrllm-ov-sub {
@@ -140,7 +142,7 @@
 .nrllm-ov-spark-bar {
     flex: 1;
     min-height: 2px;
-    background: var(--nrllm-ov-teal);
+    background: var(--nrllm-ov-bar);
     border-radius: 2px 2px 0 0;
 }
 
@@ -176,7 +178,7 @@
 .nrllm-ov-bar-fill {
     display: block;
     height: 100%;
-    background: var(--nrllm-ov-teal);
+    background: var(--nrllm-ov-bar);
     border-radius: 4px;
 }
 

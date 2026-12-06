@@ -45,7 +45,7 @@ flowchart LR
   n11 -->|"partOf"| c
   n12 -->|"partOf"| c
   n13 -->|"partOf"| c
-  classDef focus fill:#2F99A4,stroke:#15585E,color:#ffffff
+  classDef focus fill:#2563EB,stroke:#15171C,color:#ffffff
   class c focus
 ```
 

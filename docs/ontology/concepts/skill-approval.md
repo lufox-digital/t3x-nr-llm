@@ -22,7 +22,7 @@ flowchart LR
   n1["Skill"]
   c -->|"approves"| n1
   n1 -->|"constrainedBy"| c
-  classDef focus fill:#2F99A4,stroke:#15585E,color:#ffffff
+  classDef focus fill:#2563EB,stroke:#15171C,color:#ffffff
   class c focus
 ```
 

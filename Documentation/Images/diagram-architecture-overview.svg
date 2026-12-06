@@ -2,12 +2,12 @@
      aria-label="Consuming extensions call the nr-llm service layer, which resolves a Configuration to a Model to a Provider and reaches the LLM API through the middleware pipeline.">
   <style>
     .panel { fill: #ffffff; stroke: #c9ccd2; stroke-width: 1.5; rx: 6; }
-    .tier  { fill: #ffffff; stroke: #2F99A4; stroke-width: 2; }
+    .tier  { fill: #ffffff; stroke: #2563EB; stroke-width: 2; }
     .band  { fill: #f4f6f7; stroke: #dfe3e6; stroke-width: 1; }
     .t     { font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #24262b; }
     .h     { font: 600 13px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #24262b; }
     .s     { font: 11px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #595A62; }
-    .k     { font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #2F99A4; }
+    .k     { font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #2563EB; }
     .m     { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #595A62; }
     .arrow { stroke: #595A62; stroke-width: 1.5; fill: none; marker-end: url(#a); }
   </style>

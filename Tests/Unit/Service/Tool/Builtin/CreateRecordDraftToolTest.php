@@ -383,7 +383,7 @@ final class CreateRecordDraftToolTest extends AbstractUnitTestCase
         yield 'an input eval of an extension' => [$call($valid + ['serial' => 'abc']), 'eval "tx_demo_evaluation"'];
         yield 'a read-only column' => [$call($valid + ['locked' => 'x']), '"locked" is read-only'];
         yield 'read-only for the record type' => [$call($valid + ['stamp' => 'x']), '"stamp" is read-only'];
-        yield 'an 8-digit colour without opacity' => [$call($valid + ['colour' => '#2f99a4cc']), 'hexadecimal colour such as #2f99a4'];
+        yield 'an 8-digit colour without opacity' => [$call($valid + ['colour' => '#2f99a4cc']), 'hexadecimal colour such as #2563eb'];
         yield 'an input below min' => [$call($valid + ['summary' => 'abcd']), 'at least 5 characters'];
         yield 'a text below min' => [$call($valid + ['lede' => 'short']), 'at least 8 characters'];
         yield 'a decimal TYPO3 clamps up' => [$call($valid + ['rating' => 4.2]), 'outside the range 0.5..4.5'];
