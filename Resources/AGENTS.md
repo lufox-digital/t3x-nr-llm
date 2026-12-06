@@ -37,9 +37,9 @@ One directory per backend surface (`Provider/`, `Model/`, `Configuration/`, `Tas
 One ES module per backend interaction concern, named after the surface it drives (`ProviderList.js`, `TaskExecute.js`, `SetupWizard.js`, `ToolPlayground.js`, `AgentRunInbox.js`, …), plus shared helpers (`AjaxError.js`, `HtmlEscape.js`, `ModuleAction.js`). `Public/JavaScript/Vendor/` holds the vendored `chart.umd.js`.
 
 ### Icons (`Public/Icons/`)
-- `Extension.svg` — Branded teal tile with white chip motif + orange accent (extension icon, also TCA iconfile)
-- `Provider.svg`, `Model.svg` — Entity icons (v14 three-color style: currentColor + `--nr-icon-accent` teal)
-- `*.legacy.svg` — v13 full-bleed teal-tile variants, selected via `Typo3Version` in `Configuration/Icons.php`
+- `Extension.svg` — Branded blue Lufox tile with white chip motif + black accent (extension icon, also TCA iconfile)
+- `Provider.svg`, `Model.svg` — Entity icons (v14 three-color style: currentColor + `--lx-icon-accent` blue)
+- `*.legacy.svg` — v13 full-bleed blue Lufox tile variants, selected via `Typo3Version` in `Configuration/Icons.php`
 - `provider-*.svg` — Provider-specific icons (OpenAI, Claude, etc.), currentColor only
 <!-- AGENTS-GENERATED:END filemap -->
 
@@ -49,7 +49,7 @@ One ES module per backend interaction concern, named after the surface it drives
 - SVG format for all icons
 - JavaScript: ES modules via `@typo3/` imports
 - CSS: TYPO3 backend variables for consistency
-- Extension.svg must stay a full-color branded teal tile (plain fills, no `<style>`/`<text>`); module/record icons follow the TYPO3 v14 three-color spec (currentColor + `var(--nr-icon-accent, #2F99A4)`) with `.legacy.svg` teal-tile twins for v13
+- Extension.svg must stay a full-color blue Lufox tile (plain fills, no `<style>`/`<text>`); module/record icons follow the TYPO3 v14 three-color spec (currentColor + `var(--lx-icon-accent, #2563EB)`) with `.legacy.svg` blue Lufox tile twins for v13
 - An icon drawn in `currentColor` carries `id="nrllm-<file stem lowercased>"` on its root `<svg>` and is registered with `SvgSpriteIconProvider` (`sprite` = file + `#id`, `source` = file) — `SvgIconProvider` renders `<img>`, which paints currentColor black in the dark scheme. Record icons go through `ctrl.typeicon_classes`, not `ctrl.iconfile`. `Tests/Functional/Configuration/CurrentColorIconMarkupTest.php` enforces it
 - Colour: `--typo3-*` variables and core classes (`badge badge-*`, `btn-default`, `alert-*`, `text-variant`) only; `light-dark()` for a brand hue core has no variable for. No colour literals or named colours, `var(--bs-*)`, own `prefers-color-scheme`/`[data-color-scheme]` rules or Bootstrap classes core does not define for both schemes (`text-bg-*`, `bg-light`, `text-body-*`, `btn-outline-*`, …) — `npm run lint:colors` (`Build/Scripts/check-backend-colors.mjs`, parser-based, run in the JavaScript lint job and as `composer ci:test:colors` in pre-commit, which needs npm and `npm ci`; the post-checkout and post-merge hooks run `npm ci` when `package-lock.json` changes, and a new worktree needs one `npm ci` by hand) refuses them, and it checks icon paint too; a value right in both schemes takes a `scheme-independent: <reason>` comment, which exempts exactly one statement
 - Muted text: `text-variant` only on text whose container has the base text colour. On 14.3 it mixes the current colour, so inside another muted element (`text-variant`, `text-muted`, `form-description`, a muted `nrllm-*` class) it fades to 2.7:1, and inside a state colour it fades that colour: under `text-success` 2.8:1 (light) / 4.2:1 (dark). This includes a colour JavaScript adds later: a step that turns `text-success` must not keep a `text-variant` child. On 13.4 it is a fixed grey that measures 4.3:1 on `alert-danger` in light

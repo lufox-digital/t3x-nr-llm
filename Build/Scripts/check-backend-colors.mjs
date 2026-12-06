@@ -84,10 +84,10 @@
  *     13.4.35 and 14.3.7 define alert-default|primary|secondary|info|notice|
  *     success|warning|danger on the surface-container tokens, and core's own
  *     templates use them (14 uses at v14.3.7);
- *  5. in an icon (every SVG except `*.legacy.svg`, the v13 teal tiles, and
+ *  5. in an icon (every SVG except `*.legacy.svg`, the v13 blue Lufox tiles, and
  *     Extension.svg, the full-colour extension tile), any fill, stroke,
  *     stop-color, color, flood-color or lighting-color other than
- *     `currentColor`, `none` or `var(--nr-icon-accent, <fallback>)` — as an
+ *     `currentColor`, `none` or `var(--lx-icon-accent, <fallback>)` — as an
  *     attribute, in a style attribute, in the icon's own <style>, or as an
  *     `<animate>`/`<set>` value — and any colour literal outside the accent's
  *     fallback: an icon is drawn in the text colour so it follows the scheme.
@@ -138,7 +138,7 @@ const SOURCES = [
 ];
 /** Icons that are not drawn in currentColor, and why. */
 const ICON_EXCEPTIONS = new Set([
-    // The extension tile: its own teal background with white and orange
+    // The extension tile: its own blue Lufox background with white and black
     // marks, right on either scheme (Resources/AGENTS.md).
     'Extension.svg',
 ]);
@@ -179,7 +179,7 @@ const SRCSET_ATTRIBUTES = new Set(['srcset', 'imagesrcset']);
 const REFERENCE_ATTRIBUTES = new Set(['id', 'for', 'form', 'list', 'headers', 'usemap', 'data-bs-target', 'data-target',
     'data-bs-parent', 'data-parent', 'aria-controls', 'aria-describedby', 'aria-labelledby', 'aria-owns',
     'aria-activedescendant', 'aria-details', 'aria-errormessage', 'aria-flowto']);
-const ALLOWED_PAINT = /^(?:currentcolor|none|var\(\s*--nr-icon-accent\s*,\s*#[0-9a-f]{3,8}\s*\))$/i;
+const ALLOWED_PAINT = /^(?:currentcolor|none|var\(\s*--lx-icon-accent\s*,\s*#[0-9a-f]{3,8}\s*\))$/i;
 
 // Token rules: exact class names and tokens, read from the comment-free text.
 const TOKEN_RULES = [
@@ -304,8 +304,8 @@ function checkValueAst(value, { named, onLiteral, onNamed, onDataUri, accent = f
                 if (name === 'light-dark') {
                     return this.skip;
                 }
-                // An icon's accent: var(--nr-icon-accent, <fallback>).
-                if (accent && name === 'var' && node.children.first?.name === '--nr-icon-accent') {
+                // An icon's accent: var(--lx-icon-accent, <fallback>).
+                if (accent && name === 'var' && node.children.first?.name === '--lx-icon-accent') {
                     return this.skip;
                 }
                 if (COLOUR_FUNCTIONS.has(name)) {
@@ -331,7 +331,7 @@ function checkValueAst(value, { named, onLiteral, onNamed, onDataUri, accent = f
 
 /** Colour literals in text that is not CSS (a JS string, an HTML attribute). */
 function rawLiterals(text, onLiteral) {
-    const stripped = stripLightDark(text).replace(/var\(\s*--nr-icon-accent\s*,\s*#[0-9a-fA-F]{3,8}\s*\)/g, '');
+    const stripped = stripLightDark(text).replace(/var\(\s*--lx-icon-accent\s*,\s*#[0-9a-fA-F]{3,8}\s*\)/g, '');
     if (COLOUR_LITERALS.some((pattern) => pattern.test(stripped))) {
         onLiteral();
     }
@@ -447,7 +447,7 @@ function checkCss(report, source, { context = 'stylesheet', line = 1, column = 1
             if (icon && PAINT_ATTRIBUTES.has(property)) {
                 const text = csstree.generate(node.value).trim();
                 if (!ALLOWED_PAINT.test(text)) {
-                    report.add(where, 'icon paint', `${property}: ${text} (allowed: currentColor, none, var(--nr-icon-accent, …))`);
+                    report.add(where, 'icon paint', `${property}: ${text} (allowed: currentColor, none, var(--lx-icon-accent, …))`);
                 }
                 return;
             }
@@ -639,7 +639,7 @@ function attr(token, name) {
 function checkValueText(report, text, line, { named, namedRule, icon = false }) {
     if (icon) {
         if (!ALLOWED_PAINT.test(text.trim())) {
-            report.add(line, 'icon paint', `${text.trim()} (allowed: currentColor, none, var(--nr-icon-accent, …))`);
+            report.add(line, 'icon paint', `${text.trim()} (allowed: currentColor, none, var(--lx-icon-accent, …))`);
         }
         return;
     }

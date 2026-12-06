@@ -717,17 +717,17 @@
         [
             "icon in currentColor and the accent",
             "Resources/Public/Icons/a.svg",
-            "<svg><path fill=\"currentColor\" d=\"M0 0\"/><path fill=\"var(--nr-icon-accent, #2F99A4)\" stroke=\"none\" d=\"M0 0\"/></svg>\n"
+            "<svg><path fill=\"currentColor\" d=\"M0 0\"/><path fill=\"var(--lx-icon-accent, #2563EB)\" stroke=\"none\" d=\"M0 0\"/></svg>\n"
         ],
         [
             "v13 legacy tile",
             "Resources/Public/Icons/a.legacy.svg",
-            "<svg><rect fill=\"#2F99A4\"/></svg>\n"
+            "<svg><rect fill=\"#2563EB\"/></svg>\n"
         ],
         [
             "extension tile",
             "Resources/Public/Icons/Extension.svg",
-            "<svg><rect fill=\"#2F99A4\"/></svg>\n"
+            "<svg><rect fill=\"#2563EB\"/></svg>\n"
         ],
         [
             "not a colour property",
