@@ -101,7 +101,7 @@ vendor/bin/typo3 cache:flush
 # Seed the demo graph. Ships with the extension now, so this is the same
 # command the functional suite and a screenshot run use.
 echo "Seeding demo data..."
-./.Build/bin/typo3 nrllm:demo:seed --days=90 && echo "   Demo data seeded" || echo "   Seeding failed"
+vendor/bin/typo3 nrllm:demo:seed --days=90 && echo "   Demo data seeded" || echo "   Seeding failed"
 
 echo ""
 echo "TYPO3 $VERSION installation complete!"

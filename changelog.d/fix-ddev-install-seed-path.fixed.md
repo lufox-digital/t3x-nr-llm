@@ -1,0 +1,1 @@
+- `ddev install-v13` and `ddev install-v14` seed the demo data again. The seed step called `./.Build/bin/typo3`, which does not exist in the installation directory, so it always printed "Seeding failed"; it now calls `vendor/bin/typo3` like the other steps.
