@@ -1,0 +1,1 @@
+- The documentation screenshots of the backend modules show the Lufox blue `#2563EB` instead of the Netresearch teal `#2F99A4`: 14 images are retaken against TYPO3 14.3.13.
