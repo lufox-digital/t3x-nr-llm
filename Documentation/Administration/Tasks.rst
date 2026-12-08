@@ -107,7 +107,7 @@ Tasks placed only in other surfaces are not listed here. See
    grant.
 
 .. figure:: /Images/backend-aitasks-execute.png
-   :alt: The editor run form with the user's AI usage, the cost of one run, the input area and the output panel, without management links
+   :alt: The editor run form with the user's AI usage, the estimated cost of one run, the input area and the output panel, without management links
    :class: with-border with-shadow
    :zoom: lightbox
 
