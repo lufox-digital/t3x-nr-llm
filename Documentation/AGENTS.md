@@ -57,7 +57,6 @@ Docs are rendered and validated in CI via `.github/workflows/docs.yml`. Local re
 | `Images/lufox-symbol.svg` | Lufox symbol (head) |
 | `Images/netresearch-banner.png` | Banner image |
 | `Images/netresearch-badge.png` | Badge image |
-| `Images/netresearch-logo.png` | Full logo |
 | `Images/backend-*.png` | 6 backend screenshots |
 <!-- AGENTS-GENERATED:END filemap -->
 
