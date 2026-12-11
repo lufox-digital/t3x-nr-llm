@@ -98,7 +98,7 @@ Tasks placed only in other surfaces are not listed here. See
 :ref:`configuration-task-fields` for input and placement rules.
 
 .. figure:: /Images/backend-aitasks-list.png
-   :alt: The editor-facing AI Tasks module listing runnable tasks grouped by category
+   :alt: The editor-facing AI Tasks module with the user's own AI usage above the runnable tasks grouped by category
    :class: with-border with-shadow
    :zoom: lightbox
 
@@ -107,7 +107,7 @@ Tasks placed only in other surfaces are not listed here. See
    grant.
 
 .. figure:: /Images/backend-aitasks-execute.png
-   :alt: The editor run form with input area and output panel, without management links
+   :alt: The editor run form with the user's AI usage, the estimated cost of one run, the input area and the output panel, without management links
    :class: with-border with-shadow
    :zoom: lightbox
 
