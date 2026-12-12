@@ -11,6 +11,22 @@ Earlier release highlights
 
 These are selected historical highlights, not a complete release ledger.
 
+.. _version-0-55-2:
+
+Version 0.55.2 (2026-11-29)
+===========================
+
+A paused run no longer executes a writing call whose tool was not offered when
+it paused, and current Claude models accept the requests again.
+
+- **Approval at resume:** a writing call whose tool was not offered when the
+  run paused for approval is not executed when the tool is offered at the
+  resume. See :ref:`ADR-329 <adr-329>`.
+- **Claude 4.7 and later:** ``temperature`` and ``top_p`` are left out of the
+  requests, which these models refuse with HTTP 400.
+- **Version rule:** during 0.x the middle number rises only for a change
+  consumers have to act on, so ``^0.55`` admits features and fixes.
+
 .. _version-0-55-1:
 
 Version 0.55.1 (2026-11-25)

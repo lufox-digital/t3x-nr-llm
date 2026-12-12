@@ -29,20 +29,27 @@ before upgrading.
 
    Changelog/Index
 
-.. _version-0-55-2:
+.. _version-0-55-3:
 
-Version 0.55.2 (2026-11-29)
+Version 0.55.3 (2026-12-12)
 ===========================
 
-A paused run no longer executes a writing call whose tool was not offered when
-it paused, and current Claude models accept the requests again.
+Vision, embeddings and document analysis run on the configuration a call
+names, and the extension carries the Lufox brand. Read the upgrading notes in
+:file:`CHANGELOG.md` before updating.
 
-- **Approval at resume:** a writing call whose tool was not offered when the
-  run paused for approval is not executed when the tool is offered at the
-  resume. See :ref:`ADR-329 <adr-329>`.
-- **Claude 4.7 and later:** ``temperature`` and ``top_p`` are left out of the
-  requests, which these models refuse with HTTP 400.
-- **Version rule:** during 0.x the middle number rises only for a change
-  consumers have to act on, so ``^0.55`` admits features and fixes.
+- **Upgrade wizard:** run "Clear the model of LLM configurations in criteria
+  mode" (``nrLlm_clearCriteriaModeModelUid``). A configuration in criteria
+  mode no longer keeps the model it had in fixed mode (ADR-333).
+- **Vision and embeddings:** without a pinned provider, ``vision()`` and
+  ``embed()`` run on the adapter and the API key of the default
+  configuration's provider record, as ``chat()`` does. Anthropic, Azure
+  OpenAI and OpenAI-compatible providers work there now.
+- **Sites:** vision calls and rasterized PDF pages run on the configuration
+  the call's site names (ADR-334).
+- **Claude sampling:** a Claude model record measures whether its endpoint
+  accepts ``temperature`` (ADR-330).
+- **Lufox:** icons, logos, the landing page and the manual use the Lufox
+  colours and logo.
 
 Details in the repository :file:`CHANGELOG.md`.

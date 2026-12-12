@@ -8,6 +8,80 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.55.3] - 2026-12-12
+
+### Upgrading from 0.55
+
+- `vision()` and `embed()` without a pinned provider now bill the API key of the default configuration's provider record, as `chat()` does. Before, on an OpenAI provider they used `providers.openai.apiKeyIdentifier` from the extension configuration, the key documented for DALL-E, Whisper and TTS. If an installation keeps a different OpenAI key there, image analysis and embeddings move to the provider record's key and its account; check that this is the account that should pay, or pin a provider for those calls.
+
+- Run the upgrade wizard "Clear the model of LLM configurations in criteria mode" (`nrLlm_clearCriteriaModeModelUid`). It sets `model_uid` to 0 on every configuration in criteria mode; fixed-mode configurations keep their model. The tool gate then treats such a configuration as `externalGlobal`, as it treats one created in criteria mode, instead of taking the trust zone of the provider of the model it kept, so a run may be offered fewer tools. A configuration switched back to fixed mode is saved with no model unless the editor picks one again; if it is the installation default, calls that name no configuration and pin no provider fail until a model is chosen.
+
+- `LlmServiceManager::vision()` and the `VisionService` methods run on the configuration a call's site names (`withSite()`, ADR-334) instead of the installation default. A call without a site, for a site that names no configuration, or with a pinned provider is unchanged. A vision call with a site can now answer from another provider and model, and it fails where it used to run on the default: when the site names a configuration that does not exist, is inactive or is restricted to backend groups, when that configuration resolves no model (code `1735300100`), and when the model it resolves cannot serve vision (`UnsupportedFeatureException`, for example code `5549344501`). Check that the configuration each site names is active and resolves a vision-capable model if its calls use vision.
+
+### Added
+
+- A Claude model record now measures whether its endpoint accepts `temperature`, and sends `top_p` by the same answer: one test request with `temperature: 0.5` and `max_tokens: 1` when the record is created, when its model id or provider changes, and on "Test model". The answer is stored on the record with the API version it was sent under and outranks the built-in table for that model id, so a new Claude model or a gateway deployment name gets its sampling parameters without a release. A provider whose endpoint URL or adapter type changes forgets the measurements of its models, and a provider that does not answer is not probed again for 60 seconds. The model list shows which source decided (ADR-330).
+
+- `DocumentAnalysisService` takes an optional trailing `?ProviderAdapterRegistryInterface $adapterRegistry` constructor argument, which the container injects. Without it the capability probe keeps looking up the keyed provider registry.
+
+- `DocumentAnalysisService` takes an optional trailing `?ModelSelectionServiceInterface $modelSelection` constructor argument, which the container injects. Without it a criteria-mode configuration still fails in the capability probe.
+
+### Changed
+
+- References to reusable workflows, container images, Renovate presets and the GitHub API name the renamed organisation `lufox-digital`.
+
+- The backend icons use the Lufox blue `#2563EB` instead of the Netresearch teal `#2F99A4`. 20 of the 37 icons read the accent colour from `--lx-icon-accent` instead of `--nr-icon-accent`; the other icons have fixed blue fills.
+
+- The symbol in `Documentation/Images/` and the logo in `Resources/Public/Images/` are the Lufox files `lufox-symbol.svg` and `lufox-logo.svg`; they replace `netresearch-symbol.svg` and `netresearch-logo.svg`.
+
+- The landing page body follows the Lufox brand: Lufox colour tokens in light and dark (ink text and links, brand blue for focus and accents, no gradients or shadows), Manrope and IBM Plex Sans instead of Raleway and Open Sans, the Lufox head as favicon, a Lufox Open Graph image, and "Lufox Digital GmbH" with links to https://www.lufox.de/ in the footer, contact links, JSON-LD and the project manifest. The footer names the company once instead of twice.
+
+- The DDEV landing page uses the Lufox design (Lufox logo, palette, Manrope and IBM Plex Sans, Material Symbols Rounded icons, light and dark scheme). The documentation diagrams, the ontology diagram highlight, the backend overview, analytics and playground accents and the two single-colour dashboard bar charts switch from the Netresearch teal to Lufox blue.
+
+- The copyright lines in the file headers of test fixtures name Lufox Digital GmbH.
+- The OpenSSF Scorecard badge and viewer link point to `lufox-digital`, where the current Scorecard results are published.
+- GitHub team handles name the `lufox-digital` teams that CODEOWNERS already uses.
+
+- The standalone page header under `landingpage/site-shell/` uses the Lufox colours and fonts (Manrope, IBM Plex Sans), synced from the shared site shell in netresearch/netresearch.github.io; the landing page ships both fonts with their OFL licences.
+
+- The standalone page header under `landingpage/site-shell/` shows the Lufox head instead of the Netresearch symbol and links it to https://www.lufox.de/, synced from the shared site shell in netresearch/netresearch.github.io.
+
+- The heading underline of the manual is `lufox-underline.svg` in the Lufox blue `#2563EB`; it replaces the teal `netresearch-underline.svg`.
+
+- `Build/Scripts/verify-harness.sh` is re-synced with `verify-harness.sh` from agent-harness-skill v1.11.2. The CaptainHook check reads `composer.json` as JSON and counts a permitted `captainhook/hook-installer` unless `composer.lock` or the installed-package list lacks it, the platform comes from the origin remote's host, and the shipped-checkpoint check finds the runner in GitLab `include: local` files and `.gitea/workflows` but not in comments.
+
+- `Build/Scripts/verify-harness.sh` is re-synced with the agent-harness skill's current `verify-harness.sh`. Level 3 now also reports a missing `.harness/checkpoints.yml` (a warning) and counts an enabled `captainhook/hook-installer` plugin as git-hook auto-setup.
+
+- The documentation screenshots of the backend modules show the Lufox blue `#2563EB` instead of the Netresearch teal `#2F99A4`: 14 images are retaken against TYPO3 14.3.13.
+
+- The tests use the `#[DoesNotPerformAssertions]` attribute instead of the soft-deprecated `expectNotToPerformAssertions()`.
+
+### Fixed
+
+- `vision()` and `embed()` without a pinned provider run on the adapter the default configuration's model record builds, as `chat()` does, instead of looking up the provider's adapter type in the keyed provider registry, which is keyed by the adapter's own name (`claude`, `openai`). `vision()` now works for a default configuration on an Anthropic provider, which failed with 'Provider "anthropic" not found'. `vision()` and `embed()` now work for a default configuration on a Custom, Together, Fireworks or Perplexity (OpenAI-compatible) provider, which failed with 'Provider "custom" not found' (or the type it names), and on an Azure OpenAI provider, which failed with 'Provider "azure_openai" not found'; `embed()` on an Anthropic provider now reports that Claude does not support embeddings instead of 'Provider "anthropic" not found'. A default configuration on an OpenAI, Gemini, Mistral, Groq, OpenRouter or Ollama provider now runs `vision()` and `embed()` with the provider record's own API key and endpoint, as `chat()` does, instead of the adapter configured from the extension configuration (follow-up to [#873](https://github.com/netresearch/t3x-nr-llm/issues/873)).
+- `DocumentAnalysisService` probes the document capability of a configuration through the adapter its model record builds. A default configuration on an Anthropic provider, one of the two document-capable providers, failed with 'Provider "anthropic" not found'.
+- The demo Anthropic provider seeded by `nrllm:demo:seed` has the adapter type `anthropic`. It had `claude`, which is no adapter type, so the adapter registry fell back to the OpenAI-compatible adapter for it. Run `nrllm:demo:seed` again to update an installation seeded before.
+- An embedding a fallback configuration produced is no longer stored in the cache under the key of the configuration that failed. `embedForConfiguration()`, and `embed()` without a pinned provider, stored it there, so a later call on that configuration returned the fallback's vectors, which can have another dimension or come from another vector space, until the entry expired. Entries written before this fix stay until their time to live ends or the `nrllm_responses` cache is flushed.
+
+- The Azure OpenAI adapter is registered in the keyed provider registry. `AzureOpenAiProvider` extends `OpenAiProvider` but carried no `#[AsLlmProvider]` of its own, and PHP does not inherit attributes, so a call pinned to `azure_openai` (`ChatOptions(provider: 'azure_openai')` and the like) and `LlmServiceManager::configureProvider('azure_openai', …)` failed with `Provider "azure_openai" not found`. Such a call now reaches the Azure adapter; without an endpoint URL configured on it, the adapter refuses the request with a configuration error before sending it.
+
+- `composer ci:test:php:cgl` runs the code-style check before the changelog fragment check. Outside CI and Docker (`CI` unset, no `/.dockerenv`), the code-style check runs through `Build/Scripts/runTests.sh`, which installs the dependencies first, so a fresh clone without `composer install` no longer exits with 127. With `CI` set or inside Docker, the command calls `php-cs-fixer` directly and still needs `composer install` first.
+
+- `DocumentAnalysisService` analyses a document for a site that names a configuration in criteria mode. The capability probe selects that configuration's model for the Chat operation, as `chat()` does, also when the configuration still carries the model it had in fixed mode, and the native path sends the document to the model it selected. It failed with 'No provider specified and no default provider configured' (follow-up to [#1492](https://github.com/netresearch/t3x-nr-llm/pull/1492)).
+- `LlmServiceManager::chatForConfiguration()` honours `ChatOptions::withSuppressRequestCount()`, as `chat()` does: the call's usage row no longer counts as a request when the caller suppresses it.
+- `DocumentAnalysisService` refuses the rasterization fallback when the model a criteria-mode configuration selects cannot read documents, with a `ServiceUnavailableException` (code `1796473302`), instead of reading the pages on the installation default, which ignores the configuration. A fixed-mode site configuration still falls back as before ([#1503](https://github.com/netresearch/t3x-nr-llm/issues/1503)).
+- On a criteria-mode configuration, `DocumentAnalysisService` refuses options that name another model than the one the criteria select, with a `ProviderException` (code `1796473303`), instead of sending the document to a model whose document support it did not check.
+
+- A criteria-mode configuration that still holds the model relation it had in fixed mode no longer runs or caches under that model: `embedForConfiguration()` builds its embedding cache key from the model the criteria select, and every `*ForConfiguration()` call sends the selected model's id to the adapter instead of the retained one, unless the caller names a model.
+- `completeForConfiguration()` and `complete()` carry `ChatOptions::withSuppressRequestCount()` to the usage record, as `chat()` does, so a sub-call made through them is recorded without being counted as a request.
+
+- A configuration in criteria model selection no longer keeps the model it had in fixed selection ([#1505](https://github.com/netresearch/t3x-nr-llm/issues/1505), ADR-333). The backend form only hid the model field, so usage cost, telemetry, cost estimates, governance rows and the configuration test named that model instead of the one the criteria selected. Saving a configuration in criteria mode now sets `model_uid` to 0, and `LlmConfiguration::setModelSelectionMode('criteria')` drops the model relation.
+- An installation default configuration in criteria mode serves calls that name no configuration and pin no provider, without a stored model ([#1507](https://github.com/netresearch/t3x-nr-llm/issues/1507), ADR-333). It was used only while it kept a model; `ConfigurationResolver::resolveDefaultConfiguration()` now requires a model only of a fixed-mode default.
+
+- `ddev install-v13` and `ddev install-v14` seed the demo data again. The seed step called `./.Build/bin/typo3`, which does not exist in the installation directory, so it always printed "Seeding failed"; it now calls `vendor/bin/typo3` like the other steps.
+
+- Rasterized PDF pages run on the configuration the call's site names ([#1503](https://github.com/netresearch/t3x-nr-llm/issues/1503), ADR-334). When a site's configuration reads no PDF, `DocumentAnalysisService` reads the pages through `VisionService` and `LlmServiceManager::vision()`; the site was dropped on that path and the pages went to the installation default's provider. `DocumentAnalysisService` and `VisionService::analyzeImageFull()` now carry the site, and `vision()` resolves the configuration the site names, as `chat()` does.
+
 ## [0.55.2] - 2026-11-29
 
 ### Changed
@@ -5582,7 +5656,8 @@ setting now either works or is gone. Three breaking changes — see below.
 
 Initial public release. See git history for prior commits.
 
-[Unreleased]: https://github.com/netresearch/t3x-nr-llm/compare/v0.55.2...HEAD
+[Unreleased]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.3...HEAD
+[0.55.3]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.2...v0.55.3
 [0.55.2]: https://github.com/netresearch/t3x-nr-llm/compare/v0.55.1...v0.55.2
 [0.55.1]: https://github.com/netresearch/t3x-nr-llm/compare/v0.55.0...v0.55.1
 [0.55.0]: https://github.com/netresearch/t3x-nr-llm/compare/v0.54.0...v0.55.0
