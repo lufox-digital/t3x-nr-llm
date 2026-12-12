@@ -28,6 +28,7 @@ use Netresearch\NrLlm\Service\Governance\TrustZoneResolver;
 use Netresearch\NrLlm\Service\Prompt\ConfigurationSnippetResolver;
 use Netresearch\NrLlm\Service\Prompt\PromptSnippetComposer;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
@@ -36,6 +37,7 @@ use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 final class InputContextTrustGateTest extends TestCase
 {
     #[Test]
+    #[DoesNotPerformAssertions]
     public function anUndeclaredSnippetPlacesNoConstraint(): void
     {
         // The migration guarantee. Every snippet that existed before this field
@@ -44,11 +46,10 @@ final class InputContextTrustGateTest extends TestCase
         // enforcing would break working setups on upgrade.
         $this->gate([$this->snippet('legal', '')])
             ->assertPermitted($this->configuration(TrustZone::EXTERNAL_GLOBAL));
-
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aConfigurationThatInjectsNothingIsNeverRefused(): void
     {
         // The gate runs for every configuration-driven operation, including the
@@ -60,8 +61,6 @@ final class InputContextTrustGateTest extends TestCase
 
         $this->gate([$this->snippet('legal-policy', ToolDataClass::SECRET_ADJACENT->value)])
             ->assertPermitted($bare);
-
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]
@@ -90,12 +89,11 @@ final class InputContextTrustGateTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function theSameSnippetIsPermittedInATrustedZone(): void
     {
         $this->gate([$this->snippet('legal-policy', ToolDataClass::SECRET_ADJACENT->value)])
             ->assertPermitted($this->configuration(TrustZone::LOCAL));
-
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]
@@ -118,6 +116,7 @@ final class InputContextTrustGateTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function anUndeclaredSystemPromptPlacesNoConstraint(): void
     {
         // The ADR-155 migration guarantee, the same one the snippet column got:
@@ -127,8 +126,6 @@ final class InputContextTrustGateTest extends TestCase
         $configuration->setSystemPrompt('You are a helpful assistant.');
 
         $this->gate([])->assertPermitted($configuration);
-
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]
@@ -166,6 +163,7 @@ final class InputContextTrustGateTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aClassOnAnEmptySystemPromptDeclaresNothing(): void
     {
         // The class classifies the text. A configuration whose prompt was
@@ -175,8 +173,6 @@ final class InputContextTrustGateTest extends TestCase
         $configuration->setSystemPromptDataClass(ToolDataClass::SECRET_ADJACENT->value);
 
         $this->gate([])->assertPermitted($configuration);
-
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]
@@ -199,6 +195,7 @@ final class InputContextTrustGateTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aCriteriaModeConfigurationTakesItsZoneFromTheServingModel(): void
     {
         // The ADR-149 case. The configuration has no provider relation at all,
@@ -207,8 +204,6 @@ final class InputContextTrustGateTest extends TestCase
         // still treated as external.
         $this->gate([$this->snippet('legal-policy', ToolDataClass::SECRET_ADJACENT->value)])
             ->assertPermitted($this->criteriaConfiguration(), 0, $this->modelIn(TrustZone::LOCAL));
-
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]
@@ -484,6 +479,7 @@ final class InputContextTrustGateTest extends TestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function aForcedSnippetBelowTheCeilingIsPermitted(): void
     {
         // The forced set must not be treated as suspicious per se — only its
@@ -495,8 +491,6 @@ final class InputContextTrustGateTest extends TestCase
             0,
             [$this->snippet('house-style', ToolDataClass::PUBLIC_CONTENT->value)],
         );
-
-        $this->expectNotToPerformAssertions();
     }
 
     #[Test]

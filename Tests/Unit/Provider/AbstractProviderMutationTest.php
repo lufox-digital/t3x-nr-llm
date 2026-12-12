@@ -23,6 +23,7 @@ use Netresearch\NrLlm\Tests\Unit\AbstractUnitTestCase;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface;
@@ -493,6 +494,7 @@ class AbstractProviderMutationTest extends AbstractUnitTestCase
     }
 
     #[Test]
+    #[DoesNotPerformAssertions]
     public function validateConfigurationDoesNotThrowWhenApiKeyProvided(): void
     {
         $provider = $this->createProvider();
@@ -500,9 +502,7 @@ class AbstractProviderMutationTest extends AbstractUnitTestCase
             'apiKeyIdentifier' => $this->randomApiKey(),
         ]);
 
-        // Should not throw - use expectNotToPerformAssertions() instead of assertTrue(true)
-        $this->expectNotToPerformAssertions();
-
+        // Should not throw.
         $reflection = new ReflectionClass($provider);
         $method     = $reflection->getMethod('validateConfiguration');
         $method->invoke($provider);
