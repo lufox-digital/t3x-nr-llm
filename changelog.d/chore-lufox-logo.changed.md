@@ -1,1 +1,0 @@
-- The symbol in `Documentation/Images/` and the logo in `Resources/Public/Images/` are the Lufox files `lufox-symbol.svg` and `lufox-logo.svg`; they replace `netresearch-symbol.svg` and `netresearch-logo.svg`.

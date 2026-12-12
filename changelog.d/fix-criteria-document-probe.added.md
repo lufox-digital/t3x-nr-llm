@@ -1,1 +1,0 @@
-- `DocumentAnalysisService` takes an optional trailing `?ModelSelectionServiceInterface $modelSelection` constructor argument, which the container injects. Without it a criteria-mode configuration still fails in the capability probe.
