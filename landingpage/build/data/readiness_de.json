@@ -303,6 +303,6 @@
     {"label": "nr-llm-Handbuch (Englisch)", "desc": "Administration, Konfiguration und API der KI-Basis", "href": "https://docs.typo3.org/p/netresearch/nr-llm/main/en-us/"},
     {"label": "Governance und Sicherheit", "desc": "Wie nr-llm KI-Nutzung begrenzt, protokolliert und freigibt", "href": "de/security/", "internal": true},
     {"label": "TYPO3-Demo von Lufox", "desc": "Quellcode der Demo-Installation, die diese Bausteine kombiniert", "href": "https://github.com/lufox-digital/typo3-demo"},
-    {"label": "Live-Agent-Card der Demo", "desc": "Die öffentliche A2A Agent Card der Demo", "href": "https://typo3-demo.netresearch.de/a2a/.well-known/agent-card.json"}
+    {"label": "Live-Agent-Card der Demo", "desc": "Die öffentliche A2A Agent Card der Demo", "href": "https://typo3-demo.lufox.de/a2a/.well-known/agent-card.json"}
   ]
 }
