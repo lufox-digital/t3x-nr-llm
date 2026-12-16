@@ -9,9 +9,11 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Integration\Autotranslate;
 
+use ThieleUndKlose\Autotranslate\Translation\TranslationProviderInterface;
 use Throwable;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 
+use function interface_exists;
 use function is_array;
 use function is_numeric;
 use function is_string;
@@ -22,7 +24,9 @@ use function trim;
  * The settings the EXT:autotranslate integration reads (ADR-289).
  *
  * Whether autotranslate translates through nr-llm is autotranslate's own
- * setting, `translatorClass`, naming {@see AutotranslateTranslator}. Which
+ * setting: from 3.7 on `translationProviderClass`, naming
+ * {@see AutotranslateProvider}; in a 3.6 that carries the change of its pull
+ * request 175, `translatorClass`, naming {@see AutotranslateTranslator}. Which
  * nr-llm translator does the work is nr-llm's setting `autotranslate.translator`.
  *
  * @internal not part of the @api surface; may change without notice (ADR-127)
@@ -31,19 +35,22 @@ final readonly class AutotranslateSettings
 {
     public function __construct(
         private ExtensionConfiguration $extensionConfiguration,
+        private ?bool $readsProviderClass = null,
     ) {}
 
     /**
-     * Whether autotranslate's `translatorClass` names nr-llm's translator.
+     * Whether the setting the installed autotranslate reads names nr-llm's
+     * class. 3.7 ignores `translatorClass` and translates with DeepL when only
+     * that one is set, so it does not count there.
      */
     public function routesThroughNrLlm(): bool
     {
-        $translatorClass = $this->read('autotranslate', 'translatorClass');
-        if (!is_string($translatorClass)) {
-            return false;
-        }
+        [$setting, $expected] = ($this->readsProviderClass ?? interface_exists(TranslationProviderInterface::class))
+            ? ['translationProviderClass', AutotranslateProvider::class]
+            : ['translatorClass', AutotranslateTranslator::class];
+        $class = $this->read('autotranslate', $setting);
 
-        return ltrim(trim($translatorClass), '\\') === AutotranslateTranslator::class;
+        return is_string($class) && ltrim(trim($class), '\\') === $expected;
     }
 
     /**

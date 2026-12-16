@@ -23,6 +23,8 @@ $root = dirname(__DIR__, 2);
 $filesPerOptionalPackage = [
     'thieleundklose/autotranslate' => [
         'Classes/Integration/Autotranslate/AutotranslateCompilerPass.php',
+        'Classes/Integration/Autotranslate/AutotranslateProvider.php',
+        'Classes/Integration/Autotranslate/AutotranslateSettings.php',
         'Classes/Integration/Autotranslate/AutotranslateTranslator.php',
         'Classes/Integration/Autotranslate/LabelAutotranslatedRecord.php',
         'Classes/Integration/Autotranslate/MachineTranslatedText.php',
@@ -30,6 +32,7 @@ $filesPerOptionalPackage = [
         'Tests/Functional/Integration/AutotranslateEndToEndTest.php',
         'Tests/Functional/Integration/AutotranslateIntegrationTest.php',
         'Tests/Unit/Integration/Autotranslate/AutotranslateCompilerPassTest.php',
+        'Tests/Unit/Integration/Autotranslate/AutotranslateProviderTest.php',
         'Tests/Unit/Integration/Autotranslate/AutotranslateTranslatorTest.php',
         'Tests/Unit/Integration/Autotranslate/MarkAutotranslatedRecordTest.php',
     ],

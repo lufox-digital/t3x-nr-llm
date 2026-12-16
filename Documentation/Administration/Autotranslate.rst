@@ -27,20 +27,21 @@ settings.
 Setup
 =====
 
-Name nr-llm's translator in autotranslate's setting ``translatorClass``, for
-example in :file:`config/system/additional.php`:
+autotranslate 3.7 or later is needed. Name nr-llm's provider in its setting
+``translationProviderClass``, for example in :file:`config/system/additional.php`:
 
 .. code-block:: php
    :caption: Route autotranslate through nr-llm
 
-   $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['autotranslate']['translatorClass']
-       = \Netresearch\NrLlm\Integration\Autotranslate\AutotranslateTranslator::class;
+   $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['autotranslate']['translationProviderClass']
+       = \Netresearch\NrLlm\Integration\Autotranslate\AutotranslateProvider::class;
 
-autotranslate 3.6 and earlier do not read this setting. Until a release
-carries it, the installation needs the change of
-`autotranslate pull request 175
-<https://github.com/thieleundklose/tk-typo3-autotranslate/pull/175>`__ as a
-patch.
+An installation that ran autotranslate 3.6 with the change of `autotranslate
+pull request 175
+<https://github.com/thieleundklose/tk-typo3-autotranslate/pull/175>`__ as a patch
+used the setting ``translatorClass`` instead. autotranslate 3.7 ignores that
+setting: without ``translationProviderClass`` it translates with DeepL itself,
+and nr-llm sets no markers.
 
 Which nr-llm translator does the work is the setting
 :confval:`autotranslate.translator <ext-nr-llm-autotranslate-translator>` under
@@ -49,14 +50,12 @@ the identifier of another registered translator. Empty uses the language model. 
 nr-llm reads its key from nr-vault, not from autotranslate's configuration.
 
 autotranslate caches each translation for a day (its setting ``caching``, on
-by default), keyed by the text and the languages but not by the translator. After
-routing autotranslate through nr-llm, or after changing
-:confval:`autotranslate.translator <ext-nr-llm-autotranslate-translator>`, flush
+by default), keyed by the text, the languages and nr-llm's translator
+identifier, but not by the model behind it. After changing the model, flush
 the cache ``autotranslate_cache`` (:guilabel:`Admin Tools > Maintenance > Flush
 TYPO3 and PHP Cache`, or ``vendor/bin/typo3 cache:flush``); until then a cached
-text from the previous translator is stored without asking nr-llm, and nr-llm's
-markers below are set on it. Turn ``caching`` off if the translator changes
-often.
+text from the previous model is stored without asking nr-llm. Turn ``caching``
+off if the model changes often.
 
 autotranslate's console command ``autotranslate:batch:run`` reads the provider
 key on the command line. Set :confval:`worker.technicalBeUserUid

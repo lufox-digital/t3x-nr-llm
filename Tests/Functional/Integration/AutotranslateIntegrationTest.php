@@ -11,8 +11,7 @@ namespace Netresearch\NrLlm\Tests\Functional\Integration;
 
 use B13\AiLabel\Domain\Enum\AiOrigin;
 use B13\AiLabel\Domain\Model\AiMetadata;
-use DeepL\Translator;
-use Netresearch\NrLlm\Integration\Autotranslate\AutotranslateTranslator;
+use Netresearch\NrLlm\Integration\Autotranslate\AutotranslateProvider;
 use Netresearch\NrLlm\Integration\Autotranslate\LabelAutotranslatedRecord;
 use Netresearch\NrLlm\Integration\Autotranslate\MarkAutotranslatedRecord;
 use Netresearch\NrLlm\Tests\Functional\AbstractFunctionalTestCase;
@@ -20,10 +19,10 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use ThieleUndKlose\Autotranslate\Event\AfterTranslateEvent;
+use ThieleUndKlose\Autotranslate\Translation\TranslationProviderFactory;
 use ThieleUndKlose\Autotranslate\Utility\Records;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
-use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 use function is_string;
 
@@ -61,12 +60,9 @@ final class AutotranslateIntegrationTest extends AbstractFunctionalTestCase
     }
 
     #[Test]
-    public function autotranslateGetsNrLlmsTranslatorFromTheContainer(): void
+    public function autotranslateGetsNrLlmsProviderFromTheContainer(): void
     {
-        // The call autotranslate makes for the class its translatorClass names.
-        $translator = GeneralUtility::getContainer()->get(AutotranslateTranslator::class);
-
-        self::assertInstanceOf(Translator::class, $translator); // @phpstan-ignore classConstant.deprecatedClass (autotranslate's type)
+        self::assertInstanceOf(AutotranslateProvider::class, TranslationProviderFactory::create(null));
     }
 
     #[Test]
@@ -115,9 +111,9 @@ final class AutotranslateIntegrationTest extends AbstractFunctionalTestCase
         /** @var array<string, array<string, array<string, mixed>>> $configuration */
         $configuration = $GLOBALS['TYPO3_CONF_VARS'];
         if ($on) {
-            $configuration['EXTENSIONS']['autotranslate']['translatorClass'] = AutotranslateTranslator::class;
+            $configuration['EXTENSIONS']['autotranslate']['translationProviderClass'] = AutotranslateProvider::class;
         } else {
-            unset($configuration['EXTENSIONS']['autotranslate']['translatorClass']);
+            unset($configuration['EXTENSIONS']['autotranslate']['translationProviderClass']);
         }
 
         $GLOBALS['TYPO3_CONF_VARS'] = $configuration;

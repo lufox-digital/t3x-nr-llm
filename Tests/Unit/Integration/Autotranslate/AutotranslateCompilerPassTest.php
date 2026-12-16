@@ -11,6 +11,7 @@ namespace Netresearch\NrLlm\Tests\Unit\Integration\Autotranslate;
 
 use B13\AiLabel\Service\AiLabelApi;
 use Netresearch\NrLlm\Integration\Autotranslate\AutotranslateCompilerPass;
+use Netresearch\NrLlm\Integration\Autotranslate\AutotranslateProvider;
 use Netresearch\NrLlm\Integration\Autotranslate\AutotranslateSettings;
 use Netresearch\NrLlm\Integration\Autotranslate\AutotranslateTranslator;
 use Netresearch\NrLlm\Integration\Autotranslate\LabelAutotranslatedRecord;
@@ -20,6 +21,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use ThieleUndKlose\Autotranslate\Command\BatchTranslation;
+use ThieleUndKlose\Autotranslate\Translation\TranslationProviderInterface;
 
 #[CoversClass(AutotranslateCompilerPass::class)]
 final class AutotranslateCompilerPassTest extends TestCase
@@ -46,6 +48,10 @@ final class AutotranslateCompilerPassTest extends TestCase
     #[Test]
     public function anActiveAutotranslateRegistersAPublicTranslatorAndTheMarker(): void
     {
+        if (!interface_exists(TranslationProviderInterface::class)) {
+            self::markTestSkipped('thieleundklose/autotranslate is not installed in this environment (PHP 8.6 cell).');
+        }
+
         $container = new ContainerBuilder();
         $container->register(BatchTranslation::class, BatchTranslation::class);
 
@@ -54,6 +60,9 @@ final class AutotranslateCompilerPassTest extends TestCase
         $translator = $container->getDefinition(AutotranslateTranslator::class);
         self::assertTrue($translator->isPublic(), 'autotranslate resolves the class from the container');
         self::assertTrue($translator->isAutowired());
+        $provider = $container->getDefinition(AutotranslateProvider::class);
+        self::assertTrue($provider->isPublic(), 'autotranslate 3.7 resolves the provider from the container');
+        self::assertTrue($provider->isAutowired());
         self::assertTrue($container->getDefinition(AutotranslateSettings::class)->isAutowired());
         $marker = $container->getDefinition(MarkAutotranslatedRecord::class);
         self::assertTrue($marker->isAutowired());

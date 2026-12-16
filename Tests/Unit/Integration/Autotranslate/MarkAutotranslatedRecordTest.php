@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Tests\Unit\Integration\Autotranslate;
 
+use Netresearch\NrLlm\Integration\Autotranslate\AutotranslateProvider;
 use Netresearch\NrLlm\Integration\Autotranslate\AutotranslateSettings;
 use Netresearch\NrLlm\Integration\Autotranslate\AutotranslateTranslator;
 use Netresearch\NrLlm\Integration\Autotranslate\MachineTranslatedText;
@@ -84,7 +85,7 @@ final class MarkAutotranslatedRecordTest extends AbstractUnitTestCase
     {
         $event = $this->event(['header' => 'Hallo'], ['header' => 'Hello']);
 
-        $this->listener('\\' . AutotranslateTranslator::class)($event);
+        $this->listener('\\' . AutotranslateProvider::class)($event);
 
         self::assertTrue($event->hasTranslatedColumn('tx_nrllm_ai_written'));
     }
@@ -97,6 +98,7 @@ final class MarkAutotranslatedRecordTest extends AbstractUnitTestCase
         yield 'autotranslate translates with DeepL' => [null];
         yield 'another translator class' => ['Vendor\\Site\\Translator'];
         yield 'an empty setting' => [''];
+        yield 'the class for an earlier autotranslate' => [AutotranslateTranslator::class];
     }
 
     #[Test]
@@ -163,14 +165,31 @@ final class MarkAutotranslatedRecordTest extends AbstractUnitTestCase
         self::assertTrue($event->hasTranslatedColumn('tx_nrllm_ai_written'));
     }
 
-    private function listener(?string $translatorClass = AutotranslateTranslator::class): MarkAutotranslatedRecord
+    /**
+     * autotranslate 3.7 ignores translatorClass and translates with DeepL.
+     */
+    #[Test]
+    public function theSettingOfAnEarlierAutotranslateCountsOnlyThere(): void
     {
+        $event = $this->event(['header' => 'Hallo'], ['header' => 'Hello']);
+        $this->listener(AutotranslateTranslator::class, 'translatorClass')($event);
+        self::assertFalse($event->hasTranslatedColumn('tx_nrllm_ai_written'));
+
+        $this->listener(AutotranslateTranslator::class, 'translatorClass', false)($event);
+        self::assertTrue($event->hasTranslatedColumn('tx_nrllm_ai_written'));
+    }
+
+    private function listener(
+        ?string $class = AutotranslateProvider::class,
+        string $setting = 'translationProviderClass',
+        ?bool $readsProviderClass = null,
+    ): MarkAutotranslatedRecord {
         $configuration = self::createStub(ExtensionConfiguration::class);
         $configuration->method('get')->willReturnCallback(
-            static fn (string $extension, string $path = ''): mixed => $extension . '/' . $path === 'autotranslate/translatorClass' ? $translatorClass : null,
+            static fn (string $extension, string $path = ''): mixed => $extension . '/' . $path === 'autotranslate/' . $setting ? $class : null,
         );
 
-        return new MarkAutotranslatedRecord(new AutotranslateSettings($configuration));
+        return new MarkAutotranslatedRecord(new AutotranslateSettings($configuration, $readsProviderClass));
     }
 
     /**

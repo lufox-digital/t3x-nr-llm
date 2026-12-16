@@ -11,6 +11,7 @@ namespace Netresearch\NrLlm\Tests\Unit\Api;
 
 use DeepL\Translator;
 use FilesystemIterator;
+use Netresearch\NrLlm\Integration\Autotranslate\AutotranslateProvider;
 use Netresearch\NrLlm\Integration\Autotranslate\AutotranslateTranslator;
 use Netresearch\NrLlm\Tests\Unit\Api\Support\ApiSurfaceDiff;
 use Netresearch\NrLlm\Tests\Unit\Api\Support\ApiSurfaceRenderer;
@@ -26,6 +27,7 @@ use ReflectionNamedType;
 use ReflectionType;
 use ReflectionUnionType;
 use SplFileInfo;
+use ThieleUndKlose\Autotranslate\Translation\TranslationProviderInterface;
 
 /**
  * Freezes the rendered `@api` surface (ADR-127) in `api-surface.txt`.
@@ -82,8 +84,8 @@ final class ApiSurfaceSnapshotTest extends TestCase
     private const NAMESPACE_PREFIX = 'Netresearch\\NrLlm\\';
 
     /**
-     * `@api` classes that extend a class of an optional dev dependency, keyed
-     * by that class. A matrix cell that removes the dependency
+     * `@api` classes that extend a class or implement an interface of an
+     * optional dev dependency, keyed by that type. A matrix cell that removes the dependency
      * (remove-dev-deps in ci.yml) cannot load them, so there they are left
      * out of both the rendered surface and the committed snapshot; the cells
      * with the dependency check them.
@@ -91,6 +93,7 @@ final class ApiSurfaceSnapshotTest extends TestCase
     private const API_CLASSES_NEEDING_OPTIONAL_PACKAGE = [
         // thieleundklose/autotranslate brings deeplcom/deepl-php and caps at
         // PHP <= 8.5.99, so the PHP 8.6 cells remove it.
+        AutotranslateProvider::class   => TranslationProviderInterface::class, // @phpstan-ignore class.notFound (absent on the PHP 8.6 cells)
         AutotranslateTranslator::class => Translator::class, // @phpstan-ignore classConstant.deprecatedClass, class.notFound (autotranslate's type; absent on the PHP 8.6 cells)
     ];
 
@@ -235,7 +238,7 @@ final class ApiSurfaceSnapshotTest extends TestCase
     {
         $parent = self::API_CLASSES_NEEDING_OPTIONAL_PACKAGE[$fqcn] ?? null;
 
-        return $parent !== null && !class_exists($parent);
+        return $parent !== null && !class_exists($parent) && !interface_exists($parent);
     }
 
     /**

@@ -97,6 +97,16 @@ event and stores neither.
 integration when autotranslate's batch command is a service, and the AI Label
 listener when AI Label's API is one, as for :php:`AiLabelCompilerPass`.
 
+**Amended 2026-12-16: a provider for autotranslate 3.7.** autotranslate closed
+pull request 175 and released an interface of its own instead,
+``TranslationProviderInterface``, with the setting
+``translationProviderClass``. :php:`AutotranslateProvider` implements it and
+hands the texts to :php:`AutotranslateTranslator`, so both take one path with the
+same checks. It is registered only where the interface exists. The setting the
+installed autotranslate reads decides whether a record is marked: 3.7 ignores
+``translatorClass`` and translates with DeepL, so that setting does not count
+there. The provider's cache identifier names the nr-llm translator.
+
 .. _adr-289-consequences:
 
 Consequences
@@ -106,8 +116,8 @@ Consequences
   references stay autotranslate's, with its limits: a batch translates every
   configured field again, and a change of the source overwrites a hand
   correction in the changed field.
-- Until autotranslate releases the ``translatorClass`` option, an installation
-  carries it as a patch. nr-llm does not change when the release arrives.
+- No autotranslate release reads ``translatorClass``. 3.6 needs it as a patch,
+  and 3.7 uses the provider (see the amendment above).
 - The label is written with plain SQL in autotranslate's write, not through AI
   Label's API. A write through the API would be a second DataHandler run with
   its own history entry and save hooks, made before the text it labels is
@@ -148,5 +158,5 @@ Revisit when
 
 - autotranslate passes the page or site to its translator, so the site glossary
   can apply.
-- autotranslate offers an event or an interface for the translator instead of a
-  class name.
+- no supported installation runs autotranslate 3.6 with the patch any more;
+  :php:`AutotranslateTranslator` need not be public API then.
