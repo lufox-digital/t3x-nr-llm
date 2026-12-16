@@ -51,13 +51,14 @@ final class AccessCheckedControlsTest extends AbstractFunctionalTestCase
 
     /**
      * @param array<string, mixed> $options
+     * @param array<string, mixed> $data    FormEngine data that differs from the default
      *
      * @return array<string, mixed>
      */
-    private function addRecord(array $options): array
+    private function addRecord(array $options, array $data = []): array
     {
         $control = new AccessCheckedAddRecord($this->get(UriBuilder::class), $this->access());
-        $control->setData([
+        $control->setData(array_replace([
             'tableName'      => 'tx_nrllm_task',
             'fieldName'      => 'configuration_uid',
             'databaseRow'    => ['uid' => 7],
@@ -68,9 +69,38 @@ final class AccessCheckedControlsTest extends AbstractFunctionalTestCase
                 'itemFormElName' => 'data[tx_nrllm_task][7][configuration_uid]',
                 'fieldConf'      => ['config' => ['type' => 'select', 'foreign_table' => 'tx_nrllm_configuration']],
             ],
-        ]);
+        ], $data));
 
         return $control->render();
+    }
+
+    /**
+     * Page TSconfig as FormEngine hands it to a node, naming the page for new
+     * records of the field.
+     *
+     * @return array<string, mixed>
+     */
+    private function pageTsConfig(int $pid): array
+    {
+        return ['TCEFORM.' => ['tx_nrllm_task.' => ['configuration_uid.' => ['PAGE_TSCONFIG_ID' => (string) $pid]]]];
+    }
+
+    /**
+     * The page the link of a rendered create control leads to.
+     *
+     * @param array<string, mixed> $result
+     */
+    private function linkedPid(array $result): string
+    {
+        $link = $result['linkAttributes'] ?? null;
+        self::assertIsArray($link, 'the control is rendered');
+        self::assertIsString($link['href'] ?? null);
+        parse_str((string) parse_url($link['href'], PHP_URL_QUERY), $query);
+        self::assertIsArray($query['P'] ?? null);
+        self::assertIsArray($query['P']['params'] ?? null);
+        self::assertIsString($query['P']['params']['pid'] ?? null);
+
+        return $query['P']['params']['pid'];
     }
 
     /**
@@ -114,13 +144,43 @@ final class AccessCheckedControlsTest extends AbstractFunctionalTestCase
     }
 
     #[Test]
-    public function aMarkerPidIsCheckedAgainstThePageBeingEdited(): void
+    public function aPageTsConfigMarkerIsCheckedAgainstThePageItNames(): void
+    {
+        $this->loginAs(5);
+        $options = ['pid' => '###PAGE_TSCONFIG_ID###'];
+
+        // The page being edited (effectivePid) does not decide, in either direction.
+        self::assertSame('1', $this->linkedPid($this->addRecord($options, ['effectivePid' => 2, 'pageTsConfig' => $this->pageTsConfig(1)])));
+        self::assertSame([], $this->addRecord($options, ['effectivePid' => 1, 'pageTsConfig' => $this->pageTsConfig(2)]), 'page only shows');
+    }
+
+    #[Test]
+    public function aPageTsConfigMarkerWithoutAValueMeansTheRootLevel(): void
+    {
+        $options = ['pid' => '###PAGE_TSCONFIG_ID###'];
+
+        $this->loginAs(5);
+        self::assertSame([], $this->addRecord($options), 'an editor may not create on the root level');
+
+        $this->loginAs(1);
+        self::assertSame('0', $this->linkedPid($this->addRecord($options)));
+    }
+
+    #[Test]
+    public function theOtherMarkersAreCheckedAgainstThePageTheyLeadTo(): void
     {
         $this->loginAs(5);
 
-        // ###PAGE_TSCONFIG_ID### is resolved later by the add wizard; until
-        // then the page being edited (effectivePid 1, editable) decides.
-        self::assertNotSame([], $this->addRecord(['pid' => '###PAGE_TSCONFIG_ID###']));
+        $currentPid = ['pid' => '###CURRENT_PID###'];
+        self::assertSame('1', $this->linkedPid($this->addRecord($currentPid, ['effectivePid' => 1])));
+        self::assertSame([], $this->addRecord($currentPid, ['effectivePid' => 2]), 'page only shows');
+
+        $thisUid = ['pid' => '###THIS_UID###'];
+        self::assertSame('1', $this->linkedPid($this->addRecord($thisUid, ['databaseRow' => ['uid' => 1], 'effectivePid' => 2])));
+        self::assertSame([], $this->addRecord($thisUid, ['databaseRow' => ['uid' => 2], 'effectivePid' => 1]), 'page only shows');
+
+        // Without a site, the add wizard takes ###SITEROOT### to the root level.
+        self::assertSame([], $this->addRecord(['pid' => '###SITEROOT###'], ['effectivePid' => 1]), 'root level');
     }
 
     #[Test]
