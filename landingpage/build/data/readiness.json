@@ -303,6 +303,6 @@
     {"label": "nr-llm manual", "desc": "Administration, configuration and API of the AI foundation", "href": "https://docs.typo3.org/p/netresearch/nr-llm/main/en-us/"},
     {"label": "Governance and security", "desc": "How nr-llm limits, logs and approves AI use", "href": "en/security/", "internal": true},
     {"label": "Lufox TYPO3 demo", "desc": "Source of the demo installation that combines these parts", "href": "https://github.com/lufox-digital/typo3-demo"},
-    {"label": "Live agent card of the demo", "desc": "The demo's public A2A Agent Card", "href": "https://typo3-demo.netresearch.de/a2a/.well-known/agent-card.json"}
+    {"label": "Live agent card of the demo", "desc": "The demo's public A2A Agent Card", "href": "https://typo3-demo.lufox.de/a2a/.well-known/agent-card.json"}
   ]
 }

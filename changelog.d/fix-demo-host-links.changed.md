@@ -1,0 +1,1 @@
+- The agent readiness page links the live agent card of the demo at its new address, typo3-demo.lufox.de.
