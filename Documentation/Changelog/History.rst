@@ -11,6 +11,29 @@ Earlier release highlights
 
 These are selected historical highlights, not a complete release ledger.
 
+.. _version-0-55-3:
+
+Version 0.55.3 (2026-12-12)
+===========================
+
+Vision, embeddings and document analysis run on the configuration a call
+names, and the extension carries the Lufox brand. Read the upgrading notes in
+:file:`CHANGELOG.md` before updating.
+
+- **Upgrade wizard:** run "Clear the model of LLM configurations in criteria
+  mode" (``nrLlm_clearCriteriaModeModelUid``). A configuration in criteria
+  mode no longer keeps the model it had in fixed mode (ADR-333).
+- **Vision and embeddings:** without a pinned provider, ``vision()`` and
+  ``embed()`` run on the adapter and the API key of the default
+  configuration's provider record, as ``chat()`` does. Anthropic, Azure
+  OpenAI and OpenAI-compatible providers work there now.
+- **Sites:** vision calls and rasterized PDF pages run on the configuration
+  the call's site names (ADR-334).
+- **Claude sampling:** a Claude model record measures whether its endpoint
+  accepts ``temperature`` (ADR-330).
+- **Lufox:** icons, logos, the landing page and the manual use the Lufox
+  colours and logo.
+
 .. _version-0-55-2:
 
 Version 0.55.2 (2026-11-29)
