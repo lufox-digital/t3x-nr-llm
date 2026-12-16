@@ -29,27 +29,20 @@ before upgrading.
 
    Changelog/Index
 
-.. _version-0-55-3:
+.. _version-0-55-4:
 
-Version 0.55.3 (2026-12-12)
+Version 0.55.4 (2026-12-16)
 ===========================
 
-Vision, embeddings and document analysis run on the configuration a call
-names, and the extension carries the Lufox brand. Read the upgrading notes in
-:file:`CHANGELOG.md` before updating.
+EXT:autotranslate 3.7 translates through nr-llm without a patch.
 
-- **Upgrade wizard:** run "Clear the model of LLM configurations in criteria
-  mode" (``nrLlm_clearCriteriaModeModelUid``). A configuration in criteria
-  mode no longer keeps the model it had in fixed mode (ADR-333).
-- **Vision and embeddings:** without a pinned provider, ``vision()`` and
-  ``embed()`` run on the adapter and the API key of the default
-  configuration's provider record, as ``chat()`` does. Anthropic, Azure
-  OpenAI and OpenAI-compatible providers work there now.
-- **Sites:** vision calls and rasterized PDF pages run on the configuration
-  the call's site names (ADR-334).
-- **Claude sampling:** a Claude model record measures whether its endpoint
-  accepts ``temperature`` (ADR-330).
-- **Lufox:** icons, logos, the landing page and the manual use the Lufox
-  colours and logo.
+- **autotranslate:** :php:`AutotranslateProvider` implements the provider
+  interface of autotranslate 3.7. An installation that set
+  ``translatorClass`` for a patched autotranslate 3.6 has to set
+  ``translationProviderClass`` when it updates autotranslate; without it
+  autotranslate translates with DeepL
+  (:ref:`administration-autotranslate`).
+- **Add-record button:** the button next to a record select checks the page
+  the new record is created on.
 
 Details in the repository :file:`CHANGELOG.md`.

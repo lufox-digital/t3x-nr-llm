@@ -8,6 +8,20 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.55.4] - 2026-12-16
+
+### Added
+
+- `AutotranslateProvider` connects nr-llm to EXT:autotranslate 3.7 and later, which takes a translation service through its setting `translationProviderClass`. Name `Netresearch\NrLlm\Integration\Autotranslate\AutotranslateProvider` there; no patch of autotranslate is needed any more. autotranslate 3.7 ignores the earlier setting `translatorClass` and translates with DeepL itself when only that one is set. `AutotranslateTranslator` stays for a 3.6 that carries that setting as a patch (ADR-289).
+
+### Changed
+
+- The agent readiness page links the live agent card of the demo at its new address, typo3-demo.lufox.de.
+
+### Fixed
+
+- The "create new" button next to a record select (`nrllmAddRecord`) checks the page the new record is created on when the control's `pid` option is a marker such as `###PAGE_TSCONFIG_ID###`. It used to check the page being edited, so on TYPO3 13.4 and on 14.3 before 14.3.14 an editor could get a button that led to a page without the right to create the record, or miss one that would have worked. A marker without a value means the root level, as in TYPO3 itself. The selects of nr-llm set no `pid` and behave as before.
+
 ## [0.55.3] - 2026-12-12
 
 ### Upgrading from 0.55
@@ -5656,7 +5670,8 @@ setting now either works or is gone. Three breaking changes — see below.
 
 Initial public release. See git history for prior commits.
 
-[Unreleased]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.3...HEAD
+[Unreleased]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.4...HEAD
+[0.55.4]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.3...v0.55.4
 [0.55.3]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.2...v0.55.3
 [0.55.2]: https://github.com/netresearch/t3x-nr-llm/compare/v0.55.1...v0.55.2
 [0.55.1]: https://github.com/netresearch/t3x-nr-llm/compare/v0.55.0...v0.55.1
