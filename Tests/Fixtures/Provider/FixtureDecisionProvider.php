@@ -13,11 +13,13 @@ use Netresearch\NrLlm\Domain\ValueObject\Decision\DecisionAnswer;
 use Netresearch\NrLlm\Domain\ValueObject\Decision\DecisionQuestion;
 use Netresearch\NrLlm\Domain\ValueObject\Decision\DecisionSubject;
 use Netresearch\NrLlm\Domain\ValueObject\Decision\ProbabilityKind;
+use Netresearch\NrLlm\Domain\ValueObject\Decision\ScoreQuestion;
 use Netresearch\NrLlm\Provider\AbstractDecisionProvider;
 
 /**
  * The decision adapter a third-party extension would ship (ADR-335). It
- * answers every yes/no question with 0.75 and sends no request.
+ * answers a score question with level 3, any other with 0.75, and sends no
+ * request.
  */
 final class FixtureDecisionProvider extends AbstractDecisionProvider
 {
@@ -58,7 +60,9 @@ final class FixtureDecisionProvider extends AbstractDecisionProvider
 
     protected function readAnswer(DecisionQuestion $question, array $raw): DecisionAnswer
     {
-        return DecisionAnswer::yesNo($question->key(), $this->requireNumber($question, $raw, 'probability'));
+        return $question instanceof ScoreQuestion
+            ? DecisionAnswer::score($question->key(), 3.0)
+            : DecisionAnswer::yesNo($question->key(), $this->requireNumber($question, $raw, 'probability'));
     }
 
     protected function probabilityKind(): ProbabilityKind

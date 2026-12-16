@@ -9,21 +9,27 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Tests\Functional\Provider;
 
+use Netresearch\NrLlm\Controller\Backend\ModelTestController;
 use Netresearch\NrLlm\DependencyInjection\ProviderCompilerPass;
-use Netresearch\NrLlm\Domain\Model\LlmConfiguration;
-use Netresearch\NrLlm\Domain\Repository\LlmConfigurationRepository;
 use Netresearch\NrLlm\Domain\ValueObject\Decision\DecisionSubject;
-use Netresearch\NrLlm\Domain\ValueObject\Decision\YesNoQuestion;
 use Netresearch\NrLlm\Form\Tca\ProviderAdapterItems;
 use Netresearch\NrLlm\Provider\ProviderAdapterRegistry;
+use Netresearch\NrLlm\Service\Decision\DecisionRequest;
+use Netresearch\NrLlm\Service\Decision\DecisionServiceInterface;
+use Netresearch\NrLlm\Service\Decision\Profile\BuiltinDecisionProfileProvider;
 use Netresearch\NrLlm\Service\LlmServiceManager;
 use Netresearch\NrLlm\Service\Telemetry\ProviderRetryCounter;
 use Netresearch\NrLlm\Tests\Fixtures\Provider\FixtureDecisionProvider;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionProperty;
 use TYPO3\CMS\Backend\Utility\BackendUtility;
+use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
 use TYPO3\CMS\Core\DataHandling\DataHandler;
+use TYPO3\CMS\Core\Http\ServerRequest;
+use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
+use TYPO3\CMS\Core\Schema\Struct\SelectItem;
 use TYPO3\CMS\Core\Utility\ArrayUtility;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
@@ -76,27 +82,65 @@ final class ThirdPartyAdapterTypeTest extends FunctionalTestCase
         $this->setUpBackendUser(1);
     }
 
-    #[Test]
-    public function aDecisionOfAConfigurationReachesTheRegisteredAdapter(): void
+    protected function tearDown(): void
     {
-        $providerUid = $this->saveProviderRecord();
-        $this->insertModelAndConfiguration($providerUid);
+        unset($GLOBALS['LANG'], $GLOBALS['TYPO3_REQUEST']);
+        parent::tearDown();
+    }
 
-        $configuration = $this->get(LlmConfigurationRepository::class)->findOneByIdentifier('third-party-judge');
-        self::assertInstanceOf(LlmConfiguration::class, $configuration);
+    /**
+     * Through the service the manual names, its preflight included.
+     */
+    #[Test]
+    public function theDecisionServiceIsAnsweredByTheRegisteredAdapter(): void
+    {
+        $this->insertModelAndConfiguration($this->saveProviderRecord());
 
-        $response = $this->get(LlmServiceManager::class)->decideForConfiguration(
-            new DecisionSubject(candidate: 'The answer under review.'),
-            [new YesNoQuestion('ok', 'Is it ok?')],
-            $configuration,
-        );
+        $result = $this->get(DecisionServiceInterface::class)->evaluate(new DecisionRequest(
+            BuiltinDecisionProfileProvider::TASK_FULFILMENT,
+            new DecisionSubject(task: 'Name the capital of France.', candidate: 'Paris.'),
+            'third-party-judge',
+        ));
 
-        self::assertSame(self::ADAPTER_TYPE, $response->provider);
-        self::assertSame('fixture-judge-1', $response->model);
+        self::assertSame(self::ADAPTER_TYPE, $result->provider);
+        self::assertSame('fixture-judge-1', $result->model);
+        self::assertSame(3.0, $result->answer(BuiltinDecisionProfileProvider::TASK_FULFILMENT_QUESTION)->value);
     }
 
     #[Test]
-    public function theProviderFormOffersTheRegisteredTypeOnce(): void
+    public function theModelTestOfTheBackendAsksTheRegisteredAdapter(): void
+    {
+        $request = (new ServerRequest('/ajax/nrllm/model/test', 'POST'))
+            ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE)
+            ->withParsedBody(['uid' => 1]);
+
+        $GLOBALS['TYPO3_REQUEST'] = $request;
+        $GLOBALS['LANG']          = $this->get(LanguageServiceFactory::class)->create('default');
+        $this->insertModelAndConfiguration($this->saveProviderRecord());
+
+        $response = $this->get(ModelTestController::class)->testModelAction($request);
+
+        $body = json_decode((string) $response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($body);
+        self::assertTrue($body['success'] ?? null, (string) $response->getBody());
+        self::assertIsString($body['message'] ?? null);
+        self::assertStringContainsString('0.75', $body['message']);
+    }
+
+    /**
+     * FormEngine hands the items over as objects, a direct caller as arrays.
+     *
+     * @return iterable<string, array{bool}>
+     */
+    public static function itemShapes(): iterable
+    {
+        yield 'SelectItem objects, as FormEngine passes them' => [true];
+        yield 'plain item arrays' => [false];
+    }
+
+    #[Test]
+    #[DataProvider('itemShapes')]
+    public function theProviderFormOffersTheRegisteredTypeOnce(bool $selectItems): void
     {
         self::assertIsArray($GLOBALS['TCA']);
         $config = ArrayUtility::getValueByPath($GLOBALS['TCA'], 'tx_nrllm_provider/columns/adapter_type/config');
@@ -106,7 +150,13 @@ final class ThirdPartyAdapterTypeTest extends FunctionalTestCase
         self::assertIsString($itemsProcFunc);
         self::assertNotSame('', $itemsProcFunc);
 
-        $params = ['items' => $config['items']];
+        $items = [];
+        foreach ($config['items'] as $item) {
+            self::assertIsArray($item);
+            $items[] = $selectItems ? SelectItem::fromTcaItemArray($item) : $item;
+        }
+
+        $params = ['items' => $items];
         GeneralUtility::callUserFunction($itemsProcFunc, $params, $this);
         GeneralUtility::callUserFunction($itemsProcFunc, $params, $this);
 
@@ -114,7 +164,10 @@ final class ThirdPartyAdapterTypeTest extends FunctionalTestCase
         self::assertIsArray($params['items']);
         self::assertSame(
             [...array_column($config['items'], 'value'), self::ADAPTER_TYPE],
-            array_column($params['items'], 'value'),
+            array_map(
+                static fn (mixed $item): mixed => is_array($item) || $item instanceof SelectItem ? $item['value'] : null,
+                $params['items'],
+            ),
         );
     }
 
@@ -153,6 +206,7 @@ final class ThirdPartyAdapterTypeTest extends FunctionalTestCase
                 'identifier'   => 'third-party',
                 'name'         => 'Third party',
                 'adapter_type' => self::ADAPTER_TYPE,
+                'trust_zone'   => 'local',
                 'is_active'    => 1,
             ]]],
             [],
