@@ -34,9 +34,9 @@ use TYPO3\CMS\Core\SingletonInterface;
  *
  * The registry is `final` and exposes no public mutator: the adapter map
  * is the union of {@see self::ADAPTER_CLASS_MAP} (built-ins) and the
- * `$adapterOverrides` argument passed at construction time. Production
- * code uses the empty default; tests and edge-case extension scenarios
- * pass an override map. See audit 2026-04-23 REC #3.
+ * `$adapterOverrides` argument passed at construction time. The container
+ * fills that argument with the adapter types extensions name on their
+ * `nr_llm.provider` tag (ADR-335). See audit 2026-04-23 REC #3.
  *
  * @api
  */
@@ -49,9 +49,9 @@ final class ProviderAdapterRegistry implements ProviderAdapterRegistryInterface,
      *
      * Single source of truth for the built-in adapters that ship with
      * this extension. New built-in adapter types are added here together
-     * with a {@see AdapterType} enum case. Third parties that need to
-     * substitute a built-in adapter pass an override via the constructor
-     * `$adapterOverrides` argument; runtime mutation is intentionally
+     * with a {@see AdapterType} enum case. Third parties add a type of
+     * their own with the `adapter_type` attribute of the
+     * `nr_llm.provider` tag (ADR-335); runtime mutation is intentionally
      * not supported.
      *
      * @var array<string, class-string<AbstractProvider>>
@@ -95,9 +95,8 @@ final class ProviderAdapterRegistry implements ProviderAdapterRegistryInterface,
      * @param array<string, class-string<AbstractProvider>> $adapterOverrides
      *                                                                        Optional adapter-type → class map. Entries override built-ins
      *                                                                        on a per-type basis; new keys add custom adapter types. The
-     *                                                                        production container passes an empty array (the default);
-     *                                                                        tests use this seam to exercise override / custom-type /
-     *                                                                        invalid-class handling without runtime mutation.
+     *                                                                        production container passes the types extensions register
+     *                                                                        by tag (ADR-335), which never include a built-in one.
      * @param ?ProviderRetryCounter                         $retryCounter     passed on to every adapter this registry builds, so
      *                                                                        the retries an adapter consumes reach the telemetry
      *                                                                        row (ADR-174). Trailing and nullable: adapters built
@@ -364,6 +363,18 @@ final class ProviderAdapterRegistry implements ProviderAdapterRegistryInterface,
             'timeout'          => $provider->getApiTimeout(),
             'maxRetries'       => $provider->getMaxRetries(),
         ];
+
+        // The default endpoint of a built-in type comes from its enum case. A
+        // registered type has none, so an empty endpoint is left out and the
+        // adapter's own default applies (ADR-335). An unknown type keeps the
+        // empty URL: it is served by the OpenAI adapter, whose default would
+        // send the record's key to a host nobody configured.
+        if ($config['baseUrl'] === ''
+            && !AdapterType::tryFrom($provider->getAdapterType()) instanceof AdapterType
+            && $this->hasAdapter($provider->getAdapterType())
+        ) {
+            unset($config['baseUrl']);
+        }
 
         // Add organization ID if set (for OpenAI, Azure)
         if ($provider->getOrganizationId() !== '') {

@@ -375,8 +375,10 @@ Another native decision model
    Implement :php:`Netresearch\NrLlm\Provider\Contract\DecisionCapableInterface`
    — or extend :php:`Netresearch\NrLlm\Provider\AbstractDecisionProvider`,
    which refuses chat, completion and embeddings and reads answers strictly
-   — register the adapter type, and declare ``decision`` on its model
-   records.
+   — register the adapter type with the ``adapter_type`` attribute of the
+   ``nr_llm.provider`` tag
+   (:ref:`developer-provider-registration-adapter-type`), and declare
+   ``decision`` on its model records.
 
 The backend module's model and configuration tests send such a model one
 yes/no probe instead of a chat prompt.

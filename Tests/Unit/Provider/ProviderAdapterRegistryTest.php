@@ -25,6 +25,7 @@ use Netresearch\NrLlm\Provider\OpenAiProvider;
 use Netresearch\NrLlm\Provider\OpenRouterProvider;
 use Netresearch\NrLlm\Provider\ProviderAdapterRegistry;
 use Netresearch\NrLlm\Provider\TypeSafeProvider;
+use Netresearch\NrLlm\Tests\Fixtures\Provider\FixtureDecisionProvider;
 use Netresearch\NrLlm\Tests\Unit\AbstractUnitTestCase;
 use Netresearch\NrLlm\Tests\Unit\Provider\Fixtures\UnreachableProvider;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -36,6 +37,7 @@ use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\UriInterface;
 use Psr\Log\LoggerInterface;
+use ReflectionProperty;
 use stdClass;
 
 #[CoversClass(ProviderAdapterRegistry::class)]
@@ -689,6 +691,52 @@ class ProviderAdapterRegistryTest extends AbstractUnitTestCase
 
         // Should still have the openai key but only once.
         self::assertArrayHasKey(AdapterType::OpenAI->value, $result);
+    }
+
+    /**
+     * The endpoint field says "leave empty for default". A built-in type has
+     * its default in the enum, a registered one in its adapter (ADR-335).
+     */
+    #[Test]
+    public function aRegisteredTypeWithoutAnEndpointUsesTheDefaultOfItsAdapter(): void
+    {
+        self::assertSame('https://decisions.example.org/v1', $this->baseUrlFor('acme'));
+    }
+
+    /**
+     * An unknown type is served by the OpenAI adapter. Its default endpoint
+     * would receive the key of a record that names another service.
+     */
+    #[Test]
+    public function anUnknownTypeWithoutAnEndpointGetsNoDefaultEndpoint(): void
+    {
+        self::assertSame('', $this->baseUrlFor('uninstalled'));
+    }
+
+    /**
+     * "custom" has no default endpoint, and its adapter's own would be OpenAI's.
+     */
+    #[Test]
+    public function theCustomTypeWithoutAnEndpointGetsNoDefaultEndpoint(): void
+    {
+        self::assertSame('', $this->baseUrlFor(AdapterType::Custom->value));
+    }
+
+    private function baseUrlFor(string $adapterType): mixed
+    {
+        $subject = new ProviderAdapterRegistry(
+            $this->createRequestFactoryMock(),
+            $this->createStreamFactoryMock(),
+            $this->loggerStub,
+            $this->createVaultServiceMock(),
+            $this->createSecureHttpClientFactoryMock(),
+            ['acme' => FixtureDecisionProvider::class],
+        );
+        $adapter = $subject->createAdapterFromProvider(
+            $this->createProviderStub(uid: 1, identifier: 'p', adapterType: $adapterType, apiKey: 'vault-id'),
+        );
+
+        return (new ReflectionProperty(AbstractProvider::class, 'baseUrl'))->getValue($adapter);
     }
 
     /**

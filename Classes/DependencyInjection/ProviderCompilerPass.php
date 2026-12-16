@@ -10,6 +10,10 @@ declare(strict_types=1);
 namespace Netresearch\NrLlm\DependencyInjection;
 
 use Netresearch\NrLlm\Attribute\AsLlmProvider;
+use Netresearch\NrLlm\Domain\Model\AdapterType;
+use Netresearch\NrLlm\Provider\AbstractProvider;
+use Netresearch\NrLlm\Provider\Exception\ProviderConfigurationException;
+use Netresearch\NrLlm\Provider\ProviderAdapterRegistry;
 use Netresearch\NrLlm\Service\LlmServiceManager;
 use ReflectionClass;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
@@ -27,6 +31,18 @@ final class ProviderCompilerPass implements CompilerPassInterface
      * in via a manual `nr_llm.provider` tag in their own services.yaml.
      */
     private const SCAN_NAMESPACE_PREFIX = 'Netresearch\\NrLlm\\';
+
+    /**
+     * Optional attribute of the `nr_llm.provider` tag: the adapter type under
+     * which provider records use the tagged class (ADR-335).
+     */
+    private const ADAPTER_TYPE_ATTRIBUTE = 'adapter_type';
+
+    /**
+     * Starts with a letter, because PHP turns a numeric string key into an
+     * integer; 50 characters, because the column holds no more.
+     */
+    private const ADAPTER_TYPE_PATTERN = '/^[a-z][a-z0-9_-]{0,49}$/D';
 
     public function process(ContainerBuilder $container): void
     {
@@ -59,6 +75,73 @@ final class ProviderCompilerPass implements CompilerPassInterface
         foreach ($taggedServices as $id => $tags) {
             $managerDefinition->addMethodCall('registerProvider', [new Reference($id)]);
         }
+
+        // Step 3: hand the adapter types the tags name to the registry that
+        // serves provider records. Named, so the arguments around it stay
+        // autowired (ADR-174).
+        $adapterTypes = $this->collectAdapterTypes($container, $taggedServices);
+        if ($adapterTypes !== []) {
+            $container->findDefinition(ProviderAdapterRegistry::class)
+                ->setArgument('$adapterOverrides', $adapterTypes);
+        }
+    }
+
+    /**
+     * The adapter types the tags name, with the class that serves each
+     * (ADR-335). A type that is malformed, built in, taken twice or served by
+     * a class the registry cannot build stops the container build: at runtime
+     * the record would be served by another adapter.
+     *
+     * @param array<string, array<mixed>> $taggedServices
+     *
+     * @return array<string, class-string<AbstractProvider>>
+     */
+    private function collectAdapterTypes(ContainerBuilder $container, array $taggedServices): array
+    {
+        $classes  = [];
+        $services = [];
+        foreach ($taggedServices as $id => $tags) {
+            foreach ($tags as $tag) {
+                if (!is_array($tag) || !array_key_exists(self::ADAPTER_TYPE_ATTRIBUTE, $tag)) {
+                    continue;
+                }
+
+                $type = $tag[self::ADAPTER_TYPE_ATTRIBUTE];
+                if (!is_string($type) || preg_match(self::ADAPTER_TYPE_PATTERN, $type) !== 1) {
+                    throw new ProviderConfigurationException(
+                        sprintf('Service "%s": "adapter_type" must start with a lower-case letter and hold at most 50 lower-case letters, digits, "_" or "-".', $id),
+                        1797379201,
+                    );
+                }
+
+                if (AdapterType::tryFrom($type) instanceof AdapterType) {
+                    throw new ProviderConfigurationException(
+                        sprintf('Service "%s" cannot register the adapter type "%s": nr_llm ships it.', $id, $type),
+                        1797379202,
+                    );
+                }
+
+                if (isset($services[$type])) {
+                    throw new ProviderConfigurationException(
+                        sprintf('The adapter type "%s" is registered twice, by "%s" and by "%s".', $type, $services[$type], $id),
+                        1797379203,
+                    );
+                }
+
+                $class = $container->getParameterBag()->resolveValue($container->getDefinition($id)->getClass() ?? $id);
+                if (!is_string($class) || !is_subclass_of($class, AbstractProvider::class)) {
+                    throw new ProviderConfigurationException(
+                        sprintf('Service "%s" cannot serve the adapter type "%s": its class must extend %s.', $id, $type, AbstractProvider::class),
+                        1797379204,
+                    );
+                }
+
+                $services[$type] = $id;
+                $classes[$type]  = $class;
+            }
+        }
+
+        return $classes;
     }
 
     /**

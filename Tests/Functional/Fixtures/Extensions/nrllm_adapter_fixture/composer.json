@@ -1,0 +1,11 @@
+{
+    "name": "netresearch/nrllm-adapter-fixture",
+    "description": "Registers a decision adapter under its own adapter type, as a third-party extension does (ADR-335). Not shipped.",
+    "type": "typo3-cms-extension",
+    "license": "GPL-2.0-or-later",
+    "extra": {
+        "typo3/cms": {
+            "extension-key": "nrllm_adapter_fixture"
+        }
+    }
+}

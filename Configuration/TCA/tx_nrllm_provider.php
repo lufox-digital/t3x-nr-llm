@@ -7,6 +7,7 @@
 
 declare(strict_types=1);
 
+use Netresearch\NrLlm\Form\Tca\ProviderAdapterItems;
 use Netresearch\NrVault\TCA\VaultFieldHelper;
 
 return [
@@ -124,8 +125,9 @@ return [
                     ['label' => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_provider.adapter_type.typesafe', 'value' => 'typesafe'],
                     ['label' => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_provider.adapter_type.decision_sidecar', 'value' => 'decision_sidecar'],
                 ],
-                'default'  => 'openai',
-                'required' => true,
+                'itemsProcFunc' => ProviderAdapterItems::class . '->addItems',
+                'default'       => 'openai',
+                'required'      => true,
             ],
         ],
         'trust_zone' => [

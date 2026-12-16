@@ -9,8 +9,11 @@
 ADR-022: Attribute-Based Provider Registration
 ================================================
 
-:Status: Accepted
+:Status: Accepted (the tag also registers an adapter type for provider
+    records — see :ref:`ADR-335 <adr-335>`)
 :Date: 2026-04
+:Amended: 2026-12-16 by :ref:`ADR-335 <adr-335>` (optional ``adapter_type``
+    attribute)
 :Authors: Netresearch DTT GmbH
 
 .. _adr-022-context:

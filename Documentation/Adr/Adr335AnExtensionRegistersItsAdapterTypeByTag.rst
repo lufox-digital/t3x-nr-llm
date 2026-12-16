@@ -1,0 +1,90 @@
+.. SPDX-License-Identifier: CC-BY-4.0
+   SPDX-FileCopyrightText: Netresearch DTT GmbH
+
+.. include:: /Includes.rst.txt
+
+.. _adr-335:
+
+=======================================================
+ADR-335: An extension registers its adapter type by tag
+=======================================================
+
+:Status: Accepted
+:Date: 2026-12-16
+:Amends: :ref:`ADR-022 <adr-022>` (the ``nr_llm.provider`` tag takes an optional ``adapter_type``)
+:Authors: Netresearch DTT GmbH
+
+Context
+=======
+
+:php:`DecisionCapableInterface` is an extension point, and the manual told
+third parties to implement it and to "register the adapter type". No supported
+way to do that existed. Two registries hold adapters:
+
+* The ``nr_llm.provider`` tag fills the keyed registry. It serves calls that
+  name a provider's identifier.
+* :php:`ProviderAdapterRegistry` maps the adapter type of a provider record to
+  a class. It serves every call that runs on an LLM configuration, and a
+  decision is always such a call.
+
+The second map held the built-in types. Its constructor accepted more, but
+nothing in the container filled that argument and no page described it. A
+record with any other type fell back to the OpenAI adapter, so a tagged
+decision adapter was refused with "Provider "openai" cannot make decisions".
+The provider form did not offer the type either.
+
+Decision
+========
+
+**1. The existing tag carries the type.** ``nr_llm.provider`` takes an
+optional ``adapter_type``. :php:`ProviderCompilerPass` collects the types at
+container build and sets the registry's ``$adapterOverrides`` argument. The
+registry keeps no public mutator. A tag without the attribute behaves as
+before.
+
+**2. An unusable registration stops the container build.** That is a type that
+does not match ``^[a-z][a-z0-9_-]{0,49}$``, a type nr_llm ships, a type two
+services claim, or a class that does not extend :php:`AbstractProvider`. At
+runtime each of them would send a record's request through another adapter.
+
+**3. The provider form lists registered types.** An ``itemsProcFunc`` adds
+what the TCA does not list. The label is the type; an extension adds a
+readable one through a TCA override.
+
+**4. An empty endpoint means the adapter's default.** For a registered type the
+registry leaves the base URL out, so ``getDefaultBaseUrl()`` applies. Built-in
+types keep the default of their enum case. An unknown type keeps the empty
+URL: the OpenAI adapter's default would send the record's key to a host the
+record does not name.
+
+No signature and no :php:`AdapterType` case changes, so the API snapshot does
+not change.
+
+Consequences
+============
+
+- ●● A third-party adapter serves provider records, decisions included.
+- ● A collision or a typo in the type shows at deployment, with the service
+  named.
+- ◑ The adapter is built with the inherited constructor. Arguments of the
+  service definition reach only the instance in the keyed registry.
+- ◑ Once the extension is gone, its records fall back to the OpenAI adapter
+  with a logged warning, as any unknown type did before.
+- ◑ The setup wizard does not detect registered types, and model discovery
+  returns its generic placeholder for them.
+
+Net Score: +2.0
+
+Alternatives considered
+=======================
+
+**Document the constructor argument.** Rejected: one ``arguments:`` entry
+replaces another, so two extensions could not both register a type, and an
+override of the service definition can lose the retry counter
+(:ref:`ADR-174 <adr-174>`).
+
+**A separate tag.** Rejected: an adapter would carry two tags for one fact, and
+forgetting the second one is the defect this record removes.
+
+**A new method on the registry interface.** Rejected: it breaks implementers of
+an ``@api`` interface and brings back runtime mutation.

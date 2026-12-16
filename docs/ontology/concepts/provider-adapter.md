@@ -52,4 +52,4 @@ flowchart LR
 
 # Notes
 
-- `Classes/Provider/` holds one adapter class per vendor API, for example OpenAI, Azure OpenAI, Claude, Gemini, Groq, Mistral, Ollama and OpenRouter, and the decision adapters (`TypeSafeProvider`, `DecisionSidecarProvider`). `ProviderAdapterRegistry` holds the full list at runtime.
+- `Classes/Provider/` holds one adapter class per vendor API, for example OpenAI, Azure OpenAI, Claude, Gemini, Groq, Mistral, Ollama and OpenRouter, and the decision adapters (`TypeSafeProvider`, `DecisionSidecarProvider`). `ProviderAdapterRegistry` holds the full list at runtime, including the types other extensions register with the `adapter_type` attribute of the `nr_llm.provider` tag (ADR-335).

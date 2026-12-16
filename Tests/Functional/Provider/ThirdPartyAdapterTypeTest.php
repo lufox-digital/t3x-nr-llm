@@ -1,0 +1,192 @@
+<?php
+
+/*
+ * Copyright (c) 2025-2026 Lufox Digital GmbH
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+declare(strict_types=1);
+
+namespace Netresearch\NrLlm\Tests\Functional\Provider;
+
+use Netresearch\NrLlm\DependencyInjection\ProviderCompilerPass;
+use Netresearch\NrLlm\Domain\Model\LlmConfiguration;
+use Netresearch\NrLlm\Domain\Repository\LlmConfigurationRepository;
+use Netresearch\NrLlm\Domain\ValueObject\Decision\DecisionSubject;
+use Netresearch\NrLlm\Domain\ValueObject\Decision\YesNoQuestion;
+use Netresearch\NrLlm\Form\Tca\ProviderAdapterItems;
+use Netresearch\NrLlm\Provider\ProviderAdapterRegistry;
+use Netresearch\NrLlm\Service\LlmServiceManager;
+use Netresearch\NrLlm\Service\Telemetry\ProviderRetryCounter;
+use Netresearch\NrLlm\Tests\Fixtures\Provider\FixtureDecisionProvider;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Test;
+use ReflectionProperty;
+use TYPO3\CMS\Backend\Utility\BackendUtility;
+use TYPO3\CMS\Core\DataHandling\DataHandler;
+use TYPO3\CMS\Core\Utility\ArrayUtility;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
+use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
+
+use const E_WARNING;
+
+/**
+ * An extension outside this package registers an adapter type by tag, and a
+ * provider record with that type is served by its adapter (ADR-335).
+ *
+ * Extends {@see FunctionalTestCase} directly rather than the project base,
+ * whose setUp() turns a container-compile failure into a skipped test; same
+ * scoped HashService suppression as the other container wiring tests.
+ */
+#[CoversClass(ProviderCompilerPass::class)]
+#[CoversClass(ProviderAdapterRegistry::class)]
+#[CoversClass(ProviderAdapterItems::class)]
+final class ThirdPartyAdapterTypeTest extends FunctionalTestCase
+{
+    private const ADAPTER_TYPE = 'fixture_decision';
+
+    /** @var non-empty-string[] */
+    protected array $testExtensionsToLoad = [
+        'netresearch/nr-vault',
+        'netresearch/nr-llm',
+        'typo3conf/ext/nr_llm/Tests/Functional/Fixtures/Extensions/nrllm_adapter_fixture',
+    ];
+
+    /** @var non-empty-string[] */
+    protected array $coreExtensionsToLoad = [
+        'extbase',
+        'fluid',
+    ];
+
+    protected function setUp(): void
+    {
+        set_error_handler(
+            static fn (int $errno, string $errstr, string $errfile): bool => str_contains($errfile, 'Crypto/HashService.php')
+                && (str_contains($errstr, 'TYPO3_CONF_VARS') || str_contains($errstr, 'array offset')),
+            E_WARNING,
+        );
+
+        try {
+            parent::setUp();
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->importCSVDataSet(__DIR__ . '/../Fixtures/BeUsers.csv');
+        $this->setUpBackendUser(1);
+    }
+
+    #[Test]
+    public function aDecisionOfAConfigurationReachesTheRegisteredAdapter(): void
+    {
+        $providerUid = $this->saveProviderRecord();
+        $this->insertModelAndConfiguration($providerUid);
+
+        $configuration = $this->get(LlmConfigurationRepository::class)->findOneByIdentifier('third-party-judge');
+        self::assertInstanceOf(LlmConfiguration::class, $configuration);
+
+        $response = $this->get(LlmServiceManager::class)->decideForConfiguration(
+            new DecisionSubject(candidate: 'The answer under review.'),
+            [new YesNoQuestion('ok', 'Is it ok?')],
+            $configuration,
+        );
+
+        self::assertSame(self::ADAPTER_TYPE, $response->provider);
+        self::assertSame('fixture-judge-1', $response->model);
+    }
+
+    #[Test]
+    public function theProviderFormOffersTheRegisteredTypeOnce(): void
+    {
+        self::assertIsArray($GLOBALS['TCA']);
+        $config = ArrayUtility::getValueByPath($GLOBALS['TCA'], 'tx_nrllm_provider/columns/adapter_type/config');
+        self::assertIsArray($config);
+        self::assertIsArray($config['items']);
+        $itemsProcFunc = $config['itemsProcFunc'] ?? null;
+        self::assertIsString($itemsProcFunc);
+        self::assertNotSame('', $itemsProcFunc);
+
+        $params = ['items' => $config['items']];
+        GeneralUtility::callUserFunction($itemsProcFunc, $params, $this);
+        GeneralUtility::callUserFunction($itemsProcFunc, $params, $this);
+
+        self::assertIsArray($params);
+        self::assertIsArray($params['items']);
+        self::assertSame(
+            [...array_column($config['items'], 'value'), self::ADAPTER_TYPE],
+            array_column($params['items'], 'value'),
+        );
+    }
+
+    /**
+     * The compiler pass sets one constructor argument of the registry; the
+     * autowired ones after it must survive (ADR-174).
+     */
+    #[Test]
+    public function theRegistryKeepsTheSharedRetryCounter(): void
+    {
+        $registry = $this->get(ProviderAdapterRegistry::class);
+
+        self::assertSame(FixtureDecisionProvider::class, $registry->getAdapterClass(self::ADAPTER_TYPE));
+        self::assertSame(
+            $this->get(ProviderRetryCounter::class),
+            (new ReflectionProperty($registry, 'retryCounter'))->getValue($registry),
+        );
+    }
+
+    #[Test]
+    public function theSameTagRegistersTheAdapterForCallsPinnedToIt(): void
+    {
+        self::assertInstanceOf(
+            FixtureDecisionProvider::class,
+            $this->get(LlmServiceManager::class)->getProvider(self::ADAPTER_TYPE),
+        );
+    }
+
+    private function saveProviderRecord(): int
+    {
+        $dataHandler          = GeneralUtility::makeInstance(DataHandler::class);
+        $dataHandler->BE_USER = $GLOBALS['BE_USER'];
+        $dataHandler->start(
+            ['tx_nrllm_provider' => ['NEW1' => [
+                'pid'          => 0,
+                'identifier'   => 'third-party',
+                'name'         => 'Third party',
+                'adapter_type' => self::ADAPTER_TYPE,
+                'is_active'    => 1,
+            ]]],
+            [],
+        );
+        $dataHandler->process_datamap();
+
+        self::assertSame([], $dataHandler->errorLog);
+        $uid = (int) ($dataHandler->substNEWwithIDs['NEW1'] ?? 0);
+        $row = BackendUtility::getRecord('tx_nrllm_provider', $uid, 'adapter_type');
+        self::assertSame(['adapter_type' => self::ADAPTER_TYPE], $row);
+
+        return $uid;
+    }
+
+    private function insertModelAndConfiguration(int $providerUid): void
+    {
+        $pool = $this->getConnectionPool();
+        $pool->getConnectionForTable('tx_nrllm_model')->insert('tx_nrllm_model', [
+            'uid'          => 1,
+            'pid'          => 0,
+            'identifier'   => 'third-party-model',
+            'name'         => 'Third-party model',
+            'provider_uid' => $providerUid,
+            'model_id'     => 'fixture-judge-1',
+            'capabilities' => 'decision',
+            'is_active'    => 1,
+        ]);
+        $pool->getConnectionForTable('tx_nrllm_configuration')->insert('tx_nrllm_configuration', [
+            'uid'        => 1,
+            'pid'        => 0,
+            'identifier' => 'third-party-judge',
+            'name'       => 'Third-party judge',
+            'model_uid'  => 1,
+            'is_active'  => 1,
+        ]);
+    }
+}

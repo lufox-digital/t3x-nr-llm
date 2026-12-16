@@ -1,0 +1,50 @@
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<!-- SPDX-FileCopyrightText: Netresearch DTT GmbH -->
+# An extension registers an adapter type for provider records
+
+Governing decision: ADR-335. The manual told third parties to implement
+`DecisionCapableInterface` and to "register the adapter type", but a tagged
+adapter reached only calls that name a provider identifier. A provider record
+with the extension's type was served by the OpenAI adapter.
+
+## Requirements
+
+- **R1 Registration.** The `nr_llm.provider` tag takes an optional
+  `adapter_type`. A provider record with that type is served by the tagged
+  class on every configuration-based call. One service can carry several tags
+  with different types.
+- **R2 Compatibility.** A tag without `adapter_type` behaves as before. No
+  `@api` signature and no `AdapterType` case changes. The registry keeps its
+  autowired retry counter.
+- **R3 Refusals.** The container build stops, naming the service, for a type
+  that does not start with a lower-case letter or holds more than 50
+  lower-case letters, digits, `_` or `-`; for a type nr_llm ships; for a type
+  registered twice; and for a class that does not extend `AbstractProvider`.
+- **R4 Backend.** The provider form offers each registered type once, and a
+  save keeps it. A TCA item the extension adds itself is not repeated.
+- **R5 Default endpoint.** A record with a registered type and an empty
+  endpoint uses the adapter's `getDefaultBaseUrl()`. An unknown type and
+  `custom` keep an empty base URL.
+- **R6 Documentation.** The manual shows the tag, and the shown tag is
+  accepted by the compiler pass.
+
+## Not included
+
+- A label in the tag. The type is the label unless the extension adds a TCA
+  item.
+- Replacing a built-in adapter.
+- Detection in the setup wizard and model discovery for registered types.
+- A change of the fallback for unknown types.
+- An `@api` promise for `AbstractProvider` and `AbstractDecisionProvider`.
+
+## Verification
+
+| Requirement | Evidence |
+| --- | --- |
+| R1 registration | functional test with a fixture extension: `decideForConfiguration()` on a record saved through DataHandler is answered by the fixture adapter; unit test: two tags on one service |
+| R2 compatibility | unit test: a tag without the attribute leaves the registry definition untouched; functional test: the registry holds the shared retry counter while a type is registered; API surface snapshot unchanged |
+| R3 refusals | unit test per refusal, with its exception code |
+| R4 backend | functional test on the TCA `itemsProcFunc` and on the DataHandler save |
+| R5 default endpoint | unit tests for a registered type, an unknown type and `custom` |
+| R6 documentation | unit test that feeds the manual's tag to the compiler pass |
+| Final checks | `make gate`; GitHub matrix |

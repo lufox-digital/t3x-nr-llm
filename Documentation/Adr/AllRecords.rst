@@ -326,3 +326,4 @@ All decision records
    Adr332TheDocumentProbeSelectsTheModelOfACriteriaModeConfiguration
    Adr333AConfigurationInCriteriaModeStoresNoModelOfItsOwn
    Adr334AVisionCallRunsOnTheConfigurationItsSiteNames
+   Adr335AnExtensionRegistersItsAdapterTypeByTag
