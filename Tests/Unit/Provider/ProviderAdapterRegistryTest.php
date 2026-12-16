@@ -714,12 +714,30 @@ class ProviderAdapterRegistryTest extends AbstractUnitTestCase
     }
 
     /**
+     * The same holds for a registered type that reuses a built-in adapter.
+     */
+    #[Test]
+    public function aRegisteredTypeThatInheritsABuiltInDefaultGetsNoDefaultEndpoint(): void
+    {
+        self::assertSame('', $this->baseUrlFor('gateway'));
+        self::assertSame('', $this->baseUrlFor('gateway_child'));
+    }
+
+    /**
      * "custom" has no default endpoint, and its adapter's own would be OpenAI's.
      */
     #[Test]
     public function theCustomTypeWithoutAnEndpointGetsNoDefaultEndpoint(): void
     {
         self::assertSame('', $this->baseUrlFor(AdapterType::Custom->value));
+    }
+
+    /**
+     * @return class-string<OpenAiProvider>
+     */
+    private function openAiSubclass(): string
+    {
+        return (new class ($this->createRequestFactoryMock(), $this->createStreamFactoryMock(), $this->loggerStub, $this->createVaultServiceMock(), $this->createSecureHttpClientFactoryMock()) extends OpenAiProvider {})::class;
     }
 
     private function baseUrlFor(string $adapterType): mixed
@@ -730,7 +748,11 @@ class ProviderAdapterRegistryTest extends AbstractUnitTestCase
             $this->loggerStub,
             $this->createVaultServiceMock(),
             $this->createSecureHttpClientFactoryMock(),
-            ['acme' => FixtureDecisionProvider::class],
+            [
+                'acme'          => FixtureDecisionProvider::class,
+                'gateway'       => OpenAiProvider::class,
+                'gateway_child' => $this->openAiSubclass(),
+            ],
         );
         $adapter = $subject->createAdapterFromProvider(
             $this->createProviderStub(uid: 1, identifier: 'p', adapterType: $adapterType, apiKey: 'vault-id'),

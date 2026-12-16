@@ -23,6 +23,7 @@ use Netresearch\NrVault\Service\VaultServiceInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Log\LoggerInterface;
+use ReflectionMethod;
 use Throwable;
 use TYPO3\CMS\Core\SingletonInterface;
 
@@ -349,6 +350,21 @@ final class ProviderAdapterRegistry implements ProviderAdapterRegistryInterface,
     }
 
     /**
+     * Whether the class registered for a type brings a default endpoint of its
+     * own, rather than the one of a built-in adapter it extends.
+     */
+    private function declaresDefaultEndpoint(string $adapterType): bool
+    {
+        $class = $this->adapterMap[$adapterType] ?? null;
+
+        return $class !== null && !in_array(
+            (new ReflectionMethod($class, 'getDefaultBaseUrl'))->getDeclaringClass()->getName(),
+            self::ADAPTER_CLASS_MAP,
+            true,
+        );
+    }
+
+    /**
      * Build adapter configuration array from Provider entity.
      *
      * Maps Provider domain model fields to the config array expected by AbstractProvider::configure().
@@ -366,12 +382,13 @@ final class ProviderAdapterRegistry implements ProviderAdapterRegistryInterface,
 
         // The default endpoint of a built-in type comes from its enum case. A
         // registered type has none, so an empty endpoint is left out and the
-        // adapter's own default applies (ADR-335). An unknown type keeps the
-        // empty URL: it is served by the OpenAI adapter, whose default would
-        // send the record's key to a host nobody configured.
+        // adapter's own default applies (ADR-335). An unknown type, and a
+        // registered one that inherits the default of a built-in adapter,
+        // keep the empty URL: that default would send the record's key to a
+        // host nobody configured.
         if ($config['baseUrl'] === ''
             && !AdapterType::tryFrom($provider->getAdapterType()) instanceof AdapterType
-            && $this->hasAdapter($provider->getAdapterType())
+            && $this->declaresDefaultEndpoint($provider->getAdapterType())
         ) {
             unset($config['baseUrl']);
         }

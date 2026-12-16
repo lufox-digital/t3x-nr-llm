@@ -40,7 +40,8 @@ Decision
 optional ``adapter_type``. :php:`ProviderCompilerPass` collects the types at
 container build and sets the registry's ``$adapterOverrides`` argument. The
 registry keeps no public mutator. A map the site itself set on the registry's
-service definition stays, and its entries win. A tag without the attribute
+service definition as the named argument ``$adapterOverrides`` stays, and its
+entries win. A tag without the attribute
 behaves as before.
 
 **2. An unusable registration stops the container build.** That is a type that
@@ -57,9 +58,10 @@ readable one through a TCA override.
 
 **4. An empty endpoint means the adapter's default.** For a registered type the
 registry leaves the base URL out, so ``getDefaultBaseUrl()`` applies. Built-in
-types keep the default of their enum case. An unknown type keeps the empty
-URL: the OpenAI adapter's default would send the record's key to a host the
-record does not name.
+types keep the default of their enum case. An unknown type, and a registered
+type whose class inherits the default of a built-in adapter, keep the empty
+URL: that default would send the record's key to a host the record does not
+name.
 
 No signature and no :php:`AdapterType` case changes, so the API snapshot does
 not change.

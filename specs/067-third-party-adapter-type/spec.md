@@ -15,8 +15,8 @@ with the extension's type was served by the OpenAI adapter.
   with different types.
 - **R2 Compatibility.** A tag without `adapter_type` behaves as before. No
   `@api` signature and no `AdapterType` case changes. The registry keeps its
-  autowired retry counter. A map the site set on the registry's service
-  definition stays, and its entries win.
+  autowired retry counter. A map the site set as the named argument
+  `$adapterOverrides` of the registry's service stays, and its entries win.
 - **R3 Refusals.** The container build stops, naming the service, for a type
   that does not start with a lower-case letter or holds more than 50
   lower-case letters, digits, `_` or `-`; for a type nr_llm ships; for a type
@@ -26,8 +26,9 @@ with the extension's type was served by the OpenAI adapter.
   save keeps it. A TCA item the extension adds itself is not repeated, and a
   built-in type a site removed from the TCA stays removed.
 - **R5 Default endpoint.** A record with a registered type and an empty
-  endpoint uses the adapter's `getDefaultBaseUrl()`. An unknown type and
-  `custom` keep an empty base URL.
+  endpoint uses the adapter's `getDefaultBaseUrl()`. An unknown type,
+  `custom` and a registered type that inherits the default of a built-in
+  adapter keep an empty base URL.
 - **R6 Documentation.** The manual shows the tag, and the shown tag is
   accepted by the compiler pass.
 
@@ -50,6 +51,6 @@ with the extension's type was served by the OpenAI adapter.
 | R2 compatibility | unit test: a tag without the attribute leaves the registry definition untouched; functional test: the registry holds the shared retry counter while a type is registered; unit test: a map set by the site is kept; API surface snapshot unchanged |
 | R3 refusals | unit test per refusal, with its exception code |
 | R4 backend | functional test on the TCA `itemsProcFunc` with object and array items and on the DataHandler save |
-| R5 default endpoint | unit tests for a registered type, an unknown type and `custom` |
+| R5 default endpoint | unit tests for a registered type, an inherited default, an unknown type and `custom` |
 | R6 documentation | unit test that feeds the manual's tag to the compiler pass |
 | Final checks | `make gate`; GitHub matrix |

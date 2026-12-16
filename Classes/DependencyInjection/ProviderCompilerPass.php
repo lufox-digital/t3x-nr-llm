@@ -16,6 +16,7 @@ use Netresearch\NrLlm\Provider\Exception\ProviderConfigurationException;
 use Netresearch\NrLlm\Provider\ProviderAdapterRegistry;
 use Netresearch\NrLlm\Service\LlmServiceManager;
 use ReflectionClass;
+use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Reference;
@@ -89,6 +90,21 @@ final class ProviderCompilerPass implements CompilerPassInterface
     }
 
     /**
+     * The class of a service. Symfony resolves `parent:` definitions after
+     * this pass, so the class can still stand on the parent.
+     */
+    private function serviceClass(ContainerBuilder $container, string $id): mixed
+    {
+        $definition = $container->getDefinition($id);
+        while ($definition->getClass() === null && $definition instanceof ChildDefinition) {
+            $id         = $definition->getParent();
+            $definition = $container->findDefinition($id);
+        }
+
+        return $container->getParameterBag()->resolveValue($definition->getClass() ?? $id);
+    }
+
+    /**
      * The adapter types the tags name, with the class that serves each
      * (ADR-335). A type that is malformed, built in, taken twice or served by
      * a class the registry cannot build stops the container build: at runtime
@@ -130,7 +146,7 @@ final class ProviderCompilerPass implements CompilerPassInterface
                     );
                 }
 
-                $class = $container->getParameterBag()->resolveValue($container->getDefinition($id)->getClass() ?? $id);
+                $class = $this->serviceClass($container, $id);
                 if (!is_string($class) || !is_subclass_of($class, AbstractProvider::class)) {
                     throw new ProviderConfigurationException(
                         sprintf('Service "%s" cannot serve the adapter type "%s": its class must extend %s.', $id, $type, AbstractProvider::class),

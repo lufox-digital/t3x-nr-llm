@@ -21,6 +21,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use stdClass;
+use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\Yaml\Yaml;
 
@@ -67,6 +68,22 @@ final class ProviderCompilerPassAdapterTypeTest extends AbstractUnitTestCase
 
         self::assertSame(
             ['openai' => OpenAiProvider::class, 'acme_us' => OpenAiProvider::class, 'acme_eu' => FixtureDecisionProvider::class],
+            $container->getDefinition(ProviderAdapterRegistry::class)->getArgument(self::ARGUMENT),
+        );
+    }
+
+    #[Test]
+    public function aServiceMayTakeItsClassFromAParentDefinition(): void
+    {
+        $container = $this->container();
+        $container->register('acme.base', FixtureDecisionProvider::class)->setAbstract(true);
+        $container->setDefinition('acme.eu', new ChildDefinition('acme.base'))
+            ->addTag('nr_llm.provider', ['adapter_type' => 'acme_eu']);
+
+        (new ProviderCompilerPass())->process($container);
+
+        self::assertSame(
+            ['acme_eu' => FixtureDecisionProvider::class],
             $container->getDefinition(ProviderAdapterRegistry::class)->getArgument(self::ARGUMENT),
         );
     }
