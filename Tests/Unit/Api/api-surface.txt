@@ -1598,6 +1598,12 @@ Netresearch\NrLlm\Exception\SkillSectionNotAdmittedException (final class) exten
 
 Netresearch\NrLlm\Exception\StructuredResponseMismatchException (final class) extends Netresearch\NrLlm\Exception\InvalidArgumentException
 
+Netresearch\NrLlm\Integration\Autotranslate\AutotranslateProvider (final class) implements ThieleUndKlose\Autotranslate\Translation\TranslationProviderInterface
+  constructor(Netresearch\NrLlm\Integration\Autotranslate\AutotranslateTranslator $translator, Netresearch\NrLlm\Integration\Autotranslate\AutotranslateSettings $settings)
+  method getCacheIdentifier(): string
+  method getLanguages(string $type): array
+  method translate(array $texts, ?string $sourceLanguage, string $targetLanguage, bool $html = …): array
+
 Netresearch\NrLlm\Integration\Autotranslate\AutotranslateTranslator (final class) extends DeepL\Translator
   constructor(Netresearch\NrLlm\Service\Feature\TranslationServiceInterface $translationService, Netresearch\NrLlm\Integration\Autotranslate\AutotranslateSettings $settings, Netresearch\NrVault\Security\TechnicalActorContextInterface $technicalActor, bool $commandLine = …)
   method getSourceLanguages(): array

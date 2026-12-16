@@ -73,6 +73,7 @@ concepts/autotranslate-integration
   via concepts/configuration uses concepts/model
   via concepts/llm-service uses concepts/configuration
   via concepts/autotranslate-integration uses concepts/llm-service
+  test Tests/Unit/Integration/Autotranslate/AutotranslateProviderTest.php
   test Tests/Unit/Integration/Autotranslate/AutotranslateTranslatorTest.php
 concepts/public-api
   via concepts/model uses concepts/provider

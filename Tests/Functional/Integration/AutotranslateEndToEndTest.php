@@ -11,6 +11,7 @@ namespace Netresearch\NrLlm\Tests\Functional\Integration;
 
 use B13\AiLabel\Domain\Enum\AiOrigin;
 use B13\AiLabel\Domain\Model\AiMetadata;
+use Netresearch\NrLlm\Integration\Autotranslate\AutotranslateProvider;
 use Netresearch\NrLlm\Integration\Autotranslate\AutotranslateTranslator;
 use Netresearch\NrLlm\Integration\Autotranslate\LabelAutotranslatedRecord;
 use Netresearch\NrLlm\Integration\Autotranslate\MarkAutotranslatedRecord;
@@ -20,7 +21,6 @@ use Netresearch\NrLlm\Tests\Functional\AbstractFunctionalTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionProperty;
-use ThieleUndKlose\Autotranslate\Utility\DeeplApiHelper;
 use ThieleUndKlose\Autotranslate\Utility\Translator;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Database\Connection;
@@ -30,17 +30,13 @@ use TYPO3\CMS\Core\Utility\ArrayUtility;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 use function is_string;
-use function method_exists;
 
 /**
  * One translation from autotranslate's own entry point through nr-llm's
  * translator and TranslationService to the row autotranslate stores
  * (ADR-289). Only a translator at the end of the chain is a test double.
- *
- * Needs an autotranslate that reads `translatorClass`
- * (thieleundklose/tk-typo3-autotranslate#175); against one without it the test
- * is skipped.
  */
+#[CoversClass(AutotranslateProvider::class)]
 #[CoversClass(AutotranslateTranslator::class)]
 #[CoversClass(MarkAutotranslatedRecord::class)]
 #[CoversClass(LabelAutotranslatedRecord::class)]
@@ -64,15 +60,11 @@ final class AutotranslateEndToEndTest extends AbstractFunctionalTestCase
         // proof. The skip precedes parent::setUp(), which would load the
         // missing extension; AbstractFunctionalTestCase::tearDown() then
         // returns early.
-        if (!class_exists(DeeplApiHelper::class)) {
+        if (!class_exists(Translator::class)) {
             self::markTestSkipped('thieleundklose/autotranslate is not installed in this environment (PHP 8.6 cell).');
         }
 
         parent::setUp();
-        if (!method_exists(DeeplApiHelper::class, 'hasConfiguredTranslator')) {
-            self::markTestSkipped('The installed autotranslate does not read translatorClass (thieleundklose/tk-typo3-autotranslate#175).');
-        }
-
         $this->importFixture('Autotranslate/EndToEnd.csv');
         $this->writeSiteConfiguration();
         $this->configure();
@@ -142,13 +134,13 @@ final class AutotranslateEndToEndTest extends AbstractFunctionalTestCase
     private function configure(): void
     {
         /** @var array<string, array<string, array<string, mixed>>> $configuration */
-        $configuration                                                   = $GLOBALS['TYPO3_CONF_VARS'];
-        $configuration['EXTENSIONS']['autotranslate']['translatorClass'] = AutotranslateTranslator::class;
-        $configuration['EXTENSIONS']['autotranslate']['fieldsToCopy']    = '';
-        $nrLlm                                                           = $configuration['EXTENSIONS']['nr_llm'] ?? [];
-        $nrLlm['autotranslate']                                          = ['translator' => 'recording'];
-        $configuration['EXTENSIONS']['nr_llm']                           = $nrLlm;
-        $GLOBALS['TYPO3_CONF_VARS']                                      = $configuration;
+        $configuration                                                            = $GLOBALS['TYPO3_CONF_VARS'];
+        $configuration['EXTENSIONS']['autotranslate']['translationProviderClass'] = AutotranslateProvider::class;
+        $configuration['EXTENSIONS']['autotranslate']['fieldsToCopy']             = '';
+        $nrLlm                                                                    = $configuration['EXTENSIONS']['nr_llm'] ?? [];
+        $nrLlm['autotranslate']                                                   = ['translator' => 'recording'];
+        $configuration['EXTENSIONS']['nr_llm']                                    = $nrLlm;
+        $GLOBALS['TYPO3_CONF_VARS']                                               = $configuration;
 
         // A text element's body text is rich text, as fluid_styled_content
         // declares it; that extension is not loaded here.

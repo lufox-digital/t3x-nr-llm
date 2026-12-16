@@ -33,4 +33,4 @@
 * [Reranker](reranker.md) - The public interface that scores retrieval candidates against a query with a cross-encoder.
 * [Configuration preset](configuration-preset.md) - A configuration that a consuming extension declares by identifier and model requirements, for an administrator to import.
 * [AI-written record](ai-written-record.md) - A page or content element that an agent run created or changed, marked on the row.
-* [Autotranslate integration](autotranslate-integration.md) - The translator class that lets EXT:autotranslate translate through the LLM service instead of DeepL.
+* [Autotranslate integration](autotranslate-integration.md) - The provider and translator classes that let EXT:autotranslate translate through the LLM service instead of DeepL.

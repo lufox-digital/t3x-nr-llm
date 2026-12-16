@@ -13,6 +13,9 @@ use B13\AiLabel\Service\AiLabelApi;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use ThieleUndKlose\Autotranslate\Command\BatchTranslation;
+use ThieleUndKlose\Autotranslate\Translation\TranslationProviderInterface;
+
+use function interface_exists;
 
 /**
  * Registers the EXT:autotranslate integration (ADR-289) when autotranslate is
@@ -42,6 +45,14 @@ final class AutotranslateCompilerPass implements CompilerPassInterface
             ->register(AutotranslateTranslator::class, AutotranslateTranslator::class)
             ->setAutowired(true)
             ->setPublic(true);
+
+        // autotranslate 3.7 and later read translationProviderClass instead.
+        if (interface_exists(TranslationProviderInterface::class)) {
+            $container
+                ->register(AutotranslateProvider::class, AutotranslateProvider::class)
+                ->setAutowired(true)
+                ->setPublic(true);
+        }
 
         $container
             ->register(MarkAutotranslatedRecord::class, MarkAutotranslatedRecord::class)

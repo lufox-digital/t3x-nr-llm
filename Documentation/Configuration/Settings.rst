@@ -164,8 +164,8 @@ user (:ref:`ADR-234 <adr-234>`). The setting is in the extension configuration o
 EXT:autotranslate
 =================
 
-Used only when autotranslate's own setting ``translatorClass`` names nr-llm's
-translator (:ref:`administration-autotranslate`). The setting is in the
+Used only when autotranslate translates through nr-llm, which autotranslate's own
+setting decides (:ref:`administration-autotranslate`). The setting is in the
 extension configuration of ``nr_llm``, section *autotranslate*.
 
 .. confval:: autotranslate.translator

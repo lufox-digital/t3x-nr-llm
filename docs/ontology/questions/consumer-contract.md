@@ -32,6 +32,7 @@ concepts/ai-written-record
   test Tests/Functional/EventListener/MarkAiWrittenRecordTest.php
 concepts/autotranslate-integration
   via concepts/autotranslate-integration partOf concepts/public-api
+  test Tests/Unit/Integration/Autotranslate/AutotranslateProviderTest.php
   test Tests/Unit/Integration/Autotranslate/AutotranslateTranslatorTest.php
 concepts/configuration-preset
   via concepts/configuration-preset partOf concepts/public-api
