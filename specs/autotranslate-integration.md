@@ -10,7 +10,8 @@ Decision record: [ADR-289](../Documentation/Adr/Adr289AutotranslateTranslatesThr
   names `AutotranslateProvider`, autotranslate resolves it from the container as
   its `TranslationProviderInterface`. A 3.6 patched to read `translatorClass`
   resolves `AutotranslateTranslator` the same way, as a `\DeepL\Translator`.
-  Proven by `AutotranslateIntegrationTest` and `AutotranslateCompilerPassTest`.
+  The first half is proven by `AutotranslateIntegrationTest`, the service
+  definitions of both by `AutotranslateCompilerPassTest`.
 - R2. One `translateText()` call sends its non-blank texts to nr-llm in one
   batch, in order, and answers every text in its own place. A blank text is
   answered with itself and not sent. Fewer answers than texts, a blank answer
@@ -35,7 +36,7 @@ Decision record: [ADR-289](../Documentation/Adr/Adr289AutotranslateTranslatesThr
 - R7. Nothing is registered unless autotranslate is an active extension; the
   AI Label part needs AI Label too. Proven by `AutotranslateCompilerPassTest`.
 - R8. The provider answers through the same path as R2 to R5, and its cache
-  identifier names the nr-llm translator. Proven by `AutotranslateProviderTest`
+  identifier names the nr-llm translator, not the model behind it. Proven by `AutotranslateProviderTest`
   and `AutotranslateEndToEndTest`.
 
 ## Out of scope

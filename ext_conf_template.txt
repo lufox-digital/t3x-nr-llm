@@ -411,5 +411,5 @@ discovery.thirdPartyReasoningCatalog = 0
 # EXT:autotranslate (ADR-289)
 # =============================================================================
 
-# cat=autotranslate; type=string; label=Translator for autotranslate: Used when autotranslate's own setting translationProviderClass names Netresearch\NrLlm\Integration\Autotranslate\AutotranslateProvider. The identifier of the nr-llm translator its texts go to, for example deepl or llm. Empty uses the language model.
+# cat=autotranslate; type=string; label=Translator for autotranslate: Used when autotranslate translates through nr-llm: its own setting translationProviderClass (3.7 and later) names Netresearch\NrLlm\Integration\Autotranslate\AutotranslateProvider. The identifier of the nr-llm translator its texts go to, for example deepl or llm. Empty uses the language model.
 autotranslate.translator =

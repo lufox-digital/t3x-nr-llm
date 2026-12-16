@@ -105,7 +105,9 @@ hands the texts to :php:`AutotranslateTranslator`, so both take one path with th
 same checks. It is registered only where the interface exists. The setting the
 installed autotranslate reads decides whether a record is marked: 3.7 ignores
 ``translatorClass`` and translates with DeepL, so that setting does not count
-there. The provider's cache identifier names the nr-llm translator.
+there. The provider's cache identifier names the nr-llm translator, but not
+the model behind it: after a change of the model, autotranslate answers from its
+cache until the entry expires or the cache is flushed.
 
 .. _adr-289-consequences:
 
