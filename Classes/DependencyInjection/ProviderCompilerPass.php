@@ -124,21 +124,7 @@ final class ProviderCompilerPass implements CompilerPassInterface
                     continue;
                 }
 
-                $type = $tag[self::ADAPTER_TYPE_ATTRIBUTE];
-                if (!is_string($type) || preg_match(self::ADAPTER_TYPE_PATTERN, $type) !== 1) {
-                    throw new ProviderConfigurationException(
-                        sprintf('Service "%s": "adapter_type" must start with a lower-case letter and hold at most 50 lower-case letters, digits, "_" or "-".', $id),
-                        1797379201,
-                    );
-                }
-
-                if (AdapterType::tryFrom($type) instanceof AdapterType) {
-                    throw new ProviderConfigurationException(
-                        sprintf('Service "%s" cannot register the adapter type "%s": nr_llm ships it.', $id, $type),
-                        1797379202,
-                    );
-                }
-
+                $type = $this->adapterType($id, $tag[self::ADAPTER_TYPE_ATTRIBUTE]);
                 if (isset($services[$type])) {
                     throw new ProviderConfigurationException(
                         sprintf('The adapter type "%s" is registered twice, by "%s" and by "%s".', $type, $services[$type], $id),
@@ -146,30 +132,62 @@ final class ProviderCompilerPass implements CompilerPassInterface
                     );
                 }
 
-                $class = $this->serviceClass($container, $id);
-                if (!is_string($class) || !is_subclass_of($class, AbstractProvider::class)) {
-                    throw new ProviderConfigurationException(
-                        sprintf('Service "%s" cannot serve the adapter type "%s": its class must extend %s.', $id, $type, AbstractProvider::class),
-                        1797379204,
-                    );
-                }
-
-                // The registry calls the inherited constructor itself, so a
-                // class with its own would fail on the first call.
-                $reflection = new ReflectionClass($class);
-                if (!$reflection->isInstantiable() || $reflection->getConstructor()?->getDeclaringClass()->getName() !== AbstractProvider::class) {
-                    throw new ProviderConfigurationException(
-                        sprintf('Service "%s" cannot serve the adapter type "%s": its class must not be abstract and must keep the constructor of %s.', $id, $type, AbstractProvider::class),
-                        1797379205,
-                    );
-                }
-
                 $services[$type] = $id;
-                $classes[$type]  = $class;
+                $classes[$type]  = $this->adapterClass($container, $id, $type);
             }
         }
 
         return $classes;
+    }
+
+    /**
+     * The type a tag names, once it is known to be usable.
+     */
+    private function adapterType(string $id, mixed $type): string
+    {
+        if (!is_string($type) || preg_match(self::ADAPTER_TYPE_PATTERN, $type) !== 1) {
+            throw new ProviderConfigurationException(
+                sprintf('Service "%s": "adapter_type" must start with a lower-case letter and hold at most 50 lower-case letters, digits, "_" or "-".', $id),
+                1797379201,
+            );
+        }
+
+        if (AdapterType::tryFrom($type) instanceof AdapterType) {
+            throw new ProviderConfigurationException(
+                sprintf('Service "%s" cannot register the adapter type "%s": nr_llm ships it.', $id, $type),
+                1797379202,
+            );
+        }
+
+        return $type;
+    }
+
+    /**
+     * The class of the service, once the registry is known to be able to build it.
+     *
+     * @return class-string<AbstractProvider>
+     */
+    private function adapterClass(ContainerBuilder $container, string $id, string $type): string
+    {
+        $class = $this->serviceClass($container, $id);
+        if (!is_string($class) || !is_subclass_of($class, AbstractProvider::class)) {
+            throw new ProviderConfigurationException(
+                sprintf('Service "%s" cannot serve the adapter type "%s": its class must extend %s.', $id, $type, AbstractProvider::class),
+                1797379204,
+            );
+        }
+
+        // The registry calls the inherited constructor itself, so a
+        // class with its own would fail on the first call.
+        $reflection = new ReflectionClass($class);
+        if (!$reflection->isInstantiable() || $reflection->getConstructor()?->getDeclaringClass()->getName() !== AbstractProvider::class) {
+            throw new ProviderConfigurationException(
+                sprintf('Service "%s" cannot serve the adapter type "%s": its class must not be abstract and must keep the constructor of %s.', $id, $type, AbstractProvider::class),
+                1797379205,
+            );
+        }
+
+        return $class;
     }
 
     /**

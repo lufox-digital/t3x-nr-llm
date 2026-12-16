@@ -210,7 +210,10 @@ final class ProviderCompilerPassAdapterTypeTest extends AbstractUnitTestCase
     {
         yield 'abstract' => [AbstractDecisionProvider::class];
         yield 'a constructor of its own' => [(new class extends OpenAiProvider {
-            public function __construct() {}
+            public function __construct()
+            {
+                // Only the signature matters: the registry passes its own arguments.
+            }
         })::class];
     }
 
@@ -224,7 +227,7 @@ final class ProviderCompilerPassAdapterTypeTest extends AbstractUnitTestCase
         self::assertIsString($manual);
         self::assertSame(
             1,
-            preg_match('/^\.\.  code-block:: yaml\R(?:    :[^\r\n]*\R)+\R((?:    [^\r\n]*\R|\R)*?    [^\r\n]*adapter_type:[^\r\n]*\R)/m', $manual, $matches),
+            preg_match('/^\.\. {2}code-block:: yaml\R(?: {4}:[^\r\n]*\R)+\R((?: {4}[^\r\n]*\R|\R)*? {4}[^\r\n]*adapter_type:[^\r\n]*\R)/m', $manual, $matches),
         );
         $services = Yaml::parse(preg_replace('/^ {4}/m', '', $matches[1]) ?? '');
         self::assertIsArray($services);
