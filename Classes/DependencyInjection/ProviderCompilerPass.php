@@ -81,8 +81,10 @@ final class ProviderCompilerPass implements CompilerPassInterface
         // autowired (ADR-174).
         $adapterTypes = $this->collectAdapterTypes($container, $taggedServices);
         if ($adapterTypes !== []) {
-            $container->findDefinition(ProviderAdapterRegistry::class)
-                ->setArgument('$adapterOverrides', $adapterTypes);
+            // A map the site set on the service itself stays and wins.
+            $registry  = $container->findDefinition(ProviderAdapterRegistry::class);
+            $overrides = $container->getParameterBag()->resolveValue($registry->getArguments()['$adapterOverrides'] ?? []);
+            $registry->setArgument('$adapterOverrides', (is_array($overrides) ? $overrides : []) + $adapterTypes);
         }
     }
 
@@ -133,6 +135,16 @@ final class ProviderCompilerPass implements CompilerPassInterface
                     throw new ProviderConfigurationException(
                         sprintf('Service "%s" cannot serve the adapter type "%s": its class must extend %s.', $id, $type, AbstractProvider::class),
                         1797379204,
+                    );
+                }
+
+                // The registry calls the inherited constructor itself, so a
+                // class with its own would fail on the first call.
+                $reflection = new ReflectionClass($class);
+                if (!$reflection->isInstantiable() || $reflection->getConstructor()?->getDeclaringClass()->getName() !== AbstractProvider::class) {
+                    throw new ProviderConfigurationException(
+                        sprintf('Service "%s" cannot serve the adapter type "%s": its class must not be abstract and must keep the constructor of %s.', $id, $type, AbstractProvider::class),
+                        1797379205,
                     );
                 }
 

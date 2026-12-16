@@ -172,6 +172,18 @@ final class ThirdPartyAdapterTypeTest extends FunctionalTestCase
     }
 
     /**
+     * A site hides a built-in type by removing its TCA item.
+     */
+    #[Test]
+    public function aBuiltInTypeRemovedFromTheFormStaysRemoved(): void
+    {
+        $params = ['items' => [['label' => 'Ollama', 'value' => 'ollama']]];
+        (new ProviderAdapterItems())->addItems($params);
+
+        self::assertSame(['ollama', self::ADAPTER_TYPE], array_column($params['items'], 'value'));
+    }
+
+    /**
      * The compiler pass sets one constructor argument of the registry; the
      * autowired ones after it must survive (ADR-174).
      */

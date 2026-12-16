@@ -10,7 +10,9 @@ declare(strict_types=1);
 namespace Netresearch\NrLlm\Tests\Unit\DependencyInjection;
 
 use Netresearch\NrLlm\DependencyInjection\ProviderCompilerPass;
+use Netresearch\NrLlm\Provider\AbstractDecisionProvider;
 use Netresearch\NrLlm\Provider\Exception\ProviderConfigurationException;
+use Netresearch\NrLlm\Provider\OpenAiProvider;
 use Netresearch\NrLlm\Provider\ProviderAdapterRegistry;
 use Netresearch\NrLlm\Service\LlmServiceManager;
 use Netresearch\NrLlm\Tests\Fixtures\Provider\FixtureDecisionProvider;
@@ -46,6 +48,27 @@ final class ProviderCompilerPassAdapterTypeTest extends AbstractUnitTestCase
             $container->getDefinition(ProviderAdapterRegistry::class)->getArgument(self::ARGUMENT),
         );
         self::assertCount(1, $container->getDefinition(LlmServiceManager::class)->getMethodCalls());
+    }
+
+    /**
+     * A site may replace a built-in adapter on the service definition.
+     */
+    #[Test]
+    public function aMapTheSiteSetOnTheRegistryStaysAndWins(): void
+    {
+        $container = $this->container();
+        $container->getDefinition(ProviderAdapterRegistry::class)
+            ->setArgument(self::ARGUMENT, ['openai' => OpenAiProvider::class, 'acme_us' => OpenAiProvider::class]);
+        $container->register('acme.provider', FixtureDecisionProvider::class)
+            ->addTag('nr_llm.provider', ['adapter_type' => 'acme_eu'])
+            ->addTag('nr_llm.provider', ['adapter_type' => 'acme_us']);
+
+        (new ProviderCompilerPass())->process($container);
+
+        self::assertSame(
+            ['openai' => OpenAiProvider::class, 'acme_us' => OpenAiProvider::class, 'acme_eu' => FixtureDecisionProvider::class],
+            $container->getDefinition(ProviderAdapterRegistry::class)->getArgument(self::ARGUMENT),
+        );
     }
 
     #[Test]
@@ -144,6 +167,34 @@ final class ProviderCompilerPassAdapterTypeTest extends AbstractUnitTestCase
         $this->expectExceptionCode(1797379204);
 
         (new ProviderCompilerPass())->process($container);
+    }
+
+    /**
+     * @param class-string $class
+     */
+    #[Test]
+    #[DataProvider('classesTheRegistryCannotBuild')]
+    public function aClassTheRegistryCannotBuildStopsTheBuild(string $class): void
+    {
+        $container = $this->container();
+        $container->register('acme.provider', $class)
+            ->addTag('nr_llm.provider', ['adapter_type' => 'acme']);
+
+        $this->expectException(ProviderConfigurationException::class);
+        $this->expectExceptionCode(1797379205);
+
+        (new ProviderCompilerPass())->process($container);
+    }
+
+    /**
+     * @return iterable<string, array{class-string}>
+     */
+    public static function classesTheRegistryCannotBuild(): iterable
+    {
+        yield 'abstract' => [AbstractDecisionProvider::class];
+        yield 'a constructor of its own' => [(new class extends OpenAiProvider {
+            public function __construct() {}
+        })::class];
     }
 
     /**

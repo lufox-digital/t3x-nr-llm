@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Form\Tca;
 
+use Netresearch\NrLlm\Domain\Model\AdapterType;
 use Netresearch\NrLlm\Provider\ProviderAdapterRegistry;
 use TYPO3\CMS\Core\Schema\Struct\SelectItem;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -42,7 +43,8 @@ final class ProviderAdapterItems
         // the container.
         $registry = GeneralUtility::makeInstance(ProviderAdapterRegistry::class);
         foreach (array_keys($registry->getRegisteredAdapters()) as $type) {
-            if (!isset($known[$type])) {
+            // A built-in type missing here was removed by a TCA override.
+            if (!isset($known[$type]) && !AdapterType::tryFrom($type) instanceof AdapterType) {
                 $params['items'][] = ['label' => $type, 'value' => $type];
             }
         }

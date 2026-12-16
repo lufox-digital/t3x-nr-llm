@@ -39,16 +39,20 @@ Decision
 **1. The existing tag carries the type.** ``nr_llm.provider`` takes an
 optional ``adapter_type``. :php:`ProviderCompilerPass` collects the types at
 container build and sets the registry's ``$adapterOverrides`` argument. The
-registry keeps no public mutator. A tag without the attribute behaves as
-before.
+registry keeps no public mutator. A map the site itself set on the registry's
+service definition stays, and its entries win. A tag without the attribute
+behaves as before.
 
 **2. An unusable registration stops the container build.** That is a type that
 does not match ``^[a-z][a-z0-9_-]{0,49}$``, a type nr_llm ships, a type two
-services claim, or a class that does not extend :php:`AbstractProvider`. At
-runtime each of them would send a record's request through another adapter.
+services claim, or a class the registry cannot build: one that does not extend
+:php:`AbstractProvider`, is abstract or has a constructor of its own. At
+runtime each of them would fail or send a record's request through another
+adapter.
 
 **3. The provider form lists registered types.** An ``itemsProcFunc`` adds
-what the TCA does not list. The label is the type; an extension adds a
+those the TCA does not list. A built-in type a site removed from the TCA stays
+removed. The label is the type; an extension adds a
 readable one through a TCA override.
 
 **4. An empty endpoint means the adapter's default.** For a registered type the
@@ -70,10 +74,13 @@ Consequences
   service definition reach only the instance in the keyed registry.
 - ◑ Once the extension is gone, its records fall back to the OpenAI adapter
   with a logged warning, as any unknown type did before.
+- ◑ The cost estimate raises the output limit of a reasoning model by a fixed
+  list of built-in types. A registered type whose class extends
+  :php:`OpenAiProvider` is not on it, so its estimate can be too low.
 - ◑ The setup wizard does not detect registered types, and model discovery
   returns its generic placeholder for them.
 
-Net Score: +2.0
+Net Score: +1.5
 
 Alternatives considered
 =======================

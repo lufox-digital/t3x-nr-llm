@@ -15,13 +15,16 @@ with the extension's type was served by the OpenAI adapter.
   with different types.
 - **R2 Compatibility.** A tag without `adapter_type` behaves as before. No
   `@api` signature and no `AdapterType` case changes. The registry keeps its
-  autowired retry counter.
+  autowired retry counter. A map the site set on the registry's service
+  definition stays, and its entries win.
 - **R3 Refusals.** The container build stops, naming the service, for a type
   that does not start with a lower-case letter or holds more than 50
   lower-case letters, digits, `_` or `-`; for a type nr_llm ships; for a type
-  registered twice; and for a class that does not extend `AbstractProvider`.
+  registered twice; and for a class that does not extend `AbstractProvider`, is
+  abstract or has a constructor of its own.
 - **R4 Backend.** The provider form offers each registered type once, and a
-  save keeps it. A TCA item the extension adds itself is not repeated.
+  save keeps it. A TCA item the extension adds itself is not repeated, and a
+  built-in type a site removed from the TCA stays removed.
 - **R5 Default endpoint.** A record with a registered type and an empty
   endpoint uses the adapter's `getDefaultBaseUrl()`. An unknown type and
   `custom` keep an empty base URL.
@@ -32,7 +35,9 @@ with the extension's type was served by the OpenAI adapter.
 
 - A label in the tag. The type is the label unless the extension adds a TCA
   item.
-- Replacing a built-in adapter.
+- Replacing a built-in adapter by tag.
+- The reasoning floor of the cost estimate for a registered type whose class
+  extends `OpenAiProvider`.
 - Detection in the setup wizard and model discovery for registered types.
 - A change of the fallback for unknown types.
 - An `@api` promise for `AbstractProvider` and `AbstractDecisionProvider`.
@@ -41,10 +46,10 @@ with the extension's type was served by the OpenAI adapter.
 
 | Requirement | Evidence |
 | --- | --- |
-| R1 registration | functional test with a fixture extension: `decideForConfiguration()` on a record saved through DataHandler is answered by the fixture adapter; unit test: two tags on one service |
-| R2 compatibility | unit test: a tag without the attribute leaves the registry definition untouched; functional test: the registry holds the shared retry counter while a type is registered; API surface snapshot unchanged |
+| R1 registration | functional test with a fixture extension: `DecisionService` and the model test of the backend, on a record saved through DataHandler, are answered by the fixture adapter; unit test: two tags on one service |
+| R2 compatibility | unit test: a tag without the attribute leaves the registry definition untouched; functional test: the registry holds the shared retry counter while a type is registered; unit test: a map set by the site is kept; API surface snapshot unchanged |
 | R3 refusals | unit test per refusal, with its exception code |
-| R4 backend | functional test on the TCA `itemsProcFunc` and on the DataHandler save |
+| R4 backend | functional test on the TCA `itemsProcFunc` with object and array items and on the DataHandler save |
 | R5 default endpoint | unit tests for a registered type, an unknown type and `custom` |
 | R6 documentation | unit test that feeds the manual's tag to the compiler pass |
 | Final checks | `make gate`; GitHub matrix |
