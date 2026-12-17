@@ -135,7 +135,8 @@ Errors
 The endpoint
     of a record may stay empty. The ``getDefaultBaseUrl()`` of your class
     applies then. A default inherited from a built-in adapter does not, because
-    the record's key would go to that vendor's host.
+    the record's key would go to that vendor's host. A record of such a type
+    needs an endpoint, otherwise its calls have no host and fail.
 
 The label
     in the form is the type itself. For a readable one, add the select item
