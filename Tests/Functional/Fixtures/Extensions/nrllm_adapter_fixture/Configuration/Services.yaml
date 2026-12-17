@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: Lufox Digital GmbH
+
+services:
+  # What a third-party extension writes to offer its adapter to provider
+  # records (ADR-335): the provider tag plus the adapter type.
+  Netresearch\NrLlm\Tests\Fixtures\Provider\FixtureDecisionProvider:
+    autowire: true
+    public: false
+    tags:
+      - name: nr_llm.provider
+        priority: 50
+        adapter_type: fixture_decision

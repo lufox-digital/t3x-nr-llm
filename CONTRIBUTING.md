@@ -226,7 +226,9 @@ We use conventional commits:
 3. Add unit tests in `Tests/Unit/Provider/`
 4. Add integration tests in `Tests/Integration/Provider/`
 5. Update documentation in `Documentation/`
-6. Add to TCA adapter type options
+6. Add an `AdapterType` case, its class in `ProviderAdapterRegistry` and the TCA adapter type option
+
+An extension of your own needs none of this: it registers an adapter type by tag, see [Registering a provider](Documentation/Developer/ProviderRegistration.rst).
 
 ## Code Review
 

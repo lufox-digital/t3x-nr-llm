@@ -12,6 +12,11 @@ Registering a provider
 Two mechanisms pick up your provider class. Use the attribute when
 you can.
 
+Both make the provider available to calls that name its identifier. A
+provider **record** in the backend selects its adapter by type instead. An
+extension adds a type of its own with one more tag attribute:
+:ref:`developer-provider-registration-adapter-type`.
+
 ..  _developer-provider-registration-attribute:
 
 Preferred: the ``#[AsLlmProvider]`` attribute
@@ -78,6 +83,81 @@ When both yaml tagging AND the attribute are present on the same
 service, the yaml wins (the attribute pass skips already-tagged
 services). Treat this as an override hook rather than an additive
 mechanism.
+
+..  _developer-provider-registration-adapter-type:
+
+An adapter type for provider records
+====================================
+
+Every call that runs on an LLM configuration goes through a provider record,
+and the record's adapter type decides which class serves it. Decisions
+(:ref:`api-decision-service`) are always such calls. Name your type in
+the ``adapter_type`` attribute of the same tag (:ref:`adr-335`):
+
+..  code-block:: yaml
+    :caption: EXT:my_ext/Configuration/Services.yaml
+
+    services:
+      Acme\MyExt\Provider\AcmeDecisionProvider:
+        autowire: true
+        tags:
+          - name: nr_llm.provider
+            priority: 50
+            adapter_type: acme_decisions
+
+After the container is rebuilt, the provider form offers
+``acme_decisions``, and a record with this type is served by your class.
+
+The type
+    starts with a lower-case letter and holds at most 50 lower-case letters,
+    digits, ``_`` or ``-``. Use the string your ``getIdentifier()`` returns,
+    so that telemetry and responses name the provider alike. A type nr_llm
+    ships cannot be taken, nor can a name it uses otherwise (``claude``,
+    ``dall-e``, ``deepl``, ``fal``, ``tts``, ``whisper``), and two services cannot
+    share one.
+
+The class
+    extends :php:`AbstractProvider`, or :php:`AbstractDecisionProvider` for a
+    model that makes decisions only. Keep the inherited constructor: nr_llm
+    builds one instance per provider record with its arguments. Arguments,
+    method calls and decorators of your service definition do not apply to
+    these instances. ``getIdentifier()`` must return a name of your own, also
+    in a class that extends a built-in adapter. The tag registers the class
+    under that identifier too, where a name nr_llm uses would replace the
+    built-in adapter.
+
+Errors
+    in the type or the class stop the container build with a message that
+    names the service.
+
+The endpoint
+    of a record may stay empty. The ``getDefaultBaseUrl()`` of your class
+    applies then. A default inherited from a built-in adapter does not, because
+    the record's key would go to that vendor's host.
+
+The label
+    in the form is the type itself. For a readable one, add the select item
+    in a TCA override:
+
+    ..  code-block:: php
+        :caption: EXT:my_ext/Configuration/TCA/Overrides/tx_nrllm_provider.php
+
+        use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
+
+        ExtensionManagementUtility::addTcaSelectItem(
+            'tx_nrllm_provider',
+            'adapter_type',
+            ['label' => 'Acme decisions', 'value' => 'acme_decisions'],
+        );
+
+Several types can share one class: repeat the tag with another
+``adapter_type``. Their usage is booked together under ``getIdentifier()``, and
+the provider list shows no figures for a type that differs from it.
+
+..  warning::
+    Remove or change the provider records before you uninstall the extension.
+    A record whose type is no longer registered is served by the
+    OpenAI-compatible adapter, with a warning in the log.
 
 ..  _developer-provider-registration-interfaces:
 

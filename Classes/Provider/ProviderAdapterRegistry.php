@@ -23,6 +23,7 @@ use Netresearch\NrVault\Service\VaultServiceInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Log\LoggerInterface;
+use ReflectionMethod;
 use Throwable;
 use TYPO3\CMS\Core\SingletonInterface;
 
@@ -34,9 +35,9 @@ use TYPO3\CMS\Core\SingletonInterface;
  *
  * The registry is `final` and exposes no public mutator: the adapter map
  * is the union of {@see self::ADAPTER_CLASS_MAP} (built-ins) and the
- * `$adapterOverrides` argument passed at construction time. Production
- * code uses the empty default; tests and edge-case extension scenarios
- * pass an override map. See audit 2026-04-23 REC #3.
+ * `$adapterOverrides` and `$registeredTypes` arguments passed at construction
+ * time. The container fills the latter with the adapter types extensions name
+ * on their `nr_llm.provider` tag (ADR-335). See audit 2026-04-23 REC #3.
  *
  * @api
  */
@@ -49,9 +50,9 @@ final class ProviderAdapterRegistry implements ProviderAdapterRegistryInterface,
      *
      * Single source of truth for the built-in adapters that ship with
      * this extension. New built-in adapter types are added here together
-     * with a {@see AdapterType} enum case. Third parties that need to
-     * substitute a built-in adapter pass an override via the constructor
-     * `$adapterOverrides` argument; runtime mutation is intentionally
+     * with a {@see AdapterType} enum case. Third parties add a type of
+     * their own with the `adapter_type` attribute of the
+     * `nr_llm.provider` tag (ADR-335); runtime mutation is intentionally
      * not supported.
      *
      * @var array<string, class-string<AbstractProvider>>
@@ -94,15 +95,15 @@ final class ProviderAdapterRegistry implements ProviderAdapterRegistryInterface,
     /**
      * @param array<string, class-string<AbstractProvider>> $adapterOverrides
      *                                                                        Optional adapter-type → class map. Entries override built-ins
-     *                                                                        on a per-type basis; new keys add custom adapter types. The
-     *                                                                        production container passes an empty array (the default);
-     *                                                                        tests use this seam to exercise override / custom-type /
-     *                                                                        invalid-class handling without runtime mutation.
+     *                                                                        on a per-type basis; new keys add custom adapter types.
      * @param ?ProviderRetryCounter                         $retryCounter     passed on to every adapter this registry builds, so
      *                                                                        the retries an adapter consumes reach the telemetry
      *                                                                        row (ADR-174). Trailing and nullable: adapters built
      *                                                                        without one report no retries, which is what a
      *                                                                        hand-constructed registry in a test wants.
+     * @param array<string, class-string<AbstractProvider>> $registeredTypes  the types extensions register by tag (ADR-335), set by the
+     *                                                                        container. Apart from the overrides, so that a map a site
+     *                                                                        configures stays untouched; an override wins.
      *
      * @throws ProviderConfigurationException when an override class does not extend AbstractProvider
      */
@@ -114,7 +115,9 @@ final class ProviderAdapterRegistry implements ProviderAdapterRegistryInterface,
         private readonly SecureHttpClientFactory $httpClientFactory,
         array $adapterOverrides = [],
         private readonly ?ProviderRetryCounter $retryCounter = null,
+        array $registeredTypes = [],
     ) {
+        $adapterOverrides += $registeredTypes;
         foreach ($adapterOverrides as $adapterType => $adapterClass) {
             // Defensive: callers may pass untyped arrays; validate keys
             // and values explicitly so a malformed entry produces a
@@ -350,6 +353,21 @@ final class ProviderAdapterRegistry implements ProviderAdapterRegistryInterface,
     }
 
     /**
+     * Whether the class registered for a type brings a default endpoint of its
+     * own, rather than the one of a built-in adapter it extends.
+     */
+    private function declaresDefaultEndpoint(string $adapterType): bool
+    {
+        $class = $this->adapterMap[$adapterType] ?? null;
+
+        return $class !== null && !in_array(
+            (new ReflectionMethod($class, 'getDefaultBaseUrl'))->getDeclaringClass()->getName(),
+            self::ADAPTER_CLASS_MAP,
+            true,
+        );
+    }
+
+    /**
      * Build adapter configuration array from Provider entity.
      *
      * Maps Provider domain model fields to the config array expected by AbstractProvider::configure().
@@ -364,6 +382,19 @@ final class ProviderAdapterRegistry implements ProviderAdapterRegistryInterface,
             'timeout'          => $provider->getApiTimeout(),
             'maxRetries'       => $provider->getMaxRetries(),
         ];
+
+        // The default endpoint of a built-in type comes from its enum case. A
+        // registered type has none, so an empty endpoint is left out and the
+        // adapter's own default applies (ADR-335). An unknown type, and a
+        // registered one that inherits the default of a built-in adapter,
+        // keep the empty URL: that default would send the record's key to a
+        // host nobody configured.
+        if ($config['baseUrl'] === ''
+            && !AdapterType::tryFrom($provider->getAdapterType()) instanceof AdapterType
+            && $this->declaresDefaultEndpoint($provider->getAdapterType())
+        ) {
+            unset($config['baseUrl']);
+        }
 
         // Add organization ID if set (for OpenAI, Azure)
         if ($provider->getOrganizationId() !== '') {

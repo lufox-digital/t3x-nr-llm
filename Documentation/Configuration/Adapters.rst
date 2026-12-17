@@ -49,6 +49,10 @@ interfaces and credentials.
    * - ``decision_sidecar``
      - Local decision sidecar; typed decisions, no text generation or API key
 
+An installed extension can add a type of its own
+(:ref:`developer-provider-registration-adapter-type`); the provider form lists
+it after these.
+
 The last two are decision adapters, consumed through
 :ref:`api-decision-service`. They are not substitutes for a chat or embedding
 provider. See :ref:`configuration-provider` for connection fields.

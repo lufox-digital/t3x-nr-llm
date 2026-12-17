@@ -147,6 +147,10 @@ the tagged service. An external namespace requires this explicit tag
 (:ref:`developer-provider-registration`). Configure its credentials using
 ``apiKeyIdentifier``, a vault identifier, rather than a raw key.
 
+This tag serves calls that name the provider's identifier. To let provider
+records in the backend use the adapter, add an ``adapter_type`` to the tag:
+:ref:`developer-provider-registration-adapter-type`.
+
 :php:`CustomProviderExampleTest` executes these exact PHP and YAML blocks
 in bounded child processes. It checks construction, registration,
 typed/array messages, the request and response, inherited completion,

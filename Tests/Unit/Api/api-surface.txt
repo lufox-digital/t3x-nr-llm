@@ -1775,7 +1775,7 @@ Netresearch\NrLlm\Provider\Middleware\Usage\UsageMetricsExtractorInterface (inte
   method supports(Netresearch\NrLlm\Provider\Middleware\ProviderCallContext $context): bool
 
 Netresearch\NrLlm\Provider\ProviderAdapterRegistry (final class) implements Netresearch\NrLlm\Provider\ProviderAdapterRegistryInterface, TYPO3\CMS\Core\SingletonInterface
-  constructor(Psr\Http\Message\RequestFactoryInterface $requestFactory, Psr\Http\Message\StreamFactoryInterface $streamFactory, Psr\Log\LoggerInterface $logger, Netresearch\NrVault\Service\VaultServiceInterface $vault, Netresearch\NrVault\Http\SecureHttpClientFactory $httpClientFactory, array $adapterOverrides = …, ?Netresearch\NrLlm\Service\Telemetry\ProviderRetryCounter $retryCounter = …)
+  constructor(Psr\Http\Message\RequestFactoryInterface $requestFactory, Psr\Http\Message\StreamFactoryInterface $streamFactory, Psr\Log\LoggerInterface $logger, Netresearch\NrVault\Service\VaultServiceInterface $vault, Netresearch\NrVault\Http\SecureHttpClientFactory $httpClientFactory, array $adapterOverrides = …, ?Netresearch\NrLlm\Service\Telemetry\ProviderRetryCounter $retryCounter = …, array $registeredTypes = …)
   method clearCache(?int $providerUid = …): void
   method createAdapterFromModel(Netresearch\NrLlm\Domain\Model\Model $model, bool $useCache = …): Netresearch\NrLlm\Provider\Contract\ProviderInterface
   method createAdapterFromProvider(Netresearch\NrLlm\Domain\Model\Provider $provider, bool $useCache = …): Netresearch\NrLlm\Provider\Contract\ProviderInterface
