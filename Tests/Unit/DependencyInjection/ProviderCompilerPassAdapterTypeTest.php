@@ -15,12 +15,15 @@ use Netresearch\NrLlm\Provider\Exception\ProviderConfigurationException;
 use Netresearch\NrLlm\Provider\OpenAiProvider;
 use Netresearch\NrLlm\Provider\ProviderAdapterRegistry;
 use Netresearch\NrLlm\Service\LlmServiceManager;
+use Netresearch\NrLlm\Specialized\AbstractSpecializedService;
 use Netresearch\NrLlm\Tests\Fixtures\Provider\FixtureDecisionProvider;
 use Netresearch\NrLlm\Tests\Fixtures\Provider\FixtureOpenAiCompatibleProvider;
 use Netresearch\NrLlm\Tests\Unit\AbstractUnitTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use ReflectionClass;
+use ReflectionMethod;
 use stdClass;
 use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -155,6 +158,47 @@ final class ProviderCompilerPassAdapterTypeTest extends AbstractUnitTestCase
         $this->expectExceptionCode(1797379202);
 
         (new ProviderCompilerPass())->process($container);
+    }
+
+    /**
+     * A circuit of the service would otherwise stop the calls of the adapter,
+     * and the other way round.
+     */
+    #[Test]
+    #[DataProvider('specializedServices')]
+    public function theNameOfASpecializedServiceCannotBeTaken(string $name): void
+    {
+        $container = $this->container();
+        $container->register('acme.provider', FixtureDecisionProvider::class)
+            ->addTag('nr_llm.provider', ['adapter_type' => $name]);
+
+        $this->expectException(ProviderConfigurationException::class);
+        $this->expectExceptionCode(1797379202);
+
+        (new ProviderCompilerPass())->process($container);
+    }
+
+    /**
+     * Every service class there is, so that a new one is not forgotten.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function specializedServices(): iterable
+    {
+        $files = glob(__DIR__ . '/../../../Classes/Specialized/*/*.php');
+        self::assertIsArray($files);
+        foreach ($files as $file) {
+            $class = 'Netresearch\\NrLlm\\Specialized\\' . basename(dirname($file)) . '\\' . basename($file, '.php');
+            if (!is_subclass_of($class, AbstractSpecializedService::class)) {
+                continue;
+            }
+
+            $name = (new ReflectionMethod($class, 'getServiceProvider'))
+                ->invoke((new ReflectionClass($class))->newInstanceWithoutConstructor());
+            self::assertIsString($name);
+
+            yield $name => [$name];
+        }
     }
 
     #[Test]

@@ -44,11 +44,13 @@ registry keeps no public mutator. The argument stands apart from
 form, and its entries win. A tag without the attribute behaves as before.
 
 **2. An unusable registration stops the container build.** That is a type that
-does not match ``^[a-z][a-z0-9_-]{0,49}$``, a type nr_llm ships, a type two
-services claim, or a class the registry cannot build: one that does not extend
-:php:`AbstractProvider`, is abstract or has a constructor of its own. At
-runtime each of them would fail or send a record's request through another
-adapter. A class that inherits ``getIdentifier()`` from a built-in adapter is
+does not match ``^[a-z][a-z0-9_-]{0,49}$``, a type nr_llm ships, the name of one
+of its specialized services such as ``deepl``, a type two services claim, or a
+class the registry cannot build: one that does not extend
+:php:`AbstractProvider`, is abstract or has a constructor of its own. At runtime
+such a record would fail or send its request through another adapter. With the
+name of a specialized service, the two would share a circuit and a health
+score. A class that inherits ``getIdentifier()`` from a built-in adapter is
 refused too: the tag also fills the keyed registry, where the class would
 replace that adapter and receive its key.
 

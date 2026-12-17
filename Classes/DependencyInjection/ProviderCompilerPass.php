@@ -48,6 +48,12 @@ final class ProviderCompilerPass implements CompilerPassInterface
      */
     private const ADAPTER_TYPE_PATTERN = '/^[a-z][a-z0-9_-]{0,49}$/D';
 
+    /**
+     * Names of the specialized services. Circuits, health scores and telemetry
+     * know a service and an adapter type by the same kind of key.
+     */
+    private const SPECIALIZED_SERVICES = ['dall-e', 'deepl', 'fal', 'tts', 'whisper'];
+
     public function process(ContainerBuilder $container): void
     {
         if (!$container->has(LlmServiceManager::class)) {
@@ -152,9 +158,9 @@ final class ProviderCompilerPass implements CompilerPassInterface
             );
         }
 
-        if (AdapterType::tryFrom($type) instanceof AdapterType) {
+        if (AdapterType::tryFrom($type) instanceof AdapterType || in_array($type, self::SPECIALIZED_SERVICES, true)) {
             throw new ProviderConfigurationException(
-                sprintf('Service "%s" cannot register the adapter type "%s": nr_llm ships it.', $id, $type),
+                sprintf('Service "%s" cannot register the adapter type "%s": nr_llm uses that name itself.', $id, $type),
                 1797379202,
             );
         }

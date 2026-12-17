@@ -112,7 +112,9 @@ The type
     starts with a lower-case letter and holds at most 50 lower-case letters,
     digits, ``_`` or ``-``. Use the string your ``getIdentifier()`` returns,
     so that telemetry and responses name the provider alike. A type nr_llm
-    ships cannot be taken, and two services cannot share one.
+    ships cannot be taken, nor can the name of one of its specialized services
+    (``dall-e``, ``deepl``, ``fal``, ``tts``, ``whisper``), and two services
+    cannot share one.
 
 The class
     extends :php:`AbstractProvider`, or :php:`AbstractDecisionProvider` for a
