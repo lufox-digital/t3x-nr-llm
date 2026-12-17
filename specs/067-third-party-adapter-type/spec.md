@@ -21,7 +21,8 @@ with the extension's type was served by the OpenAI adapter.
   that does not start with a lower-case letter or holds more than 50
   lower-case letters, digits, `_` or `-`; for a type nr_llm ships; for a type
   registered twice; and for a class that does not extend `AbstractProvider`, is
-  abstract or has a constructor of its own.
+  abstract, has a constructor of its own or inherits `getIdentifier()` from a
+  built-in adapter.
 - **R4 Backend.** The provider form offers each registered type once, and a
   save keeps it. A TCA item the extension adds itself is not repeated, and a
   built-in type a site removed from the TCA stays removed.

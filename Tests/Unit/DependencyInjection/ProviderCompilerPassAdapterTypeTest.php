@@ -16,6 +16,7 @@ use Netresearch\NrLlm\Provider\OpenAiProvider;
 use Netresearch\NrLlm\Provider\ProviderAdapterRegistry;
 use Netresearch\NrLlm\Service\LlmServiceManager;
 use Netresearch\NrLlm\Tests\Fixtures\Provider\FixtureDecisionProvider;
+use Netresearch\NrLlm\Tests\Fixtures\Provider\FixtureOpenAiCompatibleProvider;
 use Netresearch\NrLlm\Tests\Unit\AbstractUnitTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -68,6 +69,25 @@ final class ProviderCompilerPassAdapterTypeTest extends AbstractUnitTestCase
 
         self::assertSame(
             ['openai' => OpenAiProvider::class, 'acme_us' => OpenAiProvider::class, 'acme_eu' => FixtureDecisionProvider::class],
+            $container->getDefinition(ProviderAdapterRegistry::class)->getArgument(self::ARGUMENT),
+        );
+    }
+
+    #[Test]
+    public function aMapOnTheParentOfTheRegistryStaysToo(): void
+    {
+        $container = $this->container();
+        $container->register('site.registry', ProviderAdapterRegistry::class)
+            ->setAbstract(true)
+            ->setArgument(self::ARGUMENT, ['site_type' => OpenAiProvider::class]);
+        $container->setDefinition(ProviderAdapterRegistry::class, new ChildDefinition('site.registry'));
+        $container->register('acme.provider', FixtureDecisionProvider::class)
+            ->addTag('nr_llm.provider', ['adapter_type' => 'acme_eu']);
+
+        (new ProviderCompilerPass())->process($container);
+
+        self::assertSame(
+            ['site_type' => OpenAiProvider::class, 'acme_eu' => FixtureDecisionProvider::class],
             $container->getDefinition(ProviderAdapterRegistry::class)->getArgument(self::ARGUMENT),
         );
     }
@@ -215,6 +235,23 @@ final class ProviderCompilerPassAdapterTypeTest extends AbstractUnitTestCase
                 // Only the signature matters: the registry passes its own arguments.
             }
         })::class];
+    }
+
+    /**
+     * The tag also fills the registry keyed by identifier, where the class
+     * would replace the built-in adapter and receive its key.
+     */
+    #[Test]
+    public function aClassThatKeepsABuiltInIdentifierStopsTheBuild(): void
+    {
+        $container = $this->container();
+        $container->register('acme.provider', FixtureOpenAiCompatibleProvider::class)
+            ->addTag('nr_llm.provider', ['adapter_type' => 'acme']);
+
+        $this->expectException(ProviderConfigurationException::class);
+        $this->expectExceptionCode(1797379206);
+
+        (new ProviderCompilerPass())->process($container);
     }
 
     /**

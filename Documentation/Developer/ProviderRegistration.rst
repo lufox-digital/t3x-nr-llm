@@ -119,9 +119,9 @@ The class
     model that makes decisions only. Keep the inherited constructor: nr_llm
     builds one instance per provider record with its arguments. Arguments,
     method calls and decorators of your service definition do not apply to
-    these instances. A class that extends a built-in adapter must override
-    ``getIdentifier()``, because the tag also registers it under that
-    identifier and would replace the built-in adapter there.
+    these instances. A class that extends a built-in adapter must declare its
+    own ``getIdentifier()``. The tag also registers the class under that
+    identifier, where an inherited one would replace the built-in adapter.
 
 Errors
     in the type or the class stop the container build with a message that

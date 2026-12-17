@@ -49,7 +49,9 @@ does not match ``^[a-z][a-z0-9_-]{0,49}$``, a type nr_llm ships, a type two
 services claim, or a class the registry cannot build: one that does not extend
 :php:`AbstractProvider`, is abstract or has a constructor of its own. At
 runtime each of them would fail or send a record's request through another
-adapter.
+adapter. A class that inherits ``getIdentifier()`` from a built-in adapter is
+refused too: the tag also fills the keyed registry, where the class would
+replace that adapter and receive its key.
 
 **3. The provider form lists registered types.** An ``itemsProcFunc`` adds
 those the TCA does not list. A built-in type a site removed from the TCA stays

@@ -19,6 +19,7 @@ use ReflectionClass;
 use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Reference;
 
 /**
@@ -32,6 +33,9 @@ final class ProviderCompilerPass implements CompilerPassInterface
      * in via a manual `nr_llm.provider` tag in their own services.yaml.
      */
     private const SCAN_NAMESPACE_PREFIX = 'Netresearch\\NrLlm\\';
+
+    /** Namespace of the adapters nr_llm ships. */
+    private const BUILT_IN_ADAPTER_PREFIX = self::SCAN_NAMESPACE_PREFIX . 'Provider\\';
 
     /**
      * Optional attribute of the `nr_llm.provider` tag: the adapter type under
@@ -84,9 +88,22 @@ final class ProviderCompilerPass implements CompilerPassInterface
         if ($adapterTypes !== []) {
             // A map the site set on the service itself stays and wins.
             $registry  = $container->findDefinition(ProviderAdapterRegistry::class);
-            $overrides = $container->getParameterBag()->resolveValue($registry->getArguments()['$adapterOverrides'] ?? []);
+            $overrides = $container->getParameterBag()->resolveValue($this->siteOverrides($container, $registry));
             $registry->setArgument('$adapterOverrides', (is_array($overrides) ? $overrides : []) + $adapterTypes);
         }
+    }
+
+    /**
+     * The map a site set on the registry's definition or on a `parent:` of it.
+     * Symfony merges the two after this pass, and the child's argument wins.
+     */
+    private function siteOverrides(ContainerBuilder $container, Definition $definition): mixed
+    {
+        while (!array_key_exists('$adapterOverrides', $definition->getArguments()) && $definition instanceof ChildDefinition) {
+            $definition = $container->findDefinition($definition->getParent());
+        }
+
+        return $definition->getArguments()['$adapterOverrides'] ?? [];
     }
 
     /**
@@ -184,6 +201,16 @@ final class ProviderCompilerPass implements CompilerPassInterface
             throw new ProviderConfigurationException(
                 sprintf('Service "%s" cannot serve the adapter type "%s": its class must not be abstract and must keep the constructor of %s.', $id, $type, AbstractProvider::class),
                 1797379205,
+            );
+        }
+
+        // The tag also registers the service under its identifier. With an
+        // inherited one it would replace the built-in adapter there and
+        // receive that adapter's key.
+        if (str_starts_with($reflection->getMethod('getIdentifier')->getDeclaringClass()->getName(), self::BUILT_IN_ADAPTER_PREFIX)) {
+            throw new ProviderConfigurationException(
+                sprintf('Service "%s" cannot serve the adapter type "%s": its class must declare getIdentifier() itself, not inherit the identifier of a built-in adapter.', $id, $type),
+                1797379206,
             );
         }
 
