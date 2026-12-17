@@ -38,7 +38,9 @@ circuit, so the reason ADR-063 gave is kept.
 
 **2. The default endpoint keeps the adapter type as its key.** A record that
 leaves the endpoint empty and one that writes the default out are the same
-service.
+service. This holds for the built-in types. The default of a type that an
+extension registers (:ref:`adr-335`) is known to its adapter only, so a record
+that writes it out has a circuit of its own.
 
 **3. The endpoint enters the key as a hash.** An operator can put a credential
 into the URL, and the store logs the key when the cache fails.

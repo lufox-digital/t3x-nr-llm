@@ -145,6 +145,25 @@ final class ProviderHealthReportTest extends AbstractFunctionalTestCase
     }
 
     #[Test]
+    public function anInactiveRecordIsListedOnlyWhileItsCircuitHoldsFailures(): void
+    {
+        $this->insertProvider('Gateway', 'https://gateway.example/v1');
+        $this->insertProvider('Switched off', 'https://off.example/v1', false);
+        $down   = $this->insertProvider('Switched off, still called', 'https://down.example/v1', false);
+        $record = $this->getService(ProviderRepository::class)->findByUid($down);
+        self::assertInstanceOf(Provider::class, $record);
+        $this->store()->save(CircuitKey::of($record), new CircuitState(5, time()), 300);
+
+        self::assertEqualsCanonicalizing(
+            [
+                ['records' => 'Gateway', 'status' => 'closed', 'consecutiveFailures' => 0],
+                ['records' => 'Switched off, still called', 'status' => 'open', 'consecutiveFailures' => 5],
+            ],
+            $this->rowFor($this->report()->readout(), 'custom')['circuits'],
+        );
+    }
+
+    #[Test]
     public function aSingleCircuitNamesNoRecord(): void
     {
         $this->insertProvider('Gateway', 'https://gateway.example/v1');
@@ -283,7 +302,7 @@ final class ProviderHealthReportTest extends AbstractFunctionalTestCase
         self::fail(sprintf('No readout row for provider "%s".', $provider));
     }
 
-    private function insertProvider(string $name, string $endpoint): int
+    private function insertProvider(string $name, string $endpoint, bool $active = true): int
     {
         $connection = $this->getService(ConnectionPool::class)->getConnectionForTable('tx_nrllm_provider');
         $connection->insert('tx_nrllm_provider', [
@@ -292,7 +311,7 @@ final class ProviderHealthReportTest extends AbstractFunctionalTestCase
             'name'         => $name,
             'adapter_type' => 'custom',
             'endpoint_url' => $endpoint,
-            'is_active'    => 1,
+            'is_active'    => $active ? 1 : 0,
         ]);
 
         return (int) $connection->lastInsertId();

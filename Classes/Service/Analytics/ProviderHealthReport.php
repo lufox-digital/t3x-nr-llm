@@ -128,17 +128,20 @@ final readonly class ProviderHealthReport
     }
 
     /**
-     * The names of the active provider records, by adapter type and circuit.
+     * The names of the provider records, by adapter type and circuit. An
+     * inactive record is in only while its circuit holds failures: a
+     * configuration can still call it.
      *
      * @return array<string, array<string, list<string>>>
      */
     private function recordNamesByCircuit(): array
     {
         $records = [];
-        foreach ($this->providerRepository->findActive() as $provider) {
+        foreach ($this->providerRepository->findAll() as $provider) {
             $adapterType = $provider->getAdapterType();
-            if ($adapterType !== '') {
-                $records[$adapterType][CircuitKey::of($provider)][] = $provider->getName();
+            $key         = CircuitKey::of($provider);
+            if ($adapterType !== '' && ($provider->isActive() || !$this->circuitStore->load($key)->isPristine())) {
+                $records[$adapterType][$key][] = $provider->getName();
             }
         }
 

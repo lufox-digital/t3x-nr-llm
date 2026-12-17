@@ -19,8 +19,8 @@ use Netresearch\NrLlm\Domain\Model\Provider;
 final class CircuitKey
 {
     /**
-     * The adapter type alone for the type's default endpoint, else the type
-     * with a hash of the endpoint: an operator can put a credential into the
+     * The adapter type alone for an empty endpoint and for the default one of
+     * a built-in type, else the type with a hash of the endpoint: an operator can put a credential into the
      * URL, and the key reaches the log.
      */
     public static function of(Provider $provider): string

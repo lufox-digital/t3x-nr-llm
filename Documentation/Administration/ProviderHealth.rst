@@ -23,7 +23,9 @@ provider records on the same adapter share one row and one score.
 A circuit belongs to an **endpoint** (:ref:`adr-336`). Records on the same
 endpoint share one circuit, because it is the service that is unhealthy, not
 the record. Records of one adapter type on different endpoints have a circuit
-each. The row then lists every circuit with the names of its records.
+each. The row then lists every circuit with the names of its records. An
+inactive record is listed only while its circuit holds failures, because a
+configuration can still call it.
 
 ..  note::
     **Direct calls with a pinned provider are not in this table.**
