@@ -9,8 +9,11 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Tests\Functional\Service\Analytics;
 
+use Netresearch\NrLlm\Domain\Model\Provider;
+use Netresearch\NrLlm\Domain\Repository\ProviderRepository;
 use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitBreakerConfig;
 use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitBreakerStoreInterface;
+use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitKey;
 use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitState;
 use Netresearch\NrLlm\Service\Analytics\ProviderHealthReport;
 use Netresearch\NrLlm\Tests\Functional\AbstractFunctionalTestCase;
@@ -112,14 +115,63 @@ final class ProviderHealthReportTest extends AbstractFunctionalTestCase
 
         $readout = $this->report()->readout();
 
-        self::assertSame('open', $this->rowFor($readout, 'openai')['circuit']);
-        self::assertSame(5, $this->rowFor($readout, 'openai')['consecutiveFailures']);
+        self::assertSame('open', $this->rowFor($readout, 'openai')['circuits'][0]['status']);
+        self::assertSame(5, $this->rowFor($readout, 'openai')['circuits'][0]['consecutiveFailures']);
         // groq has neither telemetry nor a provider record, so it is not a row
         // at all — an all-closed circuit is not a reason to list a provider.
         self::assertSame([], array_filter(
             $readout['providers'],
             static fn (array $row): bool => $row['provider'] === 'groq',
         ));
+    }
+
+    #[Test]
+    public function eachEndpointOfAnAdapterTypeReportsItsOwnCircuit(): void
+    {
+        $down = $this->insertProvider('Gateway down', 'https://down.example/v1');
+        $this->insertProvider('Gateway healthy', 'https://healthy.example/v1');
+        $this->insertProvider('Second key', 'https://healthy.example/v1');
+        $record = $this->getService(ProviderRepository::class)->findByUid($down);
+        self::assertInstanceOf(Provider::class, $record);
+        $this->store()->save(CircuitKey::of($record), new CircuitState(5, time()), 300);
+
+        self::assertEqualsCanonicalizing(
+            [
+                ['records' => 'Gateway down', 'status' => 'open', 'consecutiveFailures' => 5],
+                ['records' => 'Gateway healthy, Second key', 'status' => 'closed', 'consecutiveFailures' => 0],
+            ],
+            $this->rowFor($this->report()->readout(), 'custom')['circuits'],
+        );
+    }
+
+    #[Test]
+    public function anInactiveRecordIsListedOnlyWhileItsCircuitHoldsFailures(): void
+    {
+        $this->insertProvider('Gateway', 'https://gateway.example/v1');
+        $this->insertProvider('Switched off', 'https://off.example/v1', false);
+        $down   = $this->insertProvider('Switched off, still called', 'https://down.example/v1', false);
+        $record = $this->getService(ProviderRepository::class)->findByUid($down);
+        self::assertInstanceOf(Provider::class, $record);
+        $this->store()->save(CircuitKey::of($record), new CircuitState(5, time()), 300);
+
+        self::assertEqualsCanonicalizing(
+            [
+                ['records' => 'Gateway', 'status' => 'closed', 'consecutiveFailures' => 0],
+                ['records' => 'Switched off, still called', 'status' => 'open', 'consecutiveFailures' => 5],
+            ],
+            $this->rowFor($this->report()->readout(), 'custom')['circuits'],
+        );
+    }
+
+    #[Test]
+    public function aSingleCircuitNamesNoRecord(): void
+    {
+        $this->insertProvider('Gateway', 'https://gateway.example/v1');
+
+        self::assertSame(
+            [['records' => '', 'status' => 'closed', 'consecutiveFailures' => 0]],
+            $this->rowFor($this->report()->readout(), 'custom')['circuits'],
+        );
     }
 
     #[Test]
@@ -142,8 +194,8 @@ final class ProviderHealthReportTest extends AbstractFunctionalTestCase
             $readout['providers'],
             static fn (array $row): bool => $row['provider'] === 'ad-hoc:chat:openai',
         ));
-        self::assertSame('closed', $this->rowFor($readout, 'openai')['circuit']);
-        self::assertSame(0, $this->rowFor($readout, 'openai')['consecutiveFailures']);
+        self::assertSame('closed', $this->rowFor($readout, 'openai')['circuits'][0]['status']);
+        self::assertSame(0, $this->rowFor($readout, 'openai')['circuits'][0]['consecutiveFailures']);
     }
 
     #[Test]
@@ -153,7 +205,7 @@ final class ProviderHealthReportTest extends AbstractFunctionalTestCase
         $this->store()->save('openai', new CircuitState(5, time() - 100), 300);
 
         // Default cooldown is 30s, so 100s ago is past it: a probe is due.
-        self::assertSame('half_open', $this->rowFor($this->report()->readout(), 'openai')['circuit']);
+        self::assertSame('half_open', $this->rowFor($this->report()->readout(), 'openai')['circuits'][0]['status']);
     }
 
     #[Test]
@@ -166,7 +218,7 @@ final class ProviderHealthReportTest extends AbstractFunctionalTestCase
         $this->insertRow('openai', false, 100);
         $this->store()->save('openai', new CircuitState(5, time() - 100), 900);
 
-        self::assertSame('open', $this->rowFor($this->report()->readout(), 'openai')['circuit']);
+        self::assertSame('open', $this->rowFor($this->report()->readout(), 'openai')['circuits'][0]['status']);
     }
 
     #[Test]
@@ -225,8 +277,7 @@ final class ProviderHealthReportTest extends AbstractFunctionalTestCase
      *         successRate: float|null,
      *         avgLatencyMs: float|null,
      *         latencyMeasured: bool,
-     *         circuit: string,
-     *         consecutiveFailures: int
+     *         circuits: list<array{records: string, status: string, consecutiveFailures: int}>
      *     }>
      * } $readout
      *
@@ -237,8 +288,7 @@ final class ProviderHealthReportTest extends AbstractFunctionalTestCase
      *     successRate: float|null,
      *     avgLatencyMs: float|null,
      *     latencyMeasured: bool,
-     *     circuit: string,
-     *     consecutiveFailures: int
+     *     circuits: list<array{records: string, status: string, consecutiveFailures: int}>
      * }
      */
     private function rowFor(array $readout, string $provider): array
@@ -250,6 +300,21 @@ final class ProviderHealthReportTest extends AbstractFunctionalTestCase
         }
 
         self::fail(sprintf('No readout row for provider "%s".', $provider));
+    }
+
+    private function insertProvider(string $name, string $endpoint, bool $active = true): int
+    {
+        $connection = $this->getService(ConnectionPool::class)->getConnectionForTable('tx_nrllm_provider');
+        $connection->insert('tx_nrllm_provider', [
+            'pid'          => 0,
+            'identifier'   => strtolower(str_replace(' ', '-', $name)),
+            'name'         => $name,
+            'adapter_type' => 'custom',
+            'endpoint_url' => $endpoint,
+            'is_active'    => $active ? 1 : 0,
+        ]);
+
+        return (int) $connection->lastInsertId();
     }
 
     private function insertRow(string $provider, bool $success, int $latencyMs, int $fallbackAttempts = 0): void

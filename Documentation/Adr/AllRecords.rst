@@ -327,3 +327,4 @@ All decision records
    Adr333AConfigurationInCriteriaModeStoresNoModelOfItsOwn
    Adr334AVisionCallRunsOnTheConfigurationItsSiteNames
    Adr335AnExtensionRegistersItsAdapterTypeByTag
+   Adr336ACircuitBelongsToAnEndpoint

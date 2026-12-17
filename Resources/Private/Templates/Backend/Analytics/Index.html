@@ -152,15 +152,20 @@
                                     <td>
                                         <f:if condition="{health.circuitBreakerEnabled}">
                                             <f:then>
-                                                <f:switch expression="{p.circuit}">
-                                                    <f:comment>badge-warning, not -danger: an operator resolves this state rather than the system failing it.</f:comment>
-                                                    <f:case value="open"><span class="badge badge-warning"><f:translate key="LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:analytics.health.circuit.open" /></span></f:case>
-                                                    <f:case value="half_open"><span class="badge badge-warning"><f:translate key="LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:analytics.health.circuit.halfOpen" /></span></f:case>
-                                                    <f:defaultCase><span class="badge badge-success"><f:translate key="LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:analytics.health.circuit.closed" /></span></f:defaultCase>
-                                                </f:switch>
-                                                <f:if condition="{p.consecutiveFailures} > 0">
-                                                    <span class="text-variant"><f:translate key="LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:analytics.health.circuit.failures" arguments="{0: p.consecutiveFailures}" /></span>
-                                                </f:if>
+                                                <f:for each="{p.circuits}" as="circuit">
+                                                    <div>
+                                                        <f:if condition="{circuit.records}">{circuit.records}:</f:if>
+                                                        <f:switch expression="{circuit.status}">
+                                                            <f:comment>badge-warning, not -danger: an operator resolves this state rather than the system failing it.</f:comment>
+                                                            <f:case value="open"><span class="badge badge-warning"><f:translate key="LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:analytics.health.circuit.open" /></span></f:case>
+                                                            <f:case value="half_open"><span class="badge badge-warning"><f:translate key="LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:analytics.health.circuit.halfOpen" /></span></f:case>
+                                                            <f:defaultCase><span class="badge badge-success"><f:translate key="LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:analytics.health.circuit.closed" /></span></f:defaultCase>
+                                                        </f:switch>
+                                                        <f:if condition="{circuit.consecutiveFailures} > 0">
+                                                            <span class="text-variant"><f:translate key="LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:analytics.health.circuit.failures" arguments="{0: circuit.consecutiveFailures}" /></span>
+                                                        </f:if>
+                                                    </div>
+                                                </f:for>
                                             </f:then>
                                             <f:else><span class="text-variant"><f:translate key="LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:analytics.health.circuit.offShort" /></span></f:else>
                                         </f:if>

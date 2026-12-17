@@ -12,6 +12,7 @@ namespace Netresearch\NrLlm\Service\Analytics;
 use Netresearch\NrLlm\Domain\Repository\ProviderRepository;
 use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitBreakerConfig;
 use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitBreakerStoreInterface;
+use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitKey;
 use Netresearch\NrLlm\Service\Health\ProviderHealthScore;
 use Netresearch\NrLlm\Service\Health\ProviderHealthServiceInterface;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
@@ -20,8 +21,8 @@ use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
  * The resilience state of every provider, as one readable answer (ADR-063).
  *
  * ADR-063 built two mechanisms and no way to look at them: health scores over
- * the telemetry window ({@see ProviderHealthServiceInterface}) and per-provider
- * circuit state in the `nrllm_circuit` cache
+ * the telemetry window ({@see ProviderHealthServiceInterface}) and
+ * circuit state per endpoint (ADR-336) in the `nrllm_circuit` cache
  * ({@see CircuitBreakerStoreInterface}). This joins them for the analytics
  * module — the numbers stay where they are computed, only the reading is here.
  *
@@ -64,8 +65,7 @@ final readonly class ProviderHealthReport
      *         successRate: float|null,
      *         avgLatencyMs: float|null,
      *         latencyMeasured: bool,
-     *         circuit: string,
-     *         consecutiveFailures: int
+     *         circuits: list<array{records: string, status: string, consecutiveFailures: int}>
      *     }>
      * }
      */
@@ -73,12 +73,11 @@ final readonly class ProviderHealthReport
     {
         $scores  = $this->health->all();
         $circuit = CircuitBreakerConfig::fromExtensionConfiguration($this->extensionConfiguration);
-        $now     = time();
+        $records = $this->recordNamesByCircuit();
 
         $rows = [];
-        foreach ($this->providerKeys($scores) as $provider) {
+        foreach ($this->providerKeys($scores, $records) as $provider) {
             $score = $scores[$provider] ?? null;
-            $state = $this->circuitStore->load($provider);
 
             $rows[] = [
                 'provider'     => $provider,
@@ -91,9 +90,8 @@ final readonly class ProviderHealthReport
                 // same discriminator it already uses for the score column: a
                 // flag, never the value itself. Read by the latency cell in
                 // Resources/Private/Templates/Backend/Analytics/Index.html.
-                'latencyMeasured'     => $score?->avgLatencyMs !== null,
-                'circuit'             => $state->status($now, $circuit->cooldownSeconds)->value,
-                'consecutiveFailures' => $state->consecutiveFailures,
+                'latencyMeasured' => $score?->avgLatencyMs !== null,
+                'circuits'        => $this->circuits($records[$provider] ?? [$provider => []], $circuit->cooldownSeconds),
             ];
         }
 
@@ -106,6 +104,51 @@ final readonly class ProviderHealthReport
     }
 
     /**
+     * The state of each circuit of one adapter type. The record names are left
+     * out when there is only one: the row then says all there is to say.
+     *
+     * @param array<string, list<string>> $recordNames record names by circuit key
+     *
+     * @return list<array{records: string, status: string, consecutiveFailures: int}>
+     */
+    private function circuits(array $recordNames, int $cooldownSeconds): array
+    {
+        $now      = time();
+        $circuits = [];
+        foreach ($recordNames as $key => $names) {
+            $state      = $this->circuitStore->load($key);
+            $circuits[] = [
+                'records'             => count($recordNames) > 1 ? implode(', ', $names) : '',
+                'status'              => $state->status($now, $cooldownSeconds)->value,
+                'consecutiveFailures' => $state->consecutiveFailures,
+            ];
+        }
+
+        return $circuits;
+    }
+
+    /**
+     * The names of the provider records, by adapter type and circuit. An
+     * inactive record is in only while its circuit holds failures: a
+     * configuration can still call it.
+     *
+     * @return array<string, array<string, list<string>>>
+     */
+    private function recordNamesByCircuit(): array
+    {
+        $records = [];
+        foreach ($this->providerRepository->findAll() as $provider) {
+            $adapterType = $provider->getAdapterType();
+            $key         = CircuitKey::of($provider);
+            if ($adapterType !== '' && ($provider->isActive() || !$this->circuitStore->load($key)->isPristine())) {
+                $records[$adapterType][$key][] = $provider->getName();
+            }
+        }
+
+        return $records;
+    }
+
+    /**
      * Every provider worth a row, sorted, without duplicates.
      *
      * The union of two sets, because neither alone is the answer: the
@@ -114,9 +157,9 @@ final readonly class ProviderHealthReport
      * saw (so a specialized service's provider — image, speech, translation,
      * which call through {@see \Netresearch\NrLlm\Provider\Middleware\ProviderCallContext::forService()}
      * with an explicit provider string — is not hidden just because no provider
-     * record carries that adapter type). Health and circuit state are both keyed
-     * by ADAPTER TYPE, not by provider record — two provider records on the same
-     * adapter share one row, the same way they share one circuit.
+     * record carries that adapter type). Health is keyed by ADAPTER TYPE, not by
+     * provider record, so two records on the same adapter share one row. A
+     * circuit belongs to an endpoint (ADR-336), so that row can list several.
      *
      * NOT covered: ad-hoc calls with a pinned provider
      * ({@see \Netresearch\NrLlm\Service\LlmServiceManager::chat()} and siblings
@@ -134,22 +177,14 @@ final readonly class ProviderHealthReport
      * per operation would merge several circuits into one badge that states less
      * than it seems to.
      *
-     * @param array<string, ProviderHealthScore> $scores
+     * @param array<string, ProviderHealthScore>         $scores
+     * @param array<string, array<string, list<string>>> $records
      *
      * @return list<string>
      */
-    private function providerKeys(array $scores): array
+    private function providerKeys(array $scores, array $records): array
     {
-        $keys = array_keys($scores);
-
-        foreach ($this->providerRepository->findActive() as $provider) {
-            $adapterType = $provider->getAdapterType();
-            if ($adapterType !== '') {
-                $keys[] = $adapterType;
-            }
-        }
-
-        $keys = array_values(array_unique($keys));
+        $keys = array_keys($scores + $records);
         sort($keys);
 
         return $keys;

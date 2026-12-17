@@ -9,8 +9,10 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Provider\Middleware;
 
+use Netresearch\NrLlm\Domain\Model\Provider;
 use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitBreakerConfig;
 use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitBreakerStoreInterface;
+use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitKey;
 use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitState;
 use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitStatus;
 use Netresearch\NrLlm\Provider\Exception\CircuitOpenException;
@@ -19,9 +21,9 @@ use Throwable;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 
 /**
- * Per-provider circuit breaker (ADR-063).
+ * Circuit breaker per provider endpoint (ADR-063, ADR-336).
  *
- * Tracks consecutive failing calls per provider and, once a threshold is
+ * Tracks consecutive failing calls per endpoint and, once a threshold is
  * crossed, "opens" the circuit for a cooldown window: subsequent calls to that
  * provider fail fast with a {@see CircuitOpenException} instead of waiting on a
  * connection timeout. After the cooldown a single probe is allowed (half-open);
@@ -107,21 +109,23 @@ final readonly class CircuitBreakerMiddleware implements ProviderMiddlewareInter
             return $next($context);
         }
 
-        $provider = $this->circuitKey($context);
-        if ($provider === '') {
+        $key = $this->circuitKey($context);
+        if ($key === '') {
             // Nothing stable to key a circuit on — do not guard.
             return $next($context);
         }
 
         $cooldown = $config->cooldownSeconds;
         $now      = time();
-        $state    = $this->store->load($provider);
+        $state    = $this->store->load($key);
 
         $status        = $state->status($now, $cooldown);
         $halfOpenProbe = $status === CircuitStatus::HalfOpen;
         if ($status === CircuitStatus::Open) {
             // Fail fast so FallbackMiddleware can try the next provider.
-            throw new CircuitOpenException($provider, $state->secondsUntilHalfOpen($now, $cooldown));
+            $provider = $context->telemetryProvider();
+
+            throw new CircuitOpenException($provider !== '' ? $provider : $key, $state->secondsUntilHalfOpen($now, $cooldown));
         }
 
         if ($halfOpenProbe) {
@@ -130,7 +134,7 @@ final readonly class CircuitBreakerMiddleware implements ProviderMiddlewareInter
             // this probe is in flight (a pragmatic single-probe gate without
             // needing an atomic compare-and-set on the cache backend).
             $this->store->save(
-                $provider,
+                $key,
                 new CircuitState($state->consecutiveFailures, $now),
                 $this->stateLifetime($cooldown),
             );
@@ -140,7 +144,7 @@ final readonly class CircuitBreakerMiddleware implements ProviderMiddlewareInter
             $result = $next($context);
         } catch (Throwable $e) {
             if ($this->isTrippingFailure($e)) {
-                $this->recordFailure($provider, $state, $now, $config);
+                $this->recordFailure($key, $state, $now, $config);
             } elseif ($halfOpenProbe) {
                 // A non-tripping failure means the provider RESPONDED (a client
                 // 4xx / misconfiguration), so it is not a health signal. On a
@@ -149,7 +153,7 @@ final readonly class CircuitBreakerMiddleware implements ProviderMiddlewareInter
                 // re-derives to half-open (a further probe stays due) instead of
                 // re-arming Open for a full cooldown — otherwise recurring
                 // non-tripping probes would starve the recovery path.
-                $this->store->save($provider, $state, $this->stateLifetime($cooldown));
+                $this->store->save($key, $state, $this->stateLifetime($cooldown));
             }
 
             // Non-tripping failures on a closed circuit leave it untouched.
@@ -159,13 +163,13 @@ final readonly class CircuitBreakerMiddleware implements ProviderMiddlewareInter
         // Success closes the circuit. Skip the write on the hot path when the
         // circuit was already fully closed with no failure streak.
         if (!$state->isPristine()) {
-            $this->store->save($provider, CircuitState::closed(), $this->stateLifetime($cooldown));
+            $this->store->save($key, CircuitState::closed(), $this->stateLifetime($cooldown));
         }
 
         return $result;
     }
 
-    private function recordFailure(string $provider, CircuitState $state, int $now, CircuitBreakerConfig $config): void
+    private function recordFailure(string $key, CircuitState $state, int $now, CircuitBreakerConfig $config): void
     {
         // Non-atomic counter — best-effort, the same posture ADR-063 accepts for
         // the half-open probe gate. $state was loaded at the top of handle(), so
@@ -182,7 +186,7 @@ final readonly class CircuitBreakerMiddleware implements ProviderMiddlewareInter
         $openedAt = ($failures >= $config->failureThreshold || $state->openedAt !== null) ? $now : null;
 
         $this->store->save(
-            $provider,
+            $key,
             new CircuitState($failures, $openedAt),
             $this->stateLifetime($config->cooldownSeconds),
         );
@@ -202,16 +206,20 @@ final readonly class CircuitBreakerMiddleware implements ProviderMiddlewareInter
     }
 
     /**
-     * Circuit key: the provider adapter type for configuration-backed calls,
-     * falling back to the (provider-encoding) configuration identifier for
-     * ad-hoc calls whose transient configuration carries no model. Two DB
-     * configurations on the same provider share one circuit — the provider is
-     * what is unhealthy, not the configuration.
+     * Circuit key: adapter type and endpoint for a call on a provider record
+     * ({@see CircuitKey}), the provider string for a specialized service, and
+     * the (provider-encoding) configuration identifier for ad-hoc calls whose
+     * transient configuration carries no model. Configurations and records on
+     * the same endpoint share one circuit — the service is what is unhealthy,
+     * not the configuration.
      */
     private function circuitKey(ProviderCallContext $context): string
     {
-        // The provider the call reaches, whether it comes from a configuration
-        // entity or the context's own provider string (a specialized service).
+        $record = $context->configuration?->getProvider();
+        if ($record instanceof Provider && $record->getAdapterType() !== '') {
+            return CircuitKey::of($record);
+        }
+
         $provider = $context->telemetryProvider();
 
         return $provider !== '' ? $provider : $context->telemetryConfigurationIdentifier();
