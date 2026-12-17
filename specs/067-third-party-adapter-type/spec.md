@@ -44,7 +44,6 @@ with the extension's type was served by the OpenAI adapter.
   `OpenAiProvider`.
 - Detection in the setup wizard and model discovery for registered types.
 - A change of the fallback for unknown types.
-- An `@api` promise for `AbstractProvider` and `AbstractDecisionProvider`.
 
 ## Verification
 

@@ -1,0 +1,1 @@
+- `AbstractProvider` and `AbstractDecisionProvider` are `@api` extension points. An adapter of another extension can rely on their public methods and on the methods they leave abstract; their other protected members can still change (ADR-337).

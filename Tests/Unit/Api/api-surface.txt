@@ -1612,6 +1612,36 @@ Netresearch\NrLlm\Integration\Autotranslate\AutotranslateTranslator (final class
   method listGlossaries(): array
   method translateText(mixed $texts, ?string $sourceLang, string $targetLang, array $options = …): DeepL\TextResult|array
 
+Netresearch\NrLlm\Provider\AbstractDecisionProvider (abstract class) extends Netresearch\NrLlm\Provider\AbstractProvider implements Netresearch\NrLlm\Provider\Contract\DecisionCapableInterface
+  constructor(Psr\Http\Message\RequestFactoryInterface $requestFactory, Psr\Http\Message\StreamFactoryInterface $streamFactory, Psr\Log\LoggerInterface $logger, Netresearch\NrVault\Service\VaultServiceInterface $vault, Netresearch\NrVault\Http\SecureHttpClientFactory $httpClientFactory, ?Netresearch\NrLlm\Service\Telemetry\ProviderRetryCounter $retryCounter = …)
+  method abstract getAvailableModels(): array
+  method abstract getIdentifier(): string
+  method abstract getName(): string
+  method abstract protected getDefaultBaseUrl(): string
+  method abstract protected probabilityKind(): Netresearch\NrLlm\Domain\ValueObject\Decision\ProbabilityKind
+  method abstract protected readAnswer(Netresearch\NrLlm\Domain\ValueObject\Decision\DecisionQuestion $question, array $raw): Netresearch\NrLlm\Domain\ValueObject\Decision\DecisionAnswer
+  method abstract protected sendDecision(Netresearch\NrLlm\Domain\ValueObject\Decision\DecisionSubject $subject, array $questions, string $model, array $options): array
+  method chatCompletion(array $messages, array $options = …): Netresearch\NrLlm\Domain\Model\CompletionResponse
+  method complete(string $prompt, array $options = …): Netresearch\NrLlm\Domain\Model\CompletionResponse
+  method decide(Netresearch\NrLlm\Domain\ValueObject\Decision\DecisionSubject $subject, array $questions, array $options = …): Netresearch\NrLlm\Domain\Model\DecisionResponse
+  method embeddings(array|string $input, array $options = …): Netresearch\NrLlm\Domain\Model\EmbeddingResponse
+
+Netresearch\NrLlm\Provider\AbstractProvider (abstract class) implements Netresearch\NrLlm\Provider\Contract\ProviderInterface
+  constructor(Psr\Http\Message\RequestFactoryInterface $requestFactory, Psr\Http\Message\StreamFactoryInterface $streamFactory, Psr\Log\LoggerInterface $logger, Netresearch\NrVault\Service\VaultServiceInterface $vault, Netresearch\NrVault\Http\SecureHttpClientFactory $httpClientFactory, ?Netresearch\NrLlm\Service\Telemetry\ProviderRetryCounter $retryCounter = …)
+  method abstract chatCompletion(array $messages, array $options = …): Netresearch\NrLlm\Domain\Model\CompletionResponse
+  method abstract embeddings(array|string $input, array $options = …): Netresearch\NrLlm\Domain\Model\EmbeddingResponse
+  method abstract getAvailableModels(): array
+  method abstract getIdentifier(): string
+  method abstract getName(): string
+  method abstract protected getDefaultBaseUrl(): string
+  method complete(string $prompt, array $options = …): Netresearch\NrLlm\Domain\Model\CompletionResponse
+  method configure(array $config): void
+  method getDefaultModel(): string
+  method isAvailable(): bool
+  method setHttpClient(Psr\Http\Client\ClientInterface $client): void
+  method supportsFeature(Netresearch\NrLlm\Domain\Enum\ModelCapability|string $feature): bool
+  method testConnection(): array
+
 Netresearch\NrLlm\Provider\Contract\DecisionCapableInterface (interface)
   method decide(Netresearch\NrLlm\Domain\ValueObject\Decision\DecisionSubject $subject, array $questions, array $options = …): Netresearch\NrLlm\Domain\Model\DecisionResponse
 

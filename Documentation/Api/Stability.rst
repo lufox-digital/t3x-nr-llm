@@ -34,10 +34,11 @@ never receive an object you are not allowed to rely on.
 ``@api Extension point`` — implement it
 ---------------------------------------
 
-Interfaces and attributes third parties *implement*:
+Interfaces, attributes and base classes third parties *implement*:
 :php:`ToolInterface`, :php:`GuardrailInterface`,
 :php:`ContextualGuardrailInterface`, :php:`ProviderInterface`
-and the capability interfaces, :php:`TranslatorInterface`,
+and the capability interfaces, the adapter base classes
+:php:`AbstractProvider` and :php:`AbstractDecisionProvider` (:ref:`adr-337`), :php:`TranslatorInterface`,
 :php:`SearchBackendInterface`, the preset/evaluation providers, the
 middleware contracts, and the ``#[AsLlmProvider]`` / ``#[AsTranslator]``
 attributes. These carry a stricter promise, forced by the direction of
@@ -58,7 +59,9 @@ What is out of contract
 =======================
 
 - Subclassing internals: protected members of ``@api`` classes are not part
-  of the promise. Extend via the extension points, not inheritance.
+  of the promise. Extend via the extension points, not inheritance. Of an
+  extension point that is a class, the methods it leaves abstract are
+  covered; its other protected members are not.
 - Constructor signatures of ``@api`` *services*: obtain them from the DI
   container, never via ``new``. Constructing option/value objects directly
   is fine — their constructors are part of the signature promise.

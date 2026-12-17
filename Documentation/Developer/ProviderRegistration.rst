@@ -118,7 +118,9 @@ The type
 
 The class
     extends :php:`AbstractProvider`, or :php:`AbstractDecisionProvider` for a
-    model that makes decisions only. Keep the inherited constructor: nr_llm
+    model that makes decisions only. Their public and abstract methods are
+    stable, their other protected members can change with a release
+    (:ref:`adr-337`). Keep the inherited constructor: nr_llm
     builds one instance per provider record with its arguments. Arguments,
     method calls and decorators of your service definition do not apply to
     these instances. ``getIdentifier()`` must return a name of your own, also
@@ -133,7 +135,9 @@ Errors
 The endpoint
     of a record may stay empty. The ``getDefaultBaseUrl()`` of your class
     applies then. A default inherited from a built-in adapter does not, because
-    the record's key would go to that vendor's host.
+    the record's key would go to that vendor's host. Enter an endpoint in
+    a record of such a type. Without one, the calls of most built-in adapters
+    have no host and fail.
 
 The label
     in the form is the type itself. For a readable one, add the select item
