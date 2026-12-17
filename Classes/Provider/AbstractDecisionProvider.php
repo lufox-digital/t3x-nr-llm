@@ -33,6 +33,12 @@ use Netresearch\NrLlm\Provider\Exception\UnsupportedFeatureException;
  * builds the request for its API and reads the answers through the shared
  * readers here, which refuse anything but one answer of the right type per
  * question — every such refusal is an {@see InvalidDecisionResponseException}.
+ *
+ * Its public methods and the methods it leaves abstract are stable; its other
+ * protected members are not (ADR-337).
+ *
+ * @api Extension point: third parties implement this. No new abstract
+ * member within a major version (ADR-127).
  */
 abstract class AbstractDecisionProvider extends AbstractProvider implements DecisionCapableInterface
 {

@@ -35,6 +35,14 @@ use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
+/**
+ * Base of every provider adapter. An adapter of another extension extends it
+ * to serve provider records (ADR-335). Its public methods and the methods it
+ * leaves abstract are stable; its other protected members are not (ADR-337).
+ *
+ * @api Extension point: third parties implement this. No new abstract
+ * member within a major version (ADR-127).
+ */
 abstract class AbstractProvider implements ProviderInterface
 {
     use ErrorMessageSanitizerTrait;

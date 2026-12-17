@@ -328,3 +328,4 @@ All decision records
    Adr334AVisionCallRunsOnTheConfigurationItsSiteNames
    Adr335AnExtensionRegistersItsAdapterTypeByTag
    Adr336ACircuitBelongsToAnEndpoint
+   Adr337TheAdapterBaseClassesAreExtensionPoints
