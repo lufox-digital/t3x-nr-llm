@@ -11,12 +11,15 @@ ADR-063: Provider Resilience — Circuit Breaker, Health, Idempotency
 
 :Status: Accepted (persisted-run response replay amended by
     :ref:`ADR-270 <adr-270>`; the OpenTelemetry section amended by
-    :ref:`ADR-291 <adr-291>`)
+    :ref:`ADR-291 <adr-291>`; the circuit key amended by
+    :ref:`ADR-336 <adr-336>`)
 :Date: 2026-07
 :Amended: 2026-11-07 by :ref:`ADR-270 <adr-270>` (persisted agent calls bypass
     provider-response idempotency replay); 2026-11-12 by
     :ref:`ADR-291 <adr-291>` (the extension emits OpenTelemetry spans and
-    metrics through the API; it still owns no exporter)
+    metrics through the API; it still owns no exporter); 2026-12-17 by
+    :ref:`ADR-336 <adr-336>` (a circuit belongs to an endpoint, not to an
+    adapter type)
 :Authors: Netresearch DTT GmbH
 
 .. _adr-063-context:

@@ -11,6 +11,10 @@ namespace Netresearch\NrLlm\Tests\Functional\Controller\Backend;
 
 use DateTimeImmutable;
 use Netresearch\NrLlm\Controller\Backend\AnalyticsController;
+use Netresearch\NrLlm\Domain\Model\Provider;
+use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitBreakerStoreInterface;
+use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitKey;
+use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitState;
 use Netresearch\NrLlm\Service\Analytics\BillingMonth;
 use Netresearch\NrLlm\Service\Analytics\FallbackRescueReport;
 use Netresearch\NrLlm\Service\Analytics\MonthlyBillingReportService;
@@ -126,6 +130,32 @@ final class AnalyticsControllerTest extends AbstractFunctionalTestCase
         self::assertStringContainsString('<td>3</td>', $body, 'The sample count must be next to the score.');
         self::assertStringContainsString('<td>0.67</td>', $body, 'The success rate must be rendered.');
         self::assertStringContainsString('<td>200 ms</td>', $body, 'The mean latency must be rendered.');
+    }
+
+    #[Test]
+    public function indexActionListsTheCircuitOfEachEndpointWithItsRecord(): void
+    {
+        $connection = $this->getService(ConnectionPool::class)->getConnectionForTable('tx_nrllm_provider');
+        foreach (['Down' => 'https://down.example/v1', 'Healthy' => 'https://healthy.example/v1'] as $name => $endpoint) {
+            $connection->insert('tx_nrllm_provider', [
+                'pid'          => 0,
+                'identifier'   => strtolower($name),
+                'name'         => 'Gateway ' . $name,
+                'adapter_type' => 'custom',
+                'endpoint_url' => $endpoint,
+                'is_active'    => 1,
+            ]);
+        }
+
+        $record = new Provider();
+        $record->setAdapterType('custom');
+        $record->setEndpointUrl('https://down.example/v1');
+        $this->getService(CircuitBreakerStoreInterface::class)->save(CircuitKey::of($record), new CircuitState(5, time()), 300);
+
+        $body = (string) preg_replace('/\s+/', ' ', (string) $this->dispatchIndex([])->getBody());
+
+        self::assertMatchesRegularExpression('#Gateway Down: <span class="badge badge-warning">[^<]+</span> <span class="text-variant">[^<]*5#', $body);
+        self::assertMatchesRegularExpression('#Gateway Healthy: <span class="badge badge-success">[^<]+</span> </div>#', $body);
     }
 
     #[Test]

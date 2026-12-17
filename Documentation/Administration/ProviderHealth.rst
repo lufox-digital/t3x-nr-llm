@@ -17,10 +17,13 @@ by a run in the telemetry window, with its **health score**, the **number
 of samples** the score is based on, the **window** those samples were taken
 over, and the state of its **circuit breaker**.
 
-Health and circuit state are both keyed by **adapter type**, not by
-provider record — two provider records on the same adapter share one score
-and one circuit, because it is the provider that is unhealthy, not the
-record.
+The health score is keyed by **adapter type**, not by provider record: two
+provider records on the same adapter share one row and one score.
+
+A circuit belongs to an **endpoint** (:ref:`adr-336`). Records on the same
+endpoint share one circuit, because it is the service that is unhealthy, not
+the record. Records of one adapter type on different endpoints have a circuit
+each. The row then lists every circuit with the names of its records.
 
 ..  note::
     **Direct calls with a pinned provider are not in this table.**
@@ -30,7 +33,7 @@ record.
     records no provider in the telemetry log, and its circuit is kept
     under the call's own identifier (``ad-hoc:chat:openai``, one per
     operation) rather than under ``openai``. An ``openai`` row here
-    therefore reports the circuit of the configuration-backed calls only;
+    therefore reports the circuits of the configuration-backed calls only;
     a circuit opened for direct pinned calls is not shown anywhere on this
     page. Route traffic through a configuration if you need it covered.
 

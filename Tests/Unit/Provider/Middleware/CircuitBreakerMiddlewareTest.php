@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace Netresearch\NrLlm\Tests\Unit\Provider\Middleware;
 
 use Netresearch\NrLlm\Domain\Model\LlmConfiguration;
+use Netresearch\NrLlm\Domain\Model\Model;
+use Netresearch\NrLlm\Domain\Model\Provider;
 use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitState;
 use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitStatus;
 use Netresearch\NrLlm\Provider\Exception\CircuitOpenException;
@@ -109,6 +111,39 @@ final class CircuitBreakerMiddlewareTest extends AbstractUnitTestCase
         $lastSave = end($store->saves);
         self::assertIsArray($lastSave);
         self::assertSame(60, $lastSave['lifetime']);
+    }
+
+    /**
+     * Two services behind one adapter type: the one that is down must not
+     * stop calls to the other (ADR-336).
+     */
+    #[Test]
+    public function anOpenCircuitStopsOnlyCallsToItsOwnEndpoint(): void
+    {
+        $store      = new InMemoryCircuitBreakerStore();
+        $middleware = $this->middleware($store, threshold: 1);
+        $healthy    = $this->context()->withConfiguration($this->configOnEndpoint('https://healthy.example/v1'));
+
+        try {
+            $middleware->handle(
+                $this->context()->withConfiguration($this->configOnEndpoint('https://down.example/v1')),
+                static fn (): never => throw new ProviderConnectionException('down', 0),
+            );
+            self::fail('Expected the connection failure to propagate');
+        } catch (ProviderConnectionException) {
+            // Expected: the failure opens the circuit of this endpoint.
+        }
+
+        self::assertSame('ok', $middleware->handle($healthy, static fn (): string => 'ok'));
+
+        $sameEndpoint = $this->context()->withConfiguration($this->configOnEndpoint('https://down.example/v1'));
+        try {
+            $middleware->handle($sameEndpoint, static fn (): string => 'must not be called');
+            self::fail('Expected CircuitOpenException');
+        } catch (CircuitOpenException $e) {
+            // The public property keeps naming the adapter type.
+            self::assertSame('custom', $e->provider);
+        }
     }
 
     #[Test]
@@ -377,6 +412,19 @@ final class CircuitBreakerMiddlewareTest extends AbstractUnitTestCase
     private function context(): ProviderCallContext
     {
         return new ProviderCallContext(ProviderOperation::Chat, 'corr');
+    }
+
+    private function configOnEndpoint(string $endpoint): LlmConfiguration
+    {
+        $provider = new Provider();
+        $provider->setAdapterType('custom');
+        $provider->setEndpointUrl($endpoint);
+        $model = new Model();
+        $model->setProvider($provider);
+        $config = new LlmConfiguration();
+        $config->setLlmModel($model);
+
+        return $config;
     }
 
     private function config(string $identifier): LlmConfiguration

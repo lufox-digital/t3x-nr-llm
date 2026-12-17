@@ -10,9 +10,11 @@ declare(strict_types=1);
 namespace Netresearch\NrLlm\Provider\CircuitBreaker;
 
 /**
- * Persistence boundary for per-provider circuit state (ADR-063).
+ * Persistence boundary for circuit state (ADR-063).
  *
- * Deliberately narrow: load the state for one provider, or save it. The default
+ * Deliberately narrow: load the state of one circuit, or save it. The
+ * `$provider` argument is the circuit key, for a provider record the one
+ * {@see CircuitKey} builds. The default
  * implementation is cache-backed ({@see CacheCircuitBreakerStore}) so the state
  * is transient, shared across web workers via the instance's cache backend
  * (Redis/Valkey/…), and self-decaying — a circuit the store forgets reads as
