@@ -15,6 +15,14 @@ authentication and request handling, discovers models through a real HTTP
 request, and explicitly rejects embeddings. Optional capabilities such as
 streaming require their own interfaces and implementations.
 
+..  note::
+    The public methods of :php:`AbstractProvider` and the methods it leaves
+    abstract are stable. Its other protected members are not, and the example
+    uses several of them, such as ``sendRequest()``, ``getString()`` and
+    ``$supportedFeatures``. A release can change them (:ref:`adr-337`), so test
+    your adapter against each nr_llm release before you allow it in your
+    :file:`composer.json`.
+
 .. code-block:: php
    :caption: Example: Custom provider implementation
 

@@ -119,7 +119,8 @@ The type
 The class
     extends :php:`AbstractProvider`, or :php:`AbstractDecisionProvider` for a
     model that makes decisions only. Their public and abstract methods are
-    stable (:ref:`adr-337`). Keep the inherited constructor: nr_llm
+    stable, their other protected members can change with a release
+    (:ref:`adr-337`). Keep the inherited constructor: nr_llm
     builds one instance per provider record with its arguments. Arguments,
     method calls and decorators of your service definition do not apply to
     these instances. ``getIdentifier()`` must return a name of your own, also
