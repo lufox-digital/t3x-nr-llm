@@ -8,6 +8,20 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.55.5] - 2026-12-17
+
+### Added
+
+- `AbstractProvider` and `AbstractDecisionProvider` are `@api` extension points. An adapter of another extension can rely on their public methods and on the methods they leave abstract; their other protected members can still change (ADR-337).
+
+- An extension can register an adapter type for provider records: add `adapter_type: my_type` to the `nr_llm.provider` tag of its adapter. The provider form then offers the type, and every call on a configuration with such a record, decisions included, is served by that adapter. Before, the tag reached only calls that name the provider identifier, and a record with another type was served by the OpenAI adapter. A malformed, built-in or duplicate type, a class that does not extend `AbstractProvider` and a class that inherits the identifier of a built-in adapter stop the container build (ADR-335).
+
+### Fixed
+
+- A service that is down no longer blocks another service behind the same adapter type. The circuit breaker kept one circuit per adapter type, so failed calls to one `custom`, `azure_openai` or `ollama` endpoint also stopped the calls to every other one for the cooldown, and a fallback between the two failed. Each endpoint now has its own circuit, and the analytics module lists them with the names of their provider records (ADR-336).
+
+- The provider list in the backend shows the requests, tokens and cost of every provider record's adapter type. A call that was not streamed was booked under the name the adapter gives itself, for example `claude` for the type `anthropic` and `openai` for `custom`, so the list showed no figures for such a type or too many for `openai`. Those calls are now booked under the adapter type, as streamed calls were before. Rows written before the update keep their old name.
+
 ## [0.55.4] - 2026-12-16
 
 ### Added
@@ -5670,7 +5684,8 @@ setting now either works or is gone. Three breaking changes — see below.
 
 Initial public release. See git history for prior commits.
 
-[Unreleased]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.4...HEAD
+[Unreleased]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.5...HEAD
+[0.55.5]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.4...v0.55.5
 [0.55.4]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.3...v0.55.4
 [0.55.3]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.2...v0.55.3
 [0.55.2]: https://github.com/netresearch/t3x-nr-llm/compare/v0.55.1...v0.55.2
