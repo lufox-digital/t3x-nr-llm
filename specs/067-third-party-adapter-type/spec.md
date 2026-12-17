@@ -20,11 +20,10 @@ with the extension's type was served by the OpenAI adapter.
   registry's service stays, and its entries win.
 - **R3 Refusals.** The container build stops, naming the service, for a type
   that does not start with a lower-case letter or holds more than 50
-  lower-case letters, digits, `_` or `-`; for a type nr_llm ships or the
-  name of one of its specialized services; for a type
-  registered twice; and for a class that does not extend `AbstractProvider`, is
-  abstract, has a constructor of its own or inherits `getIdentifier()` from a
-  built-in adapter.
+  lower-case letters, digits, `_` or `-`; for a type nr_llm ships or another
+  name it uses (`claude`, the specialized services); for a type registered
+  twice; and for a class that does not extend `AbstractProvider`, is abstract,
+  has a constructor of its own or returns such a name from `getIdentifier()`.
 - **R4 Backend.** The provider form offers each registered type once, and a
   save keeps it. A TCA item the extension adds itself is not repeated, and a
   built-in type a site removed from the TCA stays removed.

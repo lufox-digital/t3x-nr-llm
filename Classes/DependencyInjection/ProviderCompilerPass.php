@@ -33,9 +33,6 @@ final class ProviderCompilerPass implements CompilerPassInterface
      */
     private const SCAN_NAMESPACE_PREFIX = 'Netresearch\\NrLlm\\';
 
-    /** Namespace of the adapters nr_llm ships. */
-    private const BUILT_IN_ADAPTER_PREFIX = self::SCAN_NAMESPACE_PREFIX . 'Provider\\';
-
     /**
      * Optional attribute of the `nr_llm.provider` tag: the adapter type under
      * which provider records use the tagged class (ADR-335).
@@ -49,10 +46,11 @@ final class ProviderCompilerPass implements CompilerPassInterface
     private const ADAPTER_TYPE_PATTERN = '/^[a-z][a-z0-9_-]{0,49}$/D';
 
     /**
-     * Names of the specialized services. Circuits, health scores and telemetry
-     * know a service and an adapter type by the same kind of key.
+     * Names nr_llm uses besides the adapter types: the Claude adapter's own one
+     * and those of the specialized services. Circuits, health scores and
+     * telemetry know all of them by the same kind of key.
      */
-    private const SPECIALIZED_SERVICES = ['dall-e', 'deepl', 'fal', 'tts', 'whisper'];
+    private const FURTHER_NAMES = ['claude', 'dall-e', 'deepl', 'fal', 'tts', 'whisper'];
 
     public function process(ContainerBuilder $container): void
     {
@@ -158,7 +156,7 @@ final class ProviderCompilerPass implements CompilerPassInterface
             );
         }
 
-        if (AdapterType::tryFrom($type) instanceof AdapterType || in_array($type, self::SPECIALIZED_SERVICES, true)) {
+        if ($this->isTaken($type)) {
             throw new ProviderConfigurationException(
                 sprintf('Service "%s" cannot register the adapter type "%s": nr_llm uses that name itself.', $id, $type),
                 1797379202,
@@ -193,17 +191,23 @@ final class ProviderCompilerPass implements CompilerPassInterface
             );
         }
 
-        // The tag also registers the service under its identifier. With an
-        // inherited one it would replace the built-in adapter there and
-        // receive that adapter's key.
-        if (str_starts_with($reflection->getMethod('getIdentifier')->getDeclaringClass()->getName(), self::BUILT_IN_ADAPTER_PREFIX)) {
+        // The tag also registers the service under its identifier. With that
+        // of a built-in adapter it would replace the adapter there and
+        // receive its key.
+        $identifier = $reflection->newInstanceWithoutConstructor()->getIdentifier();
+        if ($this->isTaken($identifier)) {
             throw new ProviderConfigurationException(
-                sprintf('Service "%s" cannot serve the adapter type "%s": its class must declare getIdentifier() itself, not inherit the identifier of a built-in adapter.', $id, $type),
+                sprintf('Service "%s" cannot serve the adapter type "%s": its getIdentifier() returns "%s", a name nr_llm uses itself.', $id, $type, $identifier),
                 1797379206,
             );
         }
 
         return $class;
+    }
+
+    private function isTaken(string $name): bool
+    {
+        return AdapterType::tryFrom($name) instanceof AdapterType || in_array($name, self::FURTHER_NAMES, true);
     }
 
     /**

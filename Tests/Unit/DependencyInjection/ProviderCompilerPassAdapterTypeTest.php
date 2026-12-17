@@ -11,11 +11,13 @@ namespace Netresearch\NrLlm\Tests\Unit\DependencyInjection;
 
 use Netresearch\NrLlm\DependencyInjection\ProviderCompilerPass;
 use Netresearch\NrLlm\Provider\AbstractDecisionProvider;
+use Netresearch\NrLlm\Provider\AbstractProvider;
 use Netresearch\NrLlm\Provider\Exception\ProviderConfigurationException;
 use Netresearch\NrLlm\Provider\OpenAiProvider;
 use Netresearch\NrLlm\Provider\ProviderAdapterRegistry;
 use Netresearch\NrLlm\Service\LlmServiceManager;
 use Netresearch\NrLlm\Specialized\AbstractSpecializedService;
+use Netresearch\NrLlm\Tests\Fixtures\Provider\FixtureBuiltInNameProvider;
 use Netresearch\NrLlm\Tests\Fixtures\Provider\FixtureDecisionProvider;
 use Netresearch\NrLlm\Tests\Fixtures\Provider\FixtureOpenAiCompatibleProvider;
 use Netresearch\NrLlm\Tests\Unit\AbstractUnitTestCase;
@@ -161,12 +163,12 @@ final class ProviderCompilerPassAdapterTypeTest extends AbstractUnitTestCase
     }
 
     /**
-     * A circuit of the service would otherwise stop the calls of the adapter,
-     * and the other way round.
+     * The extension's adapter would replace the built-in one that bears the
+     * name, or share a circuit with the specialized service.
      */
     #[Test]
-    #[DataProvider('specializedServices')]
-    public function theNameOfASpecializedServiceCannotBeTaken(string $name): void
+    #[DataProvider('builtInNames')]
+    public function aNameNrLlmUsesItselfCannotBeTaken(string $name): void
     {
         $container = $this->container();
         $container->register('acme.provider', FixtureDecisionProvider::class)
@@ -179,25 +181,31 @@ final class ProviderCompilerPassAdapterTypeTest extends AbstractUnitTestCase
     }
 
     /**
-     * Every service class there is, so that a new one is not forgotten.
+     * Every adapter and service class there is, so that a new one is not forgotten.
      *
      * @return iterable<string, array{string}>
      */
-    public static function specializedServices(): iterable
+    public static function builtInNames(): iterable
     {
-        $files = glob(__DIR__ . '/../../../Classes/Specialized/*/*.php');
-        self::assertIsArray($files);
-        foreach ($files as $file) {
-            $class = 'Netresearch\\NrLlm\\Specialized\\' . basename(dirname($file)) . '\\' . basename($file, '.php');
-            if (!is_subclass_of($class, AbstractSpecializedService::class)) {
-                continue;
+        $classes = [
+            'getIdentifier'      => ['Provider\\', glob(__DIR__ . '/../../../Classes/Provider/*.php'), AbstractProvider::class],
+            'getServiceProvider' => ['Specialized\\', glob(__DIR__ . '/../../../Classes/Specialized/*/*.php'), AbstractSpecializedService::class],
+        ];
+        foreach ($classes as $method => [$namespace, $files, $parent]) {
+            self::assertIsArray($files);
+            foreach ($files as $file) {
+                $folder = $method === 'getIdentifier' ? '' : basename(dirname($file)) . '\\';
+                $class  = 'Netresearch\\NrLlm\\' . $namespace . $folder . basename($file, '.php');
+                if (!is_subclass_of($class, $parent) || (new ReflectionClass($class))->isAbstract()) {
+                    continue;
+                }
+
+                $name = (new ReflectionMethod($class, $method))
+                    ->invoke((new ReflectionClass($class))->newInstanceWithoutConstructor());
+                self::assertIsString($name);
+
+                yield $name => [$name];
             }
-
-            $name = (new ReflectionMethod($class, 'getServiceProvider'))
-                ->invoke((new ReflectionClass($class))->newInstanceWithoutConstructor());
-            self::assertIsString($name);
-
-            yield $name => [$name];
         }
     }
 
@@ -265,16 +273,26 @@ final class ProviderCompilerPassAdapterTypeTest extends AbstractUnitTestCase
      * would replace the built-in adapter and receive its key.
      */
     #[Test]
-    public function aClassThatKeepsABuiltInIdentifierStopsTheBuild(): void
+    #[DataProvider('classesWithABuiltInIdentifier')]
+    public function aClassWithABuiltInIdentifierStopsTheBuild(string $class): void
     {
         $container = $this->container();
-        $container->register('acme.provider', FixtureOpenAiCompatibleProvider::class)
+        $container->register('acme.provider', $class)
             ->addTag('nr_llm.provider', ['adapter_type' => 'acme']);
 
         $this->expectException(ProviderConfigurationException::class);
         $this->expectExceptionCode(1797379206);
 
         (new ProviderCompilerPass())->process($container);
+    }
+
+    /**
+     * @return iterable<string, array{class-string}>
+     */
+    public static function classesWithABuiltInIdentifier(): iterable
+    {
+        yield 'inherited' => [FixtureOpenAiCompatibleProvider::class];
+        yield 'declared' => [FixtureBuiltInNameProvider::class];
     }
 
     /**

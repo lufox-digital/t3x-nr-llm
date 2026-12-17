@@ -112,18 +112,19 @@ The type
     starts with a lower-case letter and holds at most 50 lower-case letters,
     digits, ``_`` or ``-``. Use the string your ``getIdentifier()`` returns,
     so that telemetry and responses name the provider alike. A type nr_llm
-    ships cannot be taken, nor can the name of one of its specialized services
-    (``dall-e``, ``deepl``, ``fal``, ``tts``, ``whisper``), and two services
-    cannot share one.
+    ships cannot be taken, nor can a name it uses otherwise (``claude``,
+    ``dall-e``, ``deepl``, ``fal``, ``tts``, ``whisper``), and two services cannot
+    share one.
 
 The class
     extends :php:`AbstractProvider`, or :php:`AbstractDecisionProvider` for a
     model that makes decisions only. Keep the inherited constructor: nr_llm
     builds one instance per provider record with its arguments. Arguments,
     method calls and decorators of your service definition do not apply to
-    these instances. A class that extends a built-in adapter must declare its
-    own ``getIdentifier()``. The tag also registers the class under that
-    identifier, where an inherited one would replace the built-in adapter.
+    these instances. ``getIdentifier()`` must return a name of your own, also
+    in a class that extends a built-in adapter. The tag registers the class
+    under that identifier too, where a name nr_llm uses would replace the
+    built-in adapter.
 
 Errors
     in the type or the class stop the container build with a message that
