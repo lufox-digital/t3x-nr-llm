@@ -16,6 +16,7 @@ use Netresearch\NrLlm\Domain\Model\DecisionResponse;
 use Netresearch\NrLlm\Domain\Model\EmbeddingResponse;
 use Netresearch\NrLlm\Domain\Model\LlmConfiguration;
 use Netresearch\NrLlm\Domain\Model\Model;
+use Netresearch\NrLlm\Domain\Model\Provider;
 use Netresearch\NrLlm\Domain\Model\UsageStatistics;
 use Netresearch\NrLlm\Domain\Model\VisionResponse;
 use Netresearch\NrLlm\Domain\ValueObject\Decision\DecisionAnswer;
@@ -358,6 +359,74 @@ final class UsageMiddlewareTest extends AbstractUnitTestCase
             context: ProviderCallContext::forConfiguration(ProviderOperation::Decision, $this->configuration(uid: 21)),
             terminal: static fn (): DecisionResponse => $response,
         );
+    }
+
+    /**
+     * The provider list looks the figures up by adapter type, and a streamed
+     * call is booked under it as well.
+     */
+    #[Test]
+    #[DataProvider('adapterTypesAndResponseProviders')]
+    public function aCallOnAProviderRecordIsBookedUnderItsAdapterType(string $adapterType, string $responseProvider): void
+    {
+        $record = new Provider();
+        $record->setAdapterType($adapterType);
+        $model = new Model();
+        $model->setProvider($record);
+
+        self::assertSame(
+            $adapterType,
+            $this->bookedProvider(
+                ProviderCallContext::forConfiguration(ProviderOperation::Chat, $this->configurationWithModel($model)),
+                $responseProvider,
+            ),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function adapterTypesAndResponseProviders(): iterable
+    {
+        yield 'an adapter with another name than its type' => ['anthropic', 'claude'];
+        yield 'a type served by the adapter of another one' => ['custom', 'openai'];
+        yield 'no name in the response' => ['custom', ''];
+    }
+
+    #[Test]
+    public function aConfigurationThatNamesNoModelIsBookedUnderTheResolvedType(): void
+    {
+        $context = ProviderCallContext::forConfiguration(ProviderOperation::Chat, $this->configuration());
+        $context->telemetrySignals->recordResolvedModel('primary', 'anthropic', 'm');
+
+        self::assertSame('anthropic', $this->bookedProvider($context, 'claude'));
+    }
+
+    #[Test]
+    public function theResolvedTypeWinsOverAModelLeftFromFixedMode(): void
+    {
+        $record = new Provider();
+        $record->setAdapterType('openai');
+        $model = new Model();
+        $model->setProvider($record);
+        $context = ProviderCallContext::forConfiguration(ProviderOperation::Chat, $this->configurationWithModel($model));
+        $context->telemetrySignals->recordResolvedModel($context->telemetryConfigurationIdentifier(), 'gemini', 'm');
+
+        self::assertSame('gemini', $this->bookedProvider($context, 'gemini'));
+    }
+
+    private function bookedProvider(ProviderCallContext $context, string $responseProvider): string
+    {
+        $booked = '';
+        $this->tracker->expects(self::once())
+            ->method('trackUsage')
+            ->willReturnCallback(static function (string $serviceType, string $provider) use (&$booked): void {
+                $booked = $provider;
+            });
+        $response = new CompletionResponse(content: 'x', model: 'm', usage: new UsageStatistics(5, 5, 10), provider: $responseProvider);
+        $this->pipeline()->run(context: $context, terminal: static fn (): CompletionResponse => $response);
+
+        return $booked;
     }
 
     #[Test]

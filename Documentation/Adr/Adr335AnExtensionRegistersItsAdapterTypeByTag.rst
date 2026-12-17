@@ -83,8 +83,6 @@ Consequences
   A registered type whose class extends :php:`OpenAiProvider` is not on it, so
   its cost estimate can be too low, and the configuration form offers
   parameters the model does not take.
-- ◑ Usage is booked under the adapter's identifier, and the provider list reads
-  it by adapter type. Where the two differ, the list shows no figures.
 - ◑ The setup wizard does not detect registered types, and model discovery
   returns its generic placeholder for them.
 

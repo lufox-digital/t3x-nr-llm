@@ -151,8 +151,7 @@ The label
         );
 
 Several types can share one class: repeat the tag with another
-``adapter_type``. Their usage is booked together under ``getIdentifier()``, and
-the provider list shows no figures for a type that differs from it.
+``adapter_type``. Usage is booked per type.
 
 ..  warning::
     Remove or change the provider records before you uninstall the extension.
