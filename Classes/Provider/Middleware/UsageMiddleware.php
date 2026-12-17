@@ -61,8 +61,9 @@ use function is_array;
  * With this order the $configuration parameter reaching UsageMiddleware
  * is the one FallbackMiddleware actually dispatched (the fallback, if
  * any swap happened) — so the recorded configuration_uid reflects
- * reality, not the primary that failed. The response's $provider field
- * is used when present; otherwise the middleware records 'unknown'.
+ * reality, not the primary that failed. The usage is booked under the adapter
+ * type of the provider record, as for a streamed call. A call without a record
+ * takes the response's $provider field, or 'unknown' when that is empty.
  *
  * The middleware never runs when $next throws: failed calls are not
  * tracked here. Failure-rate telemetry is handled by the dedicated
@@ -169,6 +170,24 @@ final readonly class UsageMiddleware implements ProviderMiddlewareInterface
         return $result;
     }
 
+    /**
+     * The adapter type of the record that served the call. The name in the
+     * response is the adapter's own ('claude' for the type 'anthropic', 'openai'
+     * for 'custom'), and the provider list looks the figures up by type.
+     */
+    private function bookedProvider(ProviderCallContext $context, string $responseProvider): string
+    {
+        $configuration = $context->configuration;
+        $type          = $configuration instanceof LlmConfiguration
+            ? TelemetrySignals::orResolved(
+                $configuration->getProviderType(),
+                $context->telemetrySignals->resolvedProviderOf($configuration->getIdentifier()),
+            )
+            : '';
+
+        return ($type ?: $responseProvider) ?: 'unknown';
+    }
+
     private function track(
         ProviderCallContext $context,
         mixed $result,
@@ -264,7 +283,7 @@ final readonly class UsageMiddleware implements ProviderMiddlewareInterface
 
         $this->usageTracker->trackUsage(
             serviceType: $context->operation->value,
-            provider: $provider !== '' ? $provider : 'unknown',
+            provider: $this->bookedProvider($context, $provider),
             metrics: $metrics,
             configurationUid: $uid,
             modelUid: $modelUid,

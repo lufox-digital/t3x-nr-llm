@@ -42,7 +42,6 @@ with the extension's type was served by the OpenAI adapter.
 - The reasoning floor of the cost estimate and the parameter limits of the
   configuration form for a registered type whose class extends
   `OpenAiProvider`.
-- Usage figures per type in the provider list for types that share a class.
 - Detection in the setup wizard and model discovery for registered types.
 - A change of the fallback for unknown types.
 - An `@api` promise for `AbstractProvider` and `AbstractDecisionProvider`.
