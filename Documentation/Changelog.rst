@@ -43,8 +43,9 @@ down no longer blocks other services of the same adapter type.
 - **Stable base classes:** the public and abstract methods of
   :php:`AbstractProvider` and :php:`AbstractDecisionProvider` are covered by
   the API promise (:ref:`adr-337`).
-- **Circuit breaker:** each endpoint has its own circuit, and the analytics
-  module lists them (:ref:`adr-336`).
+- **Circuit breaker:** each endpoint has its own circuit (:ref:`adr-336`). The
+  analytics module lists the circuits of the provider records, not those of
+  calls that pin a provider and name no configuration.
 - **Usage in the provider list:** calls are booked under the adapter type of
   the provider record. Rows written before the update keep their old name.
 

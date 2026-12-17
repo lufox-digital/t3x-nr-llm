@@ -18,7 +18,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- A service that is down no longer blocks another service behind the same adapter type. The circuit breaker kept one circuit per adapter type, so failed calls to one `custom`, `azure_openai` or `ollama` endpoint also stopped the calls to every other one for the cooldown, and a fallback between the two failed. Each endpoint now has its own circuit, and the analytics module lists them with the names of their provider records (ADR-336).
+- A service that is down no longer blocks another service behind the same adapter type. The circuit breaker kept one circuit per adapter type, so failed calls to one `custom`, `azure_openai` or `ollama` endpoint also stopped the calls to every other one for the cooldown, and a fallback between the two failed. Each endpoint now has its own circuit, and the analytics module lists the circuits of the provider records. The circuit of a call that pins a provider and names no configuration is not listed there, as before (ADR-336).
 
 - The provider list in the backend shows the requests, tokens and cost of every provider record's adapter type. A call that was not streamed was booked under the name the adapter gives itself, for example `claude` for the type `anthropic` and `openai` for `custom`, so the list showed no figures for such a type or too many for `openai`. Those calls are now booked under the adapter type, as streamed calls were before. Rows written before the update keep their old name.
 
