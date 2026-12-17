@@ -179,9 +179,11 @@ final readonly class UsageMiddleware implements ProviderMiddlewareInterface
     {
         $configuration = $context->configuration;
         $type          = $configuration instanceof LlmConfiguration
+            // The resolution first: a criteria-mode configuration can still hold
+            // a model from its fixed-mode days (ADR-333).
             ? TelemetrySignals::orResolved(
+                $context->telemetrySignals->resolvedProviderOf($configuration->getIdentifier()) ?? '',
                 $configuration->getProviderType(),
-                $context->telemetrySignals->resolvedProviderOf($configuration->getIdentifier()),
             )
             : '';
 

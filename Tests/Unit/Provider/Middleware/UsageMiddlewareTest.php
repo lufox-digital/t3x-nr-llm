@@ -402,6 +402,19 @@ final class UsageMiddlewareTest extends AbstractUnitTestCase
         self::assertSame('anthropic', $this->bookedProvider($context, 'claude'));
     }
 
+    #[Test]
+    public function theResolvedTypeWinsOverAModelLeftFromFixedMode(): void
+    {
+        $record = new Provider();
+        $record->setAdapterType('openai');
+        $model = new Model();
+        $model->setProvider($record);
+        $context = ProviderCallContext::forConfiguration(ProviderOperation::Chat, $this->configurationWithModel($model));
+        $context->telemetrySignals->recordResolvedModel($context->telemetryConfigurationIdentifier(), 'gemini', 'm');
+
+        self::assertSame('gemini', $this->bookedProvider($context, 'gemini'));
+    }
+
     private function bookedProvider(ProviderCallContext $context, string $responseProvider): string
     {
         $booked = '';
