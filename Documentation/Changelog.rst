@@ -29,20 +29,24 @@ before upgrading.
 
    Changelog/Index
 
-.. _version-0-55-4:
+.. _version-0-55-5:
 
-Version 0.55.4 (2026-12-16)
+Version 0.55.5 (2026-12-17)
 ===========================
 
-EXT:autotranslate 3.7 translates through nr-llm without a patch.
+Another extension can add an adapter type of its own, and a service that is
+down no longer blocks other services of the same adapter type.
 
-- **autotranslate:** :php:`AutotranslateProvider` implements the provider
-  interface of autotranslate 3.7. An installation that set
-  ``translatorClass`` for a patched autotranslate 3.6 has to set
-  ``translationProviderClass`` when it updates autotranslate; without it
-  autotranslate translates with DeepL
-  (:ref:`administration-autotranslate`).
-- **Add-record button:** the button next to a record select checks the page
-  the new record is created on.
+- **Adapter types of other extensions:** add ``adapter_type`` to the
+  ``nr_llm.provider`` tag of an adapter, and the provider form offers the type
+  (:ref:`developer-provider-registration-adapter-type`).
+- **Stable base classes:** the public and abstract methods of
+  :php:`AbstractProvider` and :php:`AbstractDecisionProvider` are covered by
+  the API promise (:ref:`adr-337`).
+- **Circuit breaker:** each endpoint has its own circuit (:ref:`adr-336`). The
+  analytics module lists the circuits of the provider records, not those of
+  calls that pin a provider and name no configuration.
+- **Usage in the provider list:** calls are booked under the adapter type of
+  the provider record. Rows written before the update keep their old name.
 
 Details in the repository :file:`CHANGELOG.md`.

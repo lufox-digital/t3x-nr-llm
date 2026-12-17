@@ -11,6 +11,22 @@ Earlier release highlights
 
 These are selected historical highlights, not a complete release ledger.
 
+.. _version-0-55-4:
+
+Version 0.55.4 (2026-12-16)
+===========================
+
+EXT:autotranslate 3.7 translates through nr-llm without a patch.
+
+- **autotranslate:** :php:`AutotranslateProvider` implements the provider
+  interface of autotranslate 3.7. An installation that set
+  ``translatorClass`` for a patched autotranslate 3.6 has to set
+  ``translationProviderClass`` when it updates autotranslate; without it
+  autotranslate translates with DeepL
+  (:ref:`administration-autotranslate`).
+- **Add-record button:** the button next to a record select checks the page
+  the new record is created on.
+
 .. _version-0-55-3:
 
 Version 0.55.3 (2026-12-12)
