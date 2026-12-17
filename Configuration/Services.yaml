@@ -369,7 +369,7 @@ services:
   # Provider Adapter Registry (database-backed providers)
   # ========================================
 
-  # ProviderCompilerPass sets $adapterOverrides from the adapter_type attribute
+  # ProviderCompilerPass sets $registeredTypes from the adapter_type attribute
   # of the nr_llm.provider tags (ADR-335). No arguments: entry here.
   Netresearch\NrLlm\Provider\ProviderAdapterRegistry:
     public: true

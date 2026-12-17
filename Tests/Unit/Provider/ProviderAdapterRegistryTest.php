@@ -155,6 +155,23 @@ class ProviderAdapterRegistryTest extends AbstractUnitTestCase
     }
 
     #[Test]
+    public function anOverrideWinsOverATypeRegisteredByTag(): void
+    {
+        $registry = new ProviderAdapterRegistry(
+            $this->createRequestFactoryMock(),
+            $this->createStreamFactoryMock(),
+            $this->loggerStub,
+            $this->createVaultServiceMock(),
+            $this->createSecureHttpClientFactoryMock(),
+            ['acme_us' => ClaudeProvider::class],
+            registeredTypes: ['acme_us' => FixtureDecisionProvider::class, 'acme_eu' => FixtureDecisionProvider::class],
+        );
+
+        self::assertSame(ClaudeProvider::class, $registry->getAdapterClass('acme_us'));
+        self::assertSame(FixtureDecisionProvider::class, $registry->getAdapterClass('acme_eu'));
+    }
+
+    #[Test]
     public function constructorThrowsForInvalidOverrideClass(): void
     {
         $this->expectException(ProviderConfigurationException::class);

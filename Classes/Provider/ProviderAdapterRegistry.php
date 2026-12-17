@@ -35,9 +35,9 @@ use TYPO3\CMS\Core\SingletonInterface;
  *
  * The registry is `final` and exposes no public mutator: the adapter map
  * is the union of {@see self::ADAPTER_CLASS_MAP} (built-ins) and the
- * `$adapterOverrides` argument passed at construction time. The container
- * fills that argument with the adapter types extensions name on their
- * `nr_llm.provider` tag (ADR-335). See audit 2026-04-23 REC #3.
+ * `$adapterOverrides` and `$registeredTypes` arguments passed at construction
+ * time. The container fills the latter with the adapter types extensions name
+ * on their `nr_llm.provider` tag (ADR-335). See audit 2026-04-23 REC #3.
  *
  * @api
  */
@@ -95,14 +95,15 @@ final class ProviderAdapterRegistry implements ProviderAdapterRegistryInterface,
     /**
      * @param array<string, class-string<AbstractProvider>> $adapterOverrides
      *                                                                        Optional adapter-type → class map. Entries override built-ins
-     *                                                                        on a per-type basis; new keys add custom adapter types. The
-     *                                                                        production container passes the types extensions register
-     *                                                                        by tag (ADR-335), which never include a built-in one.
+     *                                                                        on a per-type basis; new keys add custom adapter types.
      * @param ?ProviderRetryCounter                         $retryCounter     passed on to every adapter this registry builds, so
      *                                                                        the retries an adapter consumes reach the telemetry
      *                                                                        row (ADR-174). Trailing and nullable: adapters built
      *                                                                        without one report no retries, which is what a
      *                                                                        hand-constructed registry in a test wants.
+     * @param array<string, class-string<AbstractProvider>> $registeredTypes  the types extensions register by tag (ADR-335), set by the
+     *                                                                        container. Apart from the overrides, so that a map a site
+     *                                                                        configures stays untouched; an override wins.
      *
      * @throws ProviderConfigurationException when an override class does not extend AbstractProvider
      */
@@ -114,7 +115,9 @@ final class ProviderAdapterRegistry implements ProviderAdapterRegistryInterface,
         private readonly SecureHttpClientFactory $httpClientFactory,
         array $adapterOverrides = [],
         private readonly ?ProviderRetryCounter $retryCounter = null,
+        array $registeredTypes = [],
     ) {
+        $adapterOverrides += $registeredTypes;
         foreach ($adapterOverrides as $adapterType => $adapterClass) {
             // Defensive: callers may pass untyped arrays; validate keys
             // and values explicitly so a malformed entry produces a

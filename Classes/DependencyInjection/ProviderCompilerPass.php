@@ -19,7 +19,6 @@ use ReflectionClass;
 use Symfony\Component\DependencyInjection\ChildDefinition;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
-use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Reference;
 
 /**
@@ -86,24 +85,8 @@ final class ProviderCompilerPass implements CompilerPassInterface
         // autowired (ADR-174).
         $adapterTypes = $this->collectAdapterTypes($container, $taggedServices);
         if ($adapterTypes !== []) {
-            // A map the site set on the service itself stays and wins.
-            $registry  = $container->findDefinition(ProviderAdapterRegistry::class);
-            $overrides = $container->getParameterBag()->resolveValue($this->siteOverrides($container, $registry));
-            $registry->setArgument('$adapterOverrides', (is_array($overrides) ? $overrides : []) + $adapterTypes);
+            $container->findDefinition(ProviderAdapterRegistry::class)->setArgument('$registeredTypes', $adapterTypes);
         }
-    }
-
-    /**
-     * The map a site set on the registry's definition or on a `parent:` of it.
-     * Symfony merges the two after this pass, and the child's argument wins.
-     */
-    private function siteOverrides(ContainerBuilder $container, Definition $definition): mixed
-    {
-        while (!array_key_exists('$adapterOverrides', $definition->getArguments()) && $definition instanceof ChildDefinition) {
-            $definition = $container->findDefinition($definition->getParent());
-        }
-
-        return $definition->getArguments()['$adapterOverrides'] ?? [];
     }
 
     /**

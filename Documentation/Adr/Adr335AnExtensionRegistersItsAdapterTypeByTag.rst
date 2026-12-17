@@ -38,11 +38,10 @@ Decision
 
 **1. The existing tag carries the type.** ``nr_llm.provider`` takes an
 optional ``adapter_type``. :php:`ProviderCompilerPass` collects the types at
-container build and sets the registry's ``$adapterOverrides`` argument. The
-registry keeps no public mutator. A map the site itself set on the registry's
-service definition as the named argument ``$adapterOverrides`` stays, and its
-entries win. A tag without the attribute
-behaves as before.
+container build and sets the registry's ``$registeredTypes`` argument. The
+registry keeps no public mutator. The argument stands apart from
+``$adapterOverrides``, so a map a site passes there stays as it is, in whatever
+form, and its entries win. A tag without the attribute behaves as before.
 
 **2. An unusable registration stops the container build.** That is a type that
 does not match ``^[a-z][a-z0-9_-]{0,49}$``, a type nr_llm ships, a type two
@@ -65,8 +64,8 @@ type whose class inherits the default of a built-in adapter, keep the empty
 URL: that default would send the record's key to a host the record does not
 name.
 
-No signature and no :php:`AdapterType` case changes, so the API snapshot does
-not change.
+The registry's constructor takes one more optional argument at its end. No other
+signature and no :php:`AdapterType` case changes.
 
 Consequences
 ============
@@ -78,9 +77,12 @@ Consequences
   service definition reach only the instance in the keyed registry.
 - ◑ Once the extension is gone, its records fall back to the OpenAI adapter
   with a logged warning, as any unknown type did before.
-- ◑ The cost estimate raises the output limit of a reasoning model by a fixed
-  list of built-in types. A registered type whose class extends
-  :php:`OpenAiProvider` is not on it, so its estimate can be too low.
+- ◑ The backend recognizes a reasoning model by a fixed list of built-in types.
+  A registered type whose class extends :php:`OpenAiProvider` is not on it, so
+  its cost estimate can be too low, and the configuration form offers
+  parameters the model does not take.
+- ◑ Usage is booked under the adapter's identifier, and the provider list reads
+  it by adapter type. Where the two differ, the list shows no figures.
 - ◑ The setup wizard does not detect registered types, and model discovery
   returns its generic placeholder for them.
 

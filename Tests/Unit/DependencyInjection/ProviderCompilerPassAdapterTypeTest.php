@@ -32,7 +32,7 @@ use Symfony\Component\Yaml\Yaml;
 #[CoversClass(ProviderCompilerPass::class)]
 final class ProviderCompilerPassAdapterTypeTest extends AbstractUnitTestCase
 {
-    private const ARGUMENT = '$adapterOverrides';
+    private const ARGUMENT = '$registeredTypes';
 
     #[Test]
     public function everyAdapterTypeOfATaggedServiceReachesTheRegistry(): void
@@ -56,39 +56,18 @@ final class ProviderCompilerPassAdapterTypeTest extends AbstractUnitTestCase
      * A site may replace a built-in adapter on the service definition.
      */
     #[Test]
-    public function aMapTheSiteSetOnTheRegistryStaysAndWins(): void
+    public function aMapTheSiteSetOnTheRegistryIsNotTouched(): void
     {
         $container = $this->container();
-        $container->getDefinition(ProviderAdapterRegistry::class)
-            ->setArgument(self::ARGUMENT, ['openai' => OpenAiProvider::class, 'acme_us' => OpenAiProvider::class]);
-        $container->register('acme.provider', FixtureDecisionProvider::class)
-            ->addTag('nr_llm.provider', ['adapter_type' => 'acme_eu'])
-            ->addTag('nr_llm.provider', ['adapter_type' => 'acme_us']);
-
-        (new ProviderCompilerPass())->process($container);
-
-        self::assertSame(
-            ['openai' => OpenAiProvider::class, 'acme_us' => OpenAiProvider::class, 'acme_eu' => FixtureDecisionProvider::class],
-            $container->getDefinition(ProviderAdapterRegistry::class)->getArgument(self::ARGUMENT),
-        );
-    }
-
-    #[Test]
-    public function aMapOnTheParentOfTheRegistryStaysToo(): void
-    {
-        $container = $this->container();
-        $container->register('site.registry', ProviderAdapterRegistry::class)
-            ->setAbstract(true)
-            ->setArgument(self::ARGUMENT, ['site_type' => OpenAiProvider::class]);
-        $container->setDefinition(ProviderAdapterRegistry::class, new ChildDefinition('site.registry'));
+        $container->getDefinition(ProviderAdapterRegistry::class)->setArgument('$adapterOverrides', '%env(json:ADAPTERS)%');
         $container->register('acme.provider', FixtureDecisionProvider::class)
             ->addTag('nr_llm.provider', ['adapter_type' => 'acme_eu']);
 
         (new ProviderCompilerPass())->process($container);
 
         self::assertSame(
-            ['site_type' => OpenAiProvider::class, 'acme_eu' => FixtureDecisionProvider::class],
-            $container->getDefinition(ProviderAdapterRegistry::class)->getArgument(self::ARGUMENT),
+            ['$adapterOverrides' => '%env(json:ADAPTERS)%', self::ARGUMENT => ['acme_eu' => FixtureDecisionProvider::class]],
+            $container->getDefinition(ProviderAdapterRegistry::class)->getArguments(),
         );
     }
 

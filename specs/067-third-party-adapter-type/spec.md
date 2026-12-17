@@ -13,10 +13,11 @@ with the extension's type was served by the OpenAI adapter.
   `adapter_type`. A provider record with that type is served by the tagged
   class on every configuration-based call. One service can carry several tags
   with different types.
-- **R2 Compatibility.** A tag without `adapter_type` behaves as before. No
+- **R2 Compatibility.** A tag without `adapter_type` behaves as before. The
+  registry's constructor takes one more optional argument at its end; no other
   `@api` signature and no `AdapterType` case changes. The registry keeps its
-  autowired retry counter. A map the site set as the named argument
-  `$adapterOverrides` of the registry's service stays, and its entries win.
+  autowired retry counter. A map the site set as `$adapterOverrides` of the
+  registry's service stays, and its entries win.
 - **R3 Refusals.** The container build stops, naming the service, for a type
   that does not start with a lower-case letter or holds more than 50
   lower-case letters, digits, `_` or `-`; for a type nr_llm ships; for a type
@@ -38,8 +39,10 @@ with the extension's type was served by the OpenAI adapter.
 - A label in the tag. The type is the label unless the extension adds a TCA
   item.
 - Replacing a built-in adapter by tag.
-- The reasoning floor of the cost estimate for a registered type whose class
-  extends `OpenAiProvider`.
+- The reasoning floor of the cost estimate and the parameter limits of the
+  configuration form for a registered type whose class extends
+  `OpenAiProvider`.
+- Usage figures per type in the provider list for types that share a class.
 - Detection in the setup wizard and model discovery for registered types.
 - A change of the fallback for unknown types.
 - An `@api` promise for `AbstractProvider` and `AbstractDecisionProvider`.
@@ -49,7 +52,7 @@ with the extension's type was served by the OpenAI adapter.
 | Requirement | Evidence |
 | --- | --- |
 | R1 registration | functional test with a fixture extension: `DecisionService` and the model test of the backend, on a record saved through DataHandler, are answered by the fixture adapter; unit test: two tags on one service |
-| R2 compatibility | unit test: a tag without the attribute leaves the registry definition untouched; functional test: the registry holds the shared retry counter while a type is registered; unit test: a map set by the site is kept; API surface snapshot unchanged |
+| R2 compatibility | unit test: a tag without the attribute leaves the registry definition untouched; functional test: the registry holds the shared retry counter while a type is registered; unit tests: the pass leaves a map set by the site alone, and its entries win; API surface snapshot: one optional constructor argument added |
 | R3 refusals | unit test per refusal, with its exception code |
 | R4 backend | functional test on the TCA `itemsProcFunc` with object and array items and on the DataHandler save |
 | R5 default endpoint | unit tests for a registered type, an inherited default, an unknown type and `custom` |
