@@ -20,8 +20,8 @@ use SensitiveParameter;
  * Records what a command asked the vault to do, without any crypto or database.
  *
  * Keeps the stored secrets so a test can assert that a key really was written,
- * and keeps `store` and `rotate` apart so a test can tell a first write from a
- * replacement — the distinction the caller is expected to get right.
+ * and keeps `store`, `create` and `rotate` apart so a test can tell a first
+ * write from a replacement — the distinction the caller is expected to get right.
  */
 final class InMemoryVaultService implements VaultServiceInterface
 {
@@ -33,6 +33,9 @@ final class InMemoryVaultService implements VaultServiceInterface
 
     /** @var list<string> */
     public array $storeCalls = [];
+
+    /** @var list<string> */
+    public array $createCalls = [];
 
     /** @var list<array{identifier: string, reason: string}> */
     public array $rotateCalls = [];
@@ -51,6 +54,23 @@ final class InMemoryVaultService implements VaultServiceInterface
         $this->secrets[$identifier]      = $secret;
         $this->storeOptions[$identifier] = $options;
         $this->storeCalls[]              = $identifier;
+    }
+
+    /**
+     * Refuses a taken identifier, as nr-vault's create() does. nr-vault throws
+     * SecretAlreadyExistsException, which its releases before create() lack.
+     *
+     * @param array<string, mixed> $options
+     */
+    public function create(string $identifier, #[SensitiveParameter] string $secret, array $options = []): void
+    {
+        if ($this->throwOn === 'create' || isset($this->secrets[$identifier])) {
+            throw new RuntimeException('vault refused the create', 4218357092);
+        }
+
+        $this->secrets[$identifier]      = $secret;
+        $this->storeOptions[$identifier] = $options;
+        $this->createCalls[]             = $identifier;
     }
 
     public function retrieve(string $identifier): ?string
