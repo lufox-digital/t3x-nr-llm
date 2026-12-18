@@ -24,6 +24,7 @@ use Rector\PHPUnit\Set\PHPUnitSetList;
 use Rector\TypeDeclaration\Rector\ClassMethod\AddVoidReturnTypeWhereNoReturnRector;
 use Ssch\TYPO3Rector\CodeQuality\General\AddErrorCodeToExceptionRector;
 use Ssch\TYPO3Rector\CodeQuality\General\GeneralUtilityMakeInstanceToConstructorPropertyRector;
+use Ssch\TYPO3Rector\Notifications\Christmas2026;
 use Ssch\TYPO3Rector\Set\Typo3SetList;
 
 $configure = require_once __DIR__ . '/../../.Build/vendor/netresearch/typo3-ci-workflows/config/rector/rector.php';
@@ -121,5 +122,9 @@ return static function (RectorConfig $rectorConfig) use ($configure): void {
         ],
         // Skip Fuzzy tests - Eris\Generator namespace functions conflict with auto-imports
         __DIR__ . '/../../Tests/Fuzzy/',
+        // ssch/typo3-rector prints a donation notice from 2026-12-18 on and
+        // reports it as a change, which fails every --dry-run. Rector never
+        // loads a skipped class, so a release that lacks it is unaffected.
+        Christmas2026::class,
     ]);
 };
