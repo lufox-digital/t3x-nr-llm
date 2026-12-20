@@ -21,12 +21,14 @@ use Netresearch\NrLlm\Domain\ValueObject\ToolCall;
 use Netresearch\NrLlm\Service\Agent\A2a\File\A2aAdoptClientFileTool;
 use Netresearch\NrLlm\Service\Agent\A2a\File\A2aFalInbox;
 use Netresearch\NrLlm\Service\Agent\A2a\File\A2aFileInputPreparer;
+use Netresearch\NrLlm\Service\Agent\A2a\Server\A2aInboundClientRepository;
 use Netresearch\NrLlm\Service\Agent\A2a\Server\A2aResumeGuard;
 use Netresearch\NrLlm\Service\Agent\A2a\Server\A2aServerRecordSaveHook;
 use Netresearch\NrLlm\Service\Agent\A2a\Task\A2aTaskStore;
 use Netresearch\NrLlm\Service\Agent\AgentRunExecutor;
 use Netresearch\NrLlm\Service\Agent\AgentRuntime;
 use Netresearch\NrLlm\Service\Agent\ApprovalDecision;
+use Netresearch\NrLlm\Service\Agent\Exception\StalePauseException;
 use Netresearch\NrLlm\Service\Agent\Inbox\WaitingRunView;
 use Netresearch\NrLlm\Service\Agent\Inbox\WaitingRunViewFactory;
 use Netresearch\NrLlm\Service\Agent\PendingPause;
@@ -869,6 +871,90 @@ final class A2aFalInboxAdoptionTest extends AbstractFunctionalTestCase
         self::assertSame([], $this->toolResultsOf($this->runOf($run->uuid)));
     }
 
+    #[Test]
+    public function theApproversBackendSessionCannotReplaceTheClientToken(): void
+    {
+        $run = $this->suspendedForApproval();
+        $this->setUpBackendUser(self::APPROVER);
+        $params = ['id' => $this->taskIdOf($run)];
+        self::assertSame(401, $this->call('GetTask', $params, null)['_status']);
+        self::assertSame($params['id'], $this->taskOf($this->call('GetTask', $params))['id'] ?? null);
+    }
+
+    #[Test]
+    public function aClientRevokedAfterApprovalCannotWrite(): void
+    {
+        $run = $this->suspendedForApproval();
+        $this->storeDecision($run);
+        self::assertTrue($this->getService(A2aInboundClientRepository::class)->revoke(1));
+
+        self::assertSame(401, $this->call('GetTask', ['id' => $this->taskIdOf($run)])['_status']);
+        $this->assertWorkerRefusesWrite($run);
+    }
+
+    #[Test]
+    public function aClientExpiredAfterApprovalCannotWrite(): void
+    {
+        $run = $this->suspendedForApproval();
+        $this->storeDecision($run);
+        $this->db('tx_nrllm_a2a_client')->update('tx_nrllm_a2a_client', ['expires' => time() - 1], ['uid' => 1]);
+
+        self::assertSame(401, $this->call('GetTask', ['id' => $this->taskIdOf($run)])['_status']);
+        $this->assertWorkerRefusesWrite($run);
+    }
+
+    #[Test]
+    public function withdrawingWriteAccessAfterApprovalStopsTheWorker(): void
+    {
+        $run = $this->suspendedForApproval();
+        $this->storeDecision($run);
+        $this->db('tx_nrllm_a2a_profile')->update('tx_nrllm_a2a_profile', ['may_write' => 0], ['uid' => 1]);
+
+        $this->assertWorkerRefusesWrite($run);
+    }
+
+    #[Test]
+    public function changingTheFolderAfterDecisionIntakeRequiresAFreshApproval(): void
+    {
+        GeneralUtility::mkdir_deep($this->inboxRoot . '/a2a-inbox/elsewhere');
+        $run   = $this->suspendedForApproval();
+        $pause = $this->storeDecision($run);
+        $this->db('tx_nrllm_a2a_profile')->update('tx_nrllm_a2a_profile', ['fal_inbox_folder' => '2:/a2a-inbox/elsewhere/'], ['uid' => 1]);
+
+        $this->runtime()->runQueued($run->uuid);
+        $waiting = $this->runOf($run->uuid);
+        self::assertSame(AgentRunStatus::WAITING_FOR_APPROVAL, $waiting->statusEnum());
+        self::assertContains('Into the inbox folder 2:/a2a-inbox/elsewhere/; nothing references the file', $this->card($waiting)->pendingCalls[0]->previewLines);
+        try {
+            $this->runtime()->storeApproval(
+                AiActorContext::backendUser(self::APPROVER, isAdmin: true),
+                $run->uuid,
+                new ApprovalDecision(true, self::APPROVER, $pause->turnDigest),
+                $pause->generation,
+            );
+            self::fail('An old decision released the new destination.');
+        } catch (StalePauseException) {
+            self::assertSame(['elsewhere'], $this->inboxFiles());
+            self::assertSame([], array_values(array_diff(scandir($this->inboxRoot . '/a2a-inbox/elsewhere') ?: [], ['.', '..'])));
+            self::assertSame(0, $this->rows('sys_file', ['storage' => 2]));
+        }
+
+        $this->decideDurably($waiting);
+        self::assertSame(AgentRunStatus::COMPLETED, $this->runOf($run->uuid)->statusEnum());
+        self::assertSame(self::CONTENT, file_get_contents($this->inboxRoot . '/a2a-inbox/elsewhere/report.txt'));
+        self::assertSame(1, $this->rows('sys_file', ['storage' => 2]));
+    }
+
+    private function assertWorkerRefusesWrite(AgentRun $run): void
+    {
+        $this->runtime()->runQueued($run->uuid);
+        $stored = $this->runOf($run->uuid);
+        self::assertSame(AgentRunStatus::FAILED, $stored->statusEnum());
+        self::assertSame([], $this->toolResultsOf($stored));
+        self::assertSame([], $this->inboxFiles());
+        self::assertSame(0, $this->rows('sys_file', ['storage' => 2]));
+    }
+
     // ------------------------------------------------------------------
 
     /**
@@ -976,14 +1062,20 @@ final class A2aFalInboxAdoptionTest extends AbstractFunctionalTestCase
      */
     private function decideDurably(AgentRun $run): void
     {
+        $this->storeDecision($run);
+        $this->responses = [new CompletionResponse('Done.', 'fake', UsageStatistics::fromTokens(1, 1))];
+        $this->runtime()->runQueued($run->uuid);
+    }
+
+    private function storeDecision(AgentRun $run): PendingPause
+    {
         $actor   = AiActorContext::backendUser(self::APPROVER, isAdmin: true);
         $runtime = $this->runtime();
         $pause   = $runtime->pendingPause($actor, $run->uuid);
         self::assertInstanceOf(PendingPause::class, $pause);
         $runtime->storeApproval($actor, $run->uuid, new ApprovalDecision(true, self::APPROVER, $pause->turnDigest), $pause->generation);
 
-        $this->responses = [new CompletionResponse('Done.', 'fake', UsageStatistics::fromTokens(1, 1))];
-        $this->runtime()->runQueued($run->uuid);
+        return $pause;
     }
 
     /**

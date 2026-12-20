@@ -856,3 +856,24 @@ empty, and the journal state says why.
 This stage-0 change is documentation only. `make gate` has nothing in it to
 check; the repository checks that apply are `composer ci:test:repo`,
 `AdrLifecycleTest`, `AdrCodeCitationTest` and the documentation render.
+
+## Durable file adoption after approval
+
+The interval between recording an approval and claiming it in a worker is
+part of A2A-MT4 and A2A-FILE6 (ADR-184, ADR-281, ADR-305). The functional
+suite in `A2aFalInboxAdoptionTest` verifies these requirements with a
+synthetic client and a private TYPO3 storage.
+
+- With a signed-in backend administrator, a task read still requires the
+  client token. The original token must stop working on expiry or revocation.
+- If the client expires or is revoked, or the profile loses write access,
+  the worker must fail the run without creating a file or a storage record.
+- If the configured destination changes, the worker must wait for another
+  decision. Replaying the previous generation must leave both folders
+  empty. A new approval must write exactly once to the newly reviewed folder.
+- An unchanged grant and destination allow the technical user to complete
+  the write. The approver grants no additional storage privileges.
+
+These cases exercise the existing credential boundary. They introduce no
+token, public API, provider call, audit field or production configuration.
+They do not cover direct access to an external storage service.
