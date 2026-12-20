@@ -27,6 +27,10 @@ use Netresearch\NrLlm\Service\Agent\AgentRunRequest;
 use Netresearch\NrLlm\Service\Agent\AgentRunResult;
 use Netresearch\NrLlm\Service\Agent\AgentRuntime;
 use Netresearch\NrLlm\Service\Agent\ApprovalDecision;
+use Netresearch\NrLlm\Service\Agent\Exception\ApproverNotPermittedException;
+use Netresearch\NrLlm\Service\Agent\Exception\RunNotAwaitingApprovalException;
+use Netresearch\NrLlm\Service\Agent\Exception\SelfApprovalDeniedException;
+use Netresearch\NrLlm\Service\Agent\Exception\StaleApprovalTurnException;
 use Netresearch\NrLlm\Service\Agent\Inbox\WaitingRunViewFactory;
 use Netresearch\NrLlm\Service\Agent\PendingTurnDigest;
 use Netresearch\NrLlm\Service\Agent\ResumeCoordinator;
@@ -107,7 +111,7 @@ final class MoveResumeAcceptanceTest extends AbstractFunctionalTestCase
         $this->importFixture('BeUsers.csv');
 
         $pages = $this->connectionPool->getConnectionForTable('pages');
-        foreach ([self::SOURCE_PAGE => 'Source', self::TARGET_PAGE => 'Target'] as $uid => $title) {
+        foreach ([self::SOURCE_PAGE => 'Source', self::TARGET_PAGE => 'Target', 3 => 'Other'] as $uid => $title) {
             $pages->insert('pages', [
                 'uid'           => $uid, 'pid' => 0, 'title' => $title, 'doktype' => 1, 'slug' => '/' . $uid, 'sorting' => $uid,
                 'perms_userid'  => self::OWNER, 'perms_user' => Permission::ALL,
@@ -203,7 +207,112 @@ final class MoveResumeAcceptanceTest extends AbstractFunctionalTestCase
         self::assertSame(self::SOURCE_PAGE, (int) ($this->elementRow()['pid'] ?? 0), 'nothing was moved');
     }
 
+    #[Test]
+    public function onlyASecondApproverCanMoveAndReplayingTheDecisionDoesNotWriteAgain(): void
+    {
+        $this->connectionPool->getConnectionForTable('be_users')->update('be_users', ['admin' => 1], ['uid' => self::OTHER_USER]);
+        $this->setUpBackendUser(self::OWNER);
+        $runtime = $this->runtime(true);
+        $started = $runtime->run($this->request());
+        self::assertSame(AgentRunOutcome::AWAITING_APPROVAL, $started->outcome);
+        $uuid = $started->runUuid;
+        $this->assertUnmoved($uuid);
+
+        try {
+            $this->approve($runtime, $uuid);
+            self::fail('The initiator approved their own move.');
+        } catch (SelfApprovalDeniedException) {
+            $this->assertUnmoved($uuid);
+        }
+
+        $this->flushRuntimeCache();
+        $this->setUpBackendUser(self::OTHER_USER);
+        $actor    = AiActorContext::backendUser(self::OTHER_USER, isAdmin: true);
+        $decision = new ApprovalDecision(true, self::OTHER_USER, $this->digest($uuid));
+        self::assertSame(AgentRunOutcome::COMPLETED, $runtime->approve($actor, $uuid, $decision)->outcome);
+        self::assertSame(self::TARGET_PAGE, (int) $this->elementRow()['pid']);
+        self::assertSame(self::COLUMN, (int) $this->elementRow()['colPos']);
+        self::assertCount(1, $this->toolEvents($uuid));
+
+        try {
+            $runtime->approve($actor, $uuid, $decision);
+            self::fail('Replay accepted.');
+        } catch (RunNotAwaitingApprovalException) {
+            self::assertCount(1, $this->toolEvents($uuid));
+            self::assertSame(self::TARGET_PAGE, (int) $this->elementRow()['pid']);
+        }
+    }
+
+    #[Test]
+    public function disablingTheToolWhileWaitingPreventsTheMove(): void
+    {
+        $this->setUpBackendUser(self::OWNER);
+        $started = $this->runtime()->run($this->request());
+        self::assertSame(AgentRunOutcome::AWAITING_APPROVAL, $started->outcome);
+        $decision = new ApprovalDecision(true, self::OWNER, $this->digest($started->runUuid));
+        (new ToolStateRepository($this->connectionPool))->setEnabled('move_content_element', false);
+        $this->flushRuntimeCache();
+
+        try {
+            $this->runtime()->approve(AiActorContext::backendUser(self::OWNER, isAdmin: true), $started->runUuid, $decision);
+            self::fail('Disabled tool accepted.');
+        } catch (ApproverNotPermittedException) {
+            $this->assertUnmoved($started->runUuid);
+        }
+    }
+
+    #[Test]
+    public function theDecisionForPageTwoCannotReleaseAMoveToPageThree(): void
+    {
+        $this->setUpBackendUser(self::OWNER);
+        $reviewed = $this->runtime()->run($this->request());
+        self::assertSame(AgentRunOutcome::AWAITING_APPROVAL, $reviewed->outcome);
+        $decision = new ApprovalDecision(true, self::OWNER, $this->digest($reviewed->runUuid));
+
+        $runtime = $this->runtime(targetPage: 3);
+        $other   = $runtime->run($this->request());
+        self::assertSame(AgentRunOutcome::AWAITING_APPROVAL, $other->outcome);
+        try {
+            $runtime->approve(AiActorContext::backendUser(self::OWNER, isAdmin: true), $other->runUuid, $decision);
+            self::fail('Approval reused for another page.');
+        } catch (StaleApprovalTurnException) {
+            $this->assertUnmoved($other->runUuid);
+            $this->assertUnmoved($reviewed->runUuid);
+        }
+    }
+
+    #[Test]
+    public function aChangedTargetTitleRequiresAnotherReview(): void
+    {
+        $this->setUpBackendUser(self::OWNER);
+        $runtime = $this->runtime();
+        $started = $runtime->run($this->request());
+        self::assertSame(AgentRunOutcome::AWAITING_APPROVAL, $started->outcome);
+        $decision = new ApprovalDecision(true, self::OWNER, $this->digest($started->runUuid));
+        $this->connectionPool->getConnectionForTable('pages')->update('pages', ['title' => 'Changed'], ['uid' => self::TARGET_PAGE]);
+        $this->flushRuntimeCache();
+        $result = $runtime->approve(AiActorContext::backendUser(self::OWNER, isAdmin: true), $started->runUuid, $decision);
+        self::assertSame(AgentRunOutcome::AWAITING_APPROVAL, $result->outcome);
+        $this->assertUnmoved($started->runUuid);
+    }
+
+    private function assertUnmoved(string $uuid): void
+    {
+        self::assertSame(self::SOURCE_PAGE, (int) $this->elementRow()['pid']);
+        self::assertSame(0, (int) $this->elementRow()['colPos']);
+        self::assertSame([], $this->toolEvents($uuid));
+    }
+
     private function approve(AgentRuntime $runtime, string $uuid): AgentRunResult
+    {
+        return $runtime->approve(
+            AiActorContext::backendUser(self::OWNER, isAdmin: true),
+            $uuid,
+            new ApprovalDecision(true, self::OWNER, $this->digest($uuid)),
+        );
+    }
+
+    private function digest(string $uuid): string
     {
         $run   = $this->storedRun($uuid);
         $views = (new WaitingRunViewFactory($this->registry, new SchemaPropertyClassifier(), new PendingTurnDigest(), $this->getService(ApprovalPreviewTranslator::class)))
@@ -211,16 +320,12 @@ final class MoveResumeAcceptanceTest extends AbstractFunctionalTestCase
         self::assertCount(1, $views);
         self::assertIsString($views[0]->turnDigest);
 
-        return $runtime->approve(
-            AiActorContext::backendUser(self::OWNER, isAdmin: true),
-            $uuid,
-            new ApprovalDecision(true, self::OWNER, $views[0]->turnDigest),
-        );
+        return $views[0]->turnDigest;
     }
 
-    private function runtime(): AgentRuntime
+    private function runtime(bool $fourEyes = false, int $targetPage = self::TARGET_PAGE): AgentRuntime
     {
-        $adapter         = new ScriptedToolAdapter('Moved.', 'move_content_element', ['uid' => self::ELEMENT, 'target_page' => self::TARGET_PAGE, 'column' => self::COLUMN]);
+        $adapter         = new ScriptedToolAdapter('Moved.', 'move_content_element', ['uid' => self::ELEMENT, 'target_page' => $targetPage, 'column' => self::COLUMN]);
         $adapterRegistry = self::createStub(ProviderAdapterRegistryInterface::class);
         $adapterRegistry->method('createAdapterFromModel')->willReturn($adapter);
 
@@ -255,7 +360,9 @@ final class MoveResumeAcceptanceTest extends AbstractFunctionalTestCase
         );
 
         $configurationRepository = self::createStub(LlmConfigurationRepository::class);
-        $configurationRepository->method('findByUid')->willReturn($this->configuration());
+        $configuration           = $this->configuration();
+        $configuration->setRequireSecondApprover($fourEyes);
+        $configurationRepository->method('findByUid')->willReturn($configuration);
 
         return new AgentRuntime(
             toolLoop: $loop,
