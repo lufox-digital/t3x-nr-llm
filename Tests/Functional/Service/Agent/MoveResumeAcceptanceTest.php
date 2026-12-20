@@ -325,7 +325,7 @@ final class MoveResumeAcceptanceTest extends AbstractFunctionalTestCase
 
     private function runtime(bool $fourEyes = false, int $targetPage = self::TARGET_PAGE): AgentRuntime
     {
-        $adapter         = new ScriptedToolAdapter('Moved.', 'move_content_element', ['uid' => self::ELEMENT, 'target_page' => $targetPage, 'column' => 0]);
+        $adapter         = new ScriptedToolAdapter('Moved.', 'move_content_element', ['uid' => self::ELEMENT, 'target_page' => $targetPage, 'column' => self::COLUMN]);
         $adapterRegistry = self::createStub(ProviderAdapterRegistryInterface::class);
         $adapterRegistry->method('createAdapterFromModel')->willReturn($adapter);
 
