@@ -53,6 +53,7 @@ jobs:
       # still take [0].
       rector-php-version: '8.2'
       compact-jobs: true
+      runner-pin-test-php: "8.4"
       functional-coverage-php-versions: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["8.2","8.3","8.4","8.5","8.6"]' || '["8.4"]' }}
       # The CHANGELOG and workflow checks run in the shared workflow's
       # repo-checks job rather than a job of our own — see AGENTS.md.
