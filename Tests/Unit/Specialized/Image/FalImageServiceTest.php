@@ -27,6 +27,7 @@ use Netresearch\NrLlm\Specialized\Usage\FalUsageExtractor;
 use Netresearch\NrLlm\Tests\Fixture\AllowingBudgetService;
 use Netresearch\NrLlm\Tests\Fixture\CapturingMiddleware;
 use Netresearch\NrLlm\Tests\Unit\AbstractUnitTestCase;
+use Netresearch\NrLlm\Tests\Unit\Fixture\RecordedSleep;
 use Netresearch\NrLlm\Tests\Unit\Specialized\PipelineRoutingAssertionTrait;
 use Netresearch\NrLlm\Tests\Unit\Support\InMemoryQueryResult;
 use Netresearch\NrVault\Http\SecretPlacement;
@@ -2187,10 +2188,12 @@ class FalImageServiceTest extends AbstractUnitTestCase
             ['IN_PROGRESS', 'COMPLETED'],
             ['images' => [['url' => 'https://example.com/image.png']]],
         );
+        RecordedSleep::take();
 
         $result = $subject->generate('A sunset', 'sdxl');
 
         self::assertSame('sdxl', $result->model);
+        self::assertSame([999_000], RecordedSleep::take(), 'one interval between the two polls, in microseconds');
     }
 
     // ==================== second pass: queue payload encoding ====================
