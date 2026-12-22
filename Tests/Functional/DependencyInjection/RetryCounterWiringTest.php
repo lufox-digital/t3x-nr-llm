@@ -13,6 +13,7 @@ use Netresearch\NrLlm\Provider\Middleware\TelemetryMiddleware;
 use Netresearch\NrLlm\Provider\ProviderAdapterRegistry;
 use Netresearch\NrLlm\Service\Streaming\StreamingDispatcher;
 use Netresearch\NrLlm\Service\Telemetry\ProviderRetryCounter;
+use Netresearch\NrLlm\Tests\Functional\DestroysServicesOfThePreviousTest;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionProperty;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
@@ -46,6 +47,8 @@ use const E_WARNING;
  */
 final class RetryCounterWiringTest extends FunctionalTestCase
 {
+    use DestroysServicesOfThePreviousTest;
+
     /** @var non-empty-string[] */
     protected array $testExtensionsToLoad = [
         'netresearch/nr-vault',
