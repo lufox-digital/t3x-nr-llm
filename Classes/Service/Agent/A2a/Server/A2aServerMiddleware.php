@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Service\Agent\A2a\Server;
 
+use Closure;
 use Netresearch\NrLlm\Service\Agent\A2a\Client\A2aClientPushSettings;
 use Netresearch\NrLlm\Service\Agent\A2a\Client\A2aPushReceiver;
 use Netresearch\NrLlm\Service\Agent\A2a\File\A2aFileSettings;
@@ -16,6 +17,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use TYPO3\CMS\Core\Http\NormalizedParams;
 use TYPO3\CMS\Core\Http\Response;
 use TYPO3\CMS\Core\Site\Entity\Site;
@@ -44,18 +46,32 @@ use TYPO3\CMS\Core\Site\SiteFinder;
  * It runs before the site is resolved, so an A2A request never reaches page
  * resolution, TypoScript or the frontend user.
  *
+ * TYPO3 instantiates it on every frontend request, A2A or not. Only the
+ * settings are therefore taken as objects; each service that answers a
+ * request is a closure, called once the request is known to be its own.
+ *
  * @internal not part of the @api surface; may change without notice (ADR-127)
  */
 final readonly class A2aServerMiddleware implements MiddlewareInterface
 {
+    /**
+     * @param Closure(): A2aAgentCardBuilder    $cards
+     * @param Closure(): A2aRpcServer           $rpc
+     * @param (Closure(): A2aPushReceiver)|null $pushReceiver
+     * @param (Closure(): A2aFileDownload)|null $download
+     */
     public function __construct(
         private A2aServerSettings $settings,
         private SiteFinder $siteFinder,
-        private A2aAgentCardBuilder $cards,
-        private A2aRpcServer $rpc,
-        private ?A2aPushReceiver $pushReceiver = null,
+        #[AutowireServiceClosure(A2aAgentCardBuilder::class)]
+        private Closure $cards,
+        #[AutowireServiceClosure(A2aRpcServer::class)]
+        private Closure $rpc,
+        #[AutowireServiceClosure(A2aPushReceiver::class)]
+        private ?Closure $pushReceiver = null,
         private ?A2aClientPushSettings $pushSettings = null,
-        private ?A2aFileDownload $download = null,
+        #[AutowireServiceClosure(A2aFileDownload::class)]
+        private ?Closure $download = null,
         private ?A2aFileSettings $fileSettings = null,
     ) {}
 
@@ -83,12 +99,12 @@ final readonly class A2aServerMiddleware implements MiddlewareInterface
         }
 
         if ($path === '' && $method === 'POST') {
-            return $this->rpc->handle($request->withAttribute(A2aBaseUrl::class, $base), time())->toResponse();
+            return ($this->rpc)()->handle($request->withAttribute(A2aBaseUrl::class, $base), time())->toResponse();
         }
 
-        if ($this->download instanceof A2aFileDownload && $this->fileSettings?->enabled() === true
+        if ($this->download instanceof Closure && $this->fileSettings?->enabled() === true
             && preg_match('#^/files/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(/capability)?$#', $path, $match) === 1) {
-            return $this->download->handle($request, $base, $match[1], ($match[2] ?? '') !== '', time());
+            return ($this->download)()->handle($request, $base, $match[1], ($match[2] ?? '') !== '', time());
         }
 
         return $handler->handle($request);
@@ -100,7 +116,7 @@ final readonly class A2aServerMiddleware implements MiddlewareInterface
      */
     private function push(ServerRequestInterface $request): ?ResponseInterface
     {
-        if (!$this->pushReceiver instanceof A2aPushReceiver || !$this->pushSettings instanceof A2aClientPushSettings || strtoupper($request->getMethod()) !== 'POST') {
+        if (!$this->pushReceiver instanceof Closure || !$this->pushSettings instanceof A2aClientPushSettings || strtoupper($request->getMethod()) !== 'POST') {
             return null;
         }
 
@@ -118,7 +134,7 @@ final readonly class A2aServerMiddleware implements MiddlewareInterface
             return null;
         }
 
-        return $this->pushReceiver->handle($request, time());
+        return ($this->pushReceiver)()->handle($request, time());
     }
 
     /**
@@ -160,7 +176,7 @@ final readonly class A2aServerMiddleware implements MiddlewareInterface
      */
     private function card(ServerRequestInterface $request, Site $site, A2aBaseUrl $base): ?ResponseInterface
     {
-        $card = $this->cards->build($site, $base);
+        $card = ($this->cards)()->build($site, $base);
         if ($card['skills'] === []) {
             return null;
         }

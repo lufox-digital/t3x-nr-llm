@@ -805,9 +805,9 @@ final class A2aPushReceiverTest extends AbstractFunctionalTestCase
         return new A2aServerMiddleware(
             $server,
             $this->sites,
-            $this->getService(A2aAgentCardBuilder::class),
-            $this->getService(A2aRpcServer::class),
-            $this->receiver(),
+            fn (): A2aAgentCardBuilder => $this->getService(A2aAgentCardBuilder::class),
+            fn (): A2aRpcServer => $this->getService(A2aRpcServer::class),
+            fn (): A2aPushReceiver => $this->receiver(),
             $this->pushSettings(),
         );
     }
