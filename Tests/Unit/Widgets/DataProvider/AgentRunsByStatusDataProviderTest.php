@@ -80,7 +80,7 @@ final class AgentRunsByStatusDataProviderTest extends AbstractUnitTestCase
 
     /**
      * Every status the enum knows has a colour of its own, the waiting state
-     * of spec 051 A2A-R1 included, so a new status never falls back to grey.
+     * of spec 051 A2A-R1 included; a status without one is an undefined key here.
      */
     #[Test]
     public function everyStatusHasItsOwnColour(): void

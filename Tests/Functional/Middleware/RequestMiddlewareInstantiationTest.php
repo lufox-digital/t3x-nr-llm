@@ -29,9 +29,11 @@ use Psr\Http\Server\RequestHandlerInterface;
 use ReflectionObject;
 use ReflectionProperty;
 use Symfony\Component\DependencyInjection\Container;
+use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Http\NormalizedParams;
 use TYPO3\CMS\Core\Http\Response;
 use TYPO3\CMS\Core\Http\ServerRequest;
+use TYPO3\CMS\Core\Site\SiteFinder;
 
 /**
  * TYPO3 instantiates every registered middleware on every request of its
@@ -44,13 +46,19 @@ use TYPO3\CMS\Core\Http\ServerRequest;
 #[CoversClass(McpOAuthCallbackBounce::class)]
 final class RequestMiddlewareInstantiationTest extends AbstractFunctionalTestCase
 {
-    /** What a request the extension does not answer may instantiate of it. */
+    /**
+     * What a request the extension does not answer may instantiate: the
+     * objects a middleware takes by constructor, and any class of this
+     * extension those bring along.
+     */
     private const ALLOWED = [
         A2aServerMiddleware::class => [
             A2aClientPushSettings::class,
             A2aFileSettings::class,
             A2aServerMiddleware::class,
             A2aServerSettings::class,
+            ExtensionConfiguration::class,
+            SiteFinder::class,
         ],
         McpOAuthCallbackBounce::class => [
             McpOAuthCallbackBounce::class,
@@ -72,9 +80,8 @@ final class RequestMiddlewareInstantiationTest extends AbstractFunctionalTestCas
             $response = $middleware->process($request->withAttribute('normalizedParams', NormalizedParams::createFromRequest($request)), $this->passThrough());
             self::assertSame(204, $response->getStatusCode(), $target . ' passes the request on');
 
-            // The container inlines a private service with one consumer, which
-            // then appears only as a property of that consumer; a service
-            // fetched on demand appears only in the container.
+            // The properties show a service that something else had built
+            // before; the container shows one that was fetched on demand.
             $built = array_unique([...$this->objectsHeldBy($middleware), ...array_diff($this->sharedServices(), $before)]);
             self::assertSame([], array_values(array_diff($built, self::ALLOWED[$target])), $target);
         }
@@ -138,8 +145,9 @@ final class RequestMiddlewareInstantiationTest extends AbstractFunctionalTestCas
     }
 
     /**
-     * The classes of this extension reachable from an object through its
-     * properties, itself included.
+     * The class of the object, of each object in its properties, and of every
+     * object of this extension reachable from there. A closure is a service
+     * not built yet and does not count.
      *
      * @return list<string>
      */
@@ -149,11 +157,15 @@ final class RequestMiddlewareInstantiationTest extends AbstractFunctionalTestCas
         $queue = [$root];
         while ($queue !== []) {
             $object = array_pop($queue);
-            if (isset($seen[spl_object_id($object)]) || !$this->isOurs($object)) {
+            if (isset($seen[spl_object_id($object)]) || $object instanceof Closure) {
                 continue;
             }
 
             $seen[spl_object_id($object)] = $object::class;
+            if (!$this->isOurs($object)) {
+                continue;
+            }
+
             foreach ((new ReflectionObject($object))->getProperties() as $property) {
                 $value = !$property->isStatic() && $property->isInitialized($object) ? $property->getValue($object) : null;
                 foreach (is_array($value) ? $value : [$value] as $item) {
