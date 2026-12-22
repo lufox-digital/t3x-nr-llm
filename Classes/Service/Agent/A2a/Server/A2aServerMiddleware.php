@@ -47,8 +47,9 @@ use TYPO3\CMS\Core\Site\SiteFinder;
  * resolution, TypoScript or the frontend user.
  *
  * TYPO3 instantiates it on every frontend request, A2A or not. Only the
- * settings are therefore taken as objects; each service that answers a
- * request is a closure, called once the request is known to be its own.
+ * settings and the site finder are therefore taken as objects; each service
+ * that answers a request is a closure, called once the request is known to be
+ * its own.
  *
  * @internal not part of the @api surface; may change without notice (ADR-127)
  */
