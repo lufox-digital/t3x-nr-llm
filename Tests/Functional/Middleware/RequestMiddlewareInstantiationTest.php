@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Tests\Functional\Middleware;
 
+use ArrayObject;
 use Closure;
 use Netresearch\NrLlm\Middleware\McpOAuthCallbackBounce;
 use Netresearch\NrLlm\Service\Agent\A2a\Client\A2aClientPushSettings;
@@ -100,20 +101,23 @@ final class RequestMiddlewareInstantiationTest extends AbstractFunctionalTestCas
     }
 
     /**
+     * The middlewares of this extension in TYPO3's merged registration.
+     *
      * @return list<string>
      */
     private function registeredMiddlewares(): array
     {
-        $stacks = require dirname(__DIR__, 3) . '/Configuration/RequestMiddlewares.php';
-        self::assertIsArray($stacks);
+        $stacks = $this->get('middlewares');
+        self::assertInstanceOf(ArrayObject::class, $stacks);
 
         $targets = [];
         foreach ($stacks as $stack) {
             self::assertIsArray($stack);
-            foreach ($stack as $middleware) {
-                self::assertIsArray($middleware);
-                self::assertIsString($middleware['target'] ?? null);
-                $targets[] = $middleware['target'];
+            foreach (array_column($stack, 'target') as $target) {
+                self::assertIsString($target);
+                if (str_starts_with($target, 'Netresearch\\NrLlm\\')) {
+                    $targets[] = $target;
+                }
             }
         }
 
@@ -157,26 +161,33 @@ final class RequestMiddlewareInstantiationTest extends AbstractFunctionalTestCas
         $queue = [$root];
         while ($queue !== []) {
             $object = array_pop($queue);
-            if (isset($seen[spl_object_id($object)]) || $object instanceof Closure) {
+            if (isset($seen[spl_object_id($object)])) {
                 continue;
             }
 
             $seen[spl_object_id($object)] = $object::class;
-            if (!$this->isOurs($object)) {
-                continue;
-            }
-
-            foreach ((new ReflectionObject($object))->getProperties() as $property) {
-                $value = !$property->isStatic() && $property->isInitialized($object) ? $property->getValue($object) : null;
-                foreach (is_array($value) ? $value : [$value] as $item) {
-                    if (is_object($item)) {
-                        $queue[] = $item;
-                    }
-                }
+            if ($this->isOurs($object)) {
+                array_push($queue, ...$this->objectsInPropertiesOf($object));
             }
         }
 
         return array_values($seen);
+    }
+
+    /**
+     * @return list<object>
+     */
+    private function objectsInPropertiesOf(object $object): array
+    {
+        $values = [];
+        foreach ((new ReflectionObject($object))->getProperties() as $property) {
+            if (!$property->isStatic() && $property->isInitialized($object)) {
+                $value  = $property->getValue($object);
+                $values = [...$values, ...array_values(is_array($value) ? $value : [$value])];
+            }
+        }
+
+        return array_values(array_filter($values, static fn (mixed $value): bool => is_object($value) && !$value instanceof Closure));
     }
 
     private function isOurs(object $object): bool
