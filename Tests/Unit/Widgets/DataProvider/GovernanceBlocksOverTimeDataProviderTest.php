@@ -16,7 +16,6 @@ use Netresearch\NrLlm\Widgets\DataProvider\GovernanceBlocksOverTimeDataProvider;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
-use ReflectionClassConstant;
 
 #[CoversClass(GovernanceBlocksOverTimeDataProvider::class)]
 final class GovernanceBlocksOverTimeDataProviderTest extends AbstractUnitTestCase
@@ -78,11 +77,9 @@ final class GovernanceBlocksOverTimeDataProviderTest extends AbstractUnitTestCas
     #[Test]
     public function everyDecisionHasItsOwnColour(): void
     {
-        // #763: `context_blocked` was added to the enum and the widget was not
-        // touched, so it rendered as the grey fallback — indistinguishable from
-        // any other unmapped case. Nothing failed. Asserted through the public
-        // shaping rather than by reading the private constant, so the check is
-        // about what the chart shows.
+        // #763: a case without a colour is an undefined key here, which fails
+        // the test. Asserted through the public shaping rather than by reading
+        // the private constant, so the check is about what the chart shows.
         $everyCase = [];
         foreach (GovernanceDecision::cases() as $case) {
             $everyCase[$case->value] = 1;
@@ -92,7 +89,7 @@ final class GovernanceBlocksOverTimeDataProviderTest extends AbstractUnitTestCas
         $colors = $shaped['datasets'][0]['backgroundColor'];
 
         self::assertCount(count(GovernanceDecision::cases()), $colors);
-        self::assertNotContains((new ReflectionClassConstant(GovernanceBlocksOverTimeDataProvider::class, 'FALLBACK_COLOR'))->getValue(), $colors, 'A decision fell through to the grey fallback — give it a colour in DECISION_COLORS.');
+        self::assertNotContains(null, $colors, 'A decision has no colour — give it one in DECISION_COLORS.');
         self::assertSame($colors, array_unique($colors), 'Two decisions share a colour, so the chart cannot tell them apart.');
     }
 

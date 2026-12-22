@@ -33,11 +33,8 @@ final readonly class ToolDenialsByReasonDataProvider implements ChartDataProvide
 
     private const LLL = 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_dashboard.xlf:';
 
-    /** Grey for a key without a colour; held to the same 3:1 on both cards. */
-    private const FALLBACK_COLOR = '#8E8E8E';
-
     /**
-     * Semantic colour per denial reason; a missing key falls back to grey.
+     * Semantic colour per denial reason.
      *
      * Core's chart widget draws one palette in both backend schemes, so every
      * colour sits in the luminance band that clears 3:1 on a white card and on
@@ -103,7 +100,7 @@ final readonly class ToolDenialsByReasonDataProvider implements ChartDataProvide
 
             $chartLabels[] = $labels[$case->value] ?? $case->value;
             $data[]        = $count;
-            $colors[]      = self::REASON_COLORS[$case->value] ?? self::FALLBACK_COLOR;
+            $colors[]      = self::REASON_COLORS[$case->value];
         }
 
         return [
