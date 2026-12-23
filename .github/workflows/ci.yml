@@ -140,12 +140,17 @@ jobs:
   # (netresearch/typo3-ci-workflows#128, fixed there in #174).
   # The full matrix above stays on SQLite; this narrow second call exists ONLY
   # for the MariaDB functional leg.
+  #
+  # The cell is a required check, on MariaDB and on PostgreSQL below. It has to
+  # run on every pull request: a skipped matrix job reports "Functional Tests"
+  # without its values, so "Functional Tests (8.4, ^14.3)" would stay missing
+  # and block the merge. composer ci:test:workflows refuses the inputs that
+  # skip it (skip-runner-pin-only, skip-paths).
   ci-functional-mariadb:
     uses: lufox-digital/typo3-ci-workflows/.github/workflows/ci.yml@main # NOSONAR — own-org reusable workflow deliberately tracks main, like the sibling job above
     permissions:
       contents: read
     with:
-      skip-runner-pin-only: true
       php-versions: '["8.4"]'
       typo3-versions: '["^14.3"]'
       run-functional-tests: true
@@ -192,7 +197,6 @@ jobs:
     permissions:
       contents: read
     with:
-      skip-runner-pin-only: true
       php-versions: '["8.4"]'
       typo3-versions: '["^14.3"]'
       run-functional-tests: true

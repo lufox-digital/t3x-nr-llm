@@ -1,1 +1,0 @@
-- Keep the main CI matrix and security checks on Renovate pull requests that only refresh harden-runner in checks.yml, and skip the additional MariaDB and PostgreSQL matrices.

@@ -9,7 +9,8 @@
 declare(strict_types=1);
 
 /*
- * Refuse a workflow job that defines its own steps.
+ * Refuse a workflow job that defines its own steps, and a call of the shared
+ * ci.yml that can skip a required matrix cell (see SKIPPING_INPUTS).
  *
  * This repository's CI is delegated: every workflow calls a shared
  * `netresearch/*` reusable workflow, and the pinning, hardening and security
@@ -55,7 +56,17 @@ const ALLOWED = [
     'checks.yml' => ['gate', 'supersede'],
 ];
 
+/**
+ * Inputs of the shared ci.yml that skip its jobs on some pull requests. The
+ * ruleset requires matrix cells by name, for example
+ * "ci-functional-mariadb / Functional Tests (8.4, ^14.3)". A skipped matrix job
+ * is never expanded: it reports "Functional Tests", the required name stays
+ * missing, and the pull request cannot merge.
+ */
+const SKIPPING_INPUTS = ['skip-runner-pin-only', 'skip-paths'];
+
 $problems = [];
+$skipping = [];
 
 foreach ($files as $file) {
     $name = basename($file);
@@ -69,10 +80,30 @@ foreach ($files as $file) {
 
         $problems[] = sprintf('  %s: job "%s"', $name, $job);
     }
+
+    foreach (SKIPPING_INPUTS as $input) {
+        $query = sprintf('.jobs | to_entries[] | select(.value.with["%s"]) | .key', $input);
+        $cmd   = sprintf('yq -r %s %s 2>/dev/null', escapeshellarg($query), escapeshellarg($file));
+
+        foreach (array_filter(array_map('trim', explode("\n", (string) shell_exec($cmd)))) as $job) {
+            $skipping[] = sprintf('  %s: job "%s" sets %s', $name, $job, $input);
+        }
+    }
+}
+
+if ($skipping !== []) {
+    fwrite(STDERR, sprintf(
+        "These calls can skip a matrix job whose cells are required checks:\n\n%s\n\n"
+        . "A skipped matrix job reports its name without the matrix values, so the\n"
+        . "required check never arrives and the pull request cannot merge. Remove the\n"
+        . "input. Once the ruleset no longer requires the cells, change SKIPPING_INPUTS\n"
+        . "in this script instead.\n",
+        implode("\n", $skipping),
+    ));
 }
 
 if ($problems === []) {
-    exit(0);
+    exit($skipping === [] ? 0 : 1);
 }
 
 fwrite(STDERR, sprintf(
