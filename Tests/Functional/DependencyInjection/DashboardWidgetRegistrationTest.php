@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Tests\Functional\DependencyInjection;
 
-use Netresearch\NrLlm\Tests\Functional\DestroysServicesOfThePreviousTest;
+use Netresearch\NrLlm\Tests\Functional\DestroysPreviousServices;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Imaging\IconRegistry;
 use TYPO3\CMS\Dashboard\WidgetRegistry;
@@ -47,7 +47,7 @@ use const E_WARNING;
  */
 final class DashboardWidgetRegistrationTest extends FunctionalTestCase
 {
-    use DestroysServicesOfThePreviousTest;
+    use DestroysPreviousServices;
 
     /** @var non-empty-string[] */
     protected array $testExtensionsToLoad = [

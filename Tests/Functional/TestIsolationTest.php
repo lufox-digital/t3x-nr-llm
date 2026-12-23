@@ -50,7 +50,7 @@ final class TestIsolationTest extends AbstractFunctionalTestCase
     }
 
     /**
-     * @see DestroysServicesOfThePreviousTest
+     * @see DestroysPreviousServices
      *
      * @param WeakReference<ReflectionService> $previous
      */

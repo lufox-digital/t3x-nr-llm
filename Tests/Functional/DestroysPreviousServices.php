@@ -25,7 +25,7 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
  * the entry as soon as it is built. Once 14.3 and 13.4 both require such a
  * release, this trait can go.
  */
-trait DestroysServicesOfThePreviousTest
+trait DestroysPreviousServices
 {
     #[Before]
     protected function destroyServicesOfThePreviousTest(): void
