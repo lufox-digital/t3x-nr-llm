@@ -1,22 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # SPDX-FileCopyrightText: Lufox Digital GmbH
 
-# Code Owners for nr_llm TYPO3 Extension
-# https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
-
-# Default owners for everything
-* @lufox-digital/typo3
-
-# Documentation
-/Documentation/ @lufox-digital/typo3
-*.md @lufox-digital/typo3
-
-# CI/CD and GitHub configuration
-/.github/ @lufox-digital/typo3
-
-# Core extension code
-/Classes/ @lufox-digital/typo3
-/Configuration/ @lufox-digital/typo3
-
-# Tests
-/Tests/ @lufox-digital/typo3
+# No path has an owner here, so no person or team is requested automatically.
+# To ask for a review, name a person on the pull request.

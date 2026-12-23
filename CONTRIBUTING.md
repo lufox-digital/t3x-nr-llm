@@ -232,7 +232,7 @@ An extension of your own needs none of this: it registers an adapter type by tag
 
 ## Code Review
 
-All PRs require review by a code owner before merging. Reviews focus on:
+Every pull request needs one approval before merging; the approval can come from automation. To ask for a review, name a person on the pull request. Reviews focus on:
 
 - Code quality and maintainability
 - Test coverage and quality
@@ -250,9 +250,9 @@ has no file of its own:
 - [Secret management](https://github.com/lufox-digital/.github/blob/main/SECURITY.md#secret-management): where CI and release credentials are stored, who may use them, and when they are rotated.
 - [Access roster](https://github.com/lufox-digital/.github/blob/main/docs/access-roster.md): every account with admin, maintain or write access to this repository, by role.
 
-Review assignment in this repository is [.github/CODEOWNERS](.github/CODEOWNERS):
-every path is owned by the `@lufox-digital/typo3` team. Supported versions and
-the vulnerability reporting process are in [SECURITY.md](SECURITY.md).
+[.github/CODEOWNERS](.github/CODEOWNERS) assigns no owner, so no person or
+team is requested for review automatically. Supported versions and the
+vulnerability reporting process are in [SECURITY.md](SECURITY.md).
 
 ## Questions?
 
