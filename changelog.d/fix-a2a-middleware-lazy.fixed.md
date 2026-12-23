@@ -1,0 +1,1 @@
+- The frontend middleware of the A2A server no longer instantiates the A2A and agent services on every frontend request. It takes only its settings and the site finder; the services are built when a request is addressed to the A2A endpoint, the agent card, a file download or the push endpoint (#1538).

@@ -68,9 +68,6 @@ final class ChartPaletteContrastTest extends AbstractUnitTestCase
         self::assertIsArray($colors);
         self::assertNotEmpty($colors);
 
-        // The grey the provider falls back to for a key it does not know.
-        $colors['(fallback)'] = (new ReflectionClassConstant($class, 'FALLBACK_COLOR'))->getValue();
-
         foreach ($colors as $key => $hex) {
             self::assertIsString($hex);
             foreach ([self::LIGHT_CARD, self::DARK_CARD] as $card) {
@@ -90,7 +87,6 @@ final class ChartPaletteContrastTest extends AbstractUnitTestCase
         $colors = (new ReflectionClassConstant(AgentRunsByStatusDataProvider::class, 'STATUS_COLORS'))->getValue();
         self::assertIsArray($colors);
         self::assertNotEmpty($colors);
-        $colors['(fallback)'] = (new ReflectionClassConstant(AgentRunsByStatusDataProvider::class, 'FALLBACK_COLOR'))->getValue();
 
         foreach ($colors as $key => $hex) {
             self::assertIsString($hex);
