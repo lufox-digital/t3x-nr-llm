@@ -13,6 +13,7 @@ use Netresearch\NrLlm\DependencyInjection\ProviderCompilerPass;
 use Netresearch\NrLlm\Provider\AzureOpenAiProvider;
 use Netresearch\NrLlm\Provider\OpenAiProvider;
 use Netresearch\NrLlm\Service\LlmServiceManager;
+use Netresearch\NrLlm\Tests\Functional\DestroysPreviousServices;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
@@ -36,6 +37,8 @@ use const E_WARNING;
 #[CoversClass(ProviderCompilerPass::class)]
 final class KeyedProviderRegistrationTest extends FunctionalTestCase
 {
+    use DestroysPreviousServices;
+
     /** @var non-empty-string[] */
     protected array $testExtensionsToLoad = [
         'netresearch/nr-vault',

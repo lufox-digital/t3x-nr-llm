@@ -49,6 +49,7 @@ use Netresearch\NrLlm\Service\Tool\ToolLoopServiceInterface;
 use Netresearch\NrLlm\Service\Tool\ToolRegistry;
 use Netresearch\NrLlm\Service\Tool\ToolTelemetry;
 use Netresearch\NrLlm\Service\Tool\WorkerWriteEnvironment;
+use Netresearch\NrLlm\Tests\Functional\DestroysPreviousServices;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionProperty;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
@@ -78,6 +79,8 @@ use const E_WARNING;
  */
 final class ToolLoopGateWiringTest extends FunctionalTestCase
 {
+    use DestroysPreviousServices;
+
     /** @var non-empty-string[] */
     protected array $testExtensionsToLoad = [
         'netresearch/nr-vault',

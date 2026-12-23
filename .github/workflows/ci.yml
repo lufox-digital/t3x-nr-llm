@@ -212,7 +212,7 @@ jobs:
   # template-governed checks.yml because turning these on is a per-extension
   # choice and this file is intentional-drift. Fuzzy runs on every event
   # (~seconds); mutation runs only on the weekly schedule and on manual runs
-  # (25,514 mutants, 1h10min on 2026-10-21) and is report-only for now — the
+  # (35,602 mutants on 2026-12-21) and is report-only for now — the
   # reusable's Infection step is continue-on-error and covered MSI is still
   # climbing toward the 70/74 target shown here, so the run surfaces the gap
   # without blocking.
@@ -220,7 +220,10 @@ jobs:
   # continue-on-error does not cover the job timeout: a cancelled job fails
   # "All CI checks". The run took 15-20min until June 2026 and was cancelled
   # at the reusable's former fixed 30min in every scheduled run from 2026-08-24
-  # to 2026-10-19, hence the explicit limit.
+  # to 2026-10-19, hence the explicit limit. Each mutant repeats the tests that
+  # cover it, so a test that waits for real costs the most here. The unit suite
+  # records the provider retry backoff and the fal.ai polling interval instead
+  # of waiting (Tests/Unit/bootstrap.php); a few tests of timeouts still wait.
   fuzz-mutation:
     uses: lufox-digital/typo3-ci-workflows/.github/workflows/fuzz.yml@main
     permissions:

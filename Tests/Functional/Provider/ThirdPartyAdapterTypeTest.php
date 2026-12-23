@@ -20,6 +20,7 @@ use Netresearch\NrLlm\Service\Decision\Profile\BuiltinDecisionProfileProvider;
 use Netresearch\NrLlm\Service\LlmServiceManager;
 use Netresearch\NrLlm\Service\Telemetry\ProviderRetryCounter;
 use Netresearch\NrLlm\Tests\Fixtures\Provider\FixtureDecisionProvider;
+use Netresearch\NrLlm\Tests\Functional\DestroysPreviousServices;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -49,6 +50,8 @@ use const E_WARNING;
 #[CoversClass(ProviderAdapterItems::class)]
 final class ThirdPartyAdapterTypeTest extends FunctionalTestCase
 {
+    use DestroysPreviousServices;
+
     private const ADAPTER_TYPE = 'fixture_decision';
 
     /** @var non-empty-string[] */

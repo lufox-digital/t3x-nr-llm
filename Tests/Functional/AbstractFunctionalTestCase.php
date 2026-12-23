@@ -32,6 +32,8 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
  */
 abstract class AbstractFunctionalTestCase extends FunctionalTestCase
 {
+    use DestroysPreviousServices;
+
     /**
      * Extensions to load for functional tests.
      *

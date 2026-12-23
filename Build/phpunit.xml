@@ -3,7 +3,7 @@
 <!-- SPDX-FileCopyrightText: Lufox Digital GmbH -->
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/12.5/phpunit.xsd"
-         bootstrap="../.Build/vendor/autoload.php"
+         bootstrap="../Tests/Unit/bootstrap.php"
          cacheDirectory="../.Build/cache/phpunit"
          executionOrder="defects"
          requireCoverageMetadata="false"

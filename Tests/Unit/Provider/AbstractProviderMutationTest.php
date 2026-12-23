@@ -20,6 +20,7 @@ use Netresearch\NrLlm\Provider\Exception\ProviderConnectionException;
 use Netresearch\NrLlm\Provider\Exception\ProviderResponseException;
 use Netresearch\NrLlm\Provider\GeminiProvider;
 use Netresearch\NrLlm\Tests\Unit\AbstractUnitTestCase;
+use Netresearch\NrLlm\Tests\Unit\Fixture\RecordedSleep;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -380,6 +381,33 @@ class AbstractProviderMutationTest extends AbstractUnitTestCase
         } catch (ProviderConnectionException $e) {
             self::assertEquals(3, $attempts);
             self::assertStringContainsString('Failed to connect to provider after 3 attempts', $e->getMessage());
+        }
+    }
+
+    #[Test]
+    public function sendRequestDoublesTheWaitBeforeEachRetryUpToThirtySeconds(): void
+    {
+        $httpClient = self::createStub(ClientInterface::class);
+        $httpClient
+            ->method('sendRequest')
+            ->willThrowException(new class ('Connection failed', 6140382957) extends Exception implements ClientExceptionInterface {});
+
+        $provider = $this->createProvider();
+        $provider->configure([
+            'apiKeyIdentifier' => $this->randomApiKey(),
+            'maxRetries'       => 10,
+        ]);
+        $provider->setHttpClient($httpClient);
+        RecordedSleep::take();
+
+        try {
+            $this->invokeMethod($provider, 'sendRequest', '/test', []);
+            self::fail('Expected ProviderConnectionException');
+        } catch (ProviderConnectionException) {
+            self::assertSame(
+                [200_000, 400_000, 800_000, 1_600_000, 3_200_000, 6_400_000, 12_800_000, 25_600_000, 30_000_000, 30_000_000],
+                RecordedSleep::take(),
+            );
         }
     }
 

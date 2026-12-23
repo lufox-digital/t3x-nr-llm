@@ -87,6 +87,7 @@ The full `./Build/Scripts/runTests.sh -s functional` run includes ~34 provider-c
 - Argument expectations need an invocation rule: `$mock->expects(self::once())->method('x')->with(...)`. Without `expects()`, `method()` returns an `InvocationStubber`, which has `with()` in PHPUnit 12.5 and no longer in 13 (absent in 13.1 and 13.3), so a bare `method()->with()` fails on the 8.4 and 8.5 legs. `composer.lock` is not committed, so a fresh resolve is what brings 13 in.
 - `failOnWarning=true` in phpunit.xml
 - One resource per test: never share fixtures between tests
+- `Tests/Unit/bootstrap.php`, loaded by `Build/phpunit.xml` only and not by the functional config, defines `usleep()` for the namespaces `Netresearch\NrLlm\Provider` and `Netresearch\NrLlm\Specialized\Image`; it records the wait in `RecordedSleep` and returns at once, because Infection repeats a test for each mutant it covers. The record is static and nothing resets it between tests: to assert a wait, call `RecordedSleep::take()` once before the action to empty it, then compare its return value after the action. In any other namespace, `Provider\Claude` and the other sub-namespaces included, `usleep()` waits for real until `bootstrap.php` defines it there as well. A `use function usleep` or `\usleep()` in a class bypasses the recording.
 - CI is authoritative: local DDEV for debugging only
 <!-- AGENTS-GENERATED:END code-style -->
 
