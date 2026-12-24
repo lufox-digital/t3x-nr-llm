@@ -29,24 +29,17 @@ before upgrading.
 
    Changelog/Index
 
-.. _version-0-55-5:
+.. _version-0-55-6:
 
-Version 0.55.5 (2026-12-17)
+Version 0.55.6 (2026-12-24)
 ===========================
 
-Another extension can add an adapter type of its own, and a service that is
-down no longer blocks other services of the same adapter type.
+A frontend request that is not addressed to the A2A server no longer loads its
+services.
 
-- **Adapter types of other extensions:** add ``adapter_type`` to the
-  ``nr_llm.provider`` tag of an adapter, and the provider form offers the type
-  (:ref:`developer-provider-registration-adapter-type`).
-- **Stable base classes:** the public and abstract methods of
-  :php:`AbstractProvider` and :php:`AbstractDecisionProvider` are covered by
-  the API promise (:ref:`adr-337`).
-- **Circuit breaker:** each endpoint has its own circuit (:ref:`adr-336`). The
-  analytics module lists the circuits of the provider records, not those of
-  calls that pin a provider and name no configuration.
-- **Usage in the provider list:** calls are booked under the adapter type of
-  the provider record. Rows written before the update keep their old name.
+- **A2A server:** the frontend middleware builds the A2A and agent services
+  only for a request to the A2A endpoint, the agent card, a file download or
+  the push endpoint. Before, every frontend request built them, also with the
+  A2A server switched off.
 
 Details in the repository :file:`CHANGELOG.md`.
