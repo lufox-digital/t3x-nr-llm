@@ -11,6 +11,26 @@ Earlier release highlights
 
 These are selected historical highlights, not a complete release ledger.
 
+.. _version-0-55-5:
+
+Version 0.55.5 (2026-12-17)
+===========================
+
+Another extension can add an adapter type of its own, and a service that is
+down no longer blocks other services of the same adapter type.
+
+- **Adapter types of other extensions:** add ``adapter_type`` to the
+  ``nr_llm.provider`` tag of an adapter, and the provider form offers the type
+  (:ref:`developer-provider-registration-adapter-type`).
+- **Stable base classes:** the public and abstract methods of
+  :php:`AbstractProvider` and :php:`AbstractDecisionProvider` are covered by
+  the API promise (:ref:`adr-337`).
+- **Circuit breaker:** each endpoint has its own circuit (:ref:`adr-336`). The
+  analytics module lists the circuits of the provider records, not those of
+  calls that pin a provider and name no configuration.
+- **Usage in the provider list:** calls are booked under the adapter type of
+  the provider record. Rows written before the update keep their old name.
+
 .. _version-0-55-4:
 
 Version 0.55.4 (2026-12-16)

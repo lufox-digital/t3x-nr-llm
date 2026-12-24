@@ -8,6 +8,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.55.6] - 2026-12-24
+
+### Changed
+
+- Keep PHP 8.2 and 8.4 in compact tests for isolated Renovate updates to harden-runner in checks.yml. Other changes and merge queue runs keep their existing matrix.
+
+### Fixed
+
+- The frontend middleware of the A2A server no longer instantiates the A2A and agent services on every frontend request. It takes only its settings and the site finder; the services are built when a request is addressed to the A2A endpoint, the agent card, a file download or the push endpoint (#1538).
+
 ## [0.55.5] - 2026-12-17
 
 ### Added
@@ -5684,7 +5694,8 @@ setting now either works or is gone. Three breaking changes — see below.
 
 Initial public release. See git history for prior commits.
 
-[Unreleased]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.5...HEAD
+[Unreleased]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.6...HEAD
+[0.55.6]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.5...v0.55.6
 [0.55.5]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.4...v0.55.5
 [0.55.4]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.3...v0.55.4
 [0.55.3]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.2...v0.55.3
