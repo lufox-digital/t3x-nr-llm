@@ -119,7 +119,7 @@ that endpoint alone and attested that neither reviews nor checks were required.
 | LICENSE | [LICENSE](LICENSE) — GPL-2.0-or-later (SPDX-identified) |
 | CONTRIBUTING guide | [CONTRIBUTING.md](CONTRIBUTING.md) — DCO, commit conventions, signing |
 | Code of Conduct | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — Contributor Covenant 2.0 |
-| Code owners | [.github/CODEOWNERS](.github/CODEOWNERS) — Lufox TYPO3 team review assignment |
+| Code owners | [.github/CODEOWNERS](.github/CODEOWNERS) — no owner assigned; a review is requested by naming a person |
 | Changelog | [CHANGELOG.md](CHANGELOG.md) — Keep-a-Changelog format |
 
 ## Build & Release Operations
