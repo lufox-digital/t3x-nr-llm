@@ -60,6 +60,9 @@ jobs:
       run-repo-checks: true
       php-versions: ${{ github.event_name == 'merge_group' && '["8.2","8.4"]' || '["8.2","8.3","8.4","8.5","8.6"]' }}
       typo3-versions: '["^13.4","^14.3"]'
+      # The merge queue leaves out PHP 8.3, 8.5 and 8.6, so the pull request is
+      # the only run before the merge that covers them.
+      pull-request-matrix: full
       # thieleundklose/autotranslate (v3.7.0) caps at PHP <= 8.5.99, so the 8.6
       # cells remove it. Its tests skip themselves there, and PHPStan excludes
       # the files that reference its classes
