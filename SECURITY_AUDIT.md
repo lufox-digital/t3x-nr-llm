@@ -25,7 +25,7 @@ the `main-branch-rules` ruleset, either directly or through the
 `gh api repos/lufox-digital/t3x-nr-llm/rules/branches/main`, not the legacy
 branch-protection endpoint.
 
-`All security checks` is one required context standing for nine jobs. It fails
+`All security checks` is one required context standing for seven jobs. It fails
 unless every job it depends on finished `success` or `skipped`, so the checks
 listed under it below block a merge even though their own names are not in the
 required list.
@@ -38,10 +38,10 @@ required list.
 | Code quality | `SonarCloud Code Analysis` (GitHub App, driven by `.sonarcloud.properties`) | no — the only check that reports without blocking |
 | Secret scanning, CI | `betterleaks / Secret Scanning` | yes — via the gate |
 | Secret scanning, push | GitHub native secret scanning with push protection `enabled` | yes — it rejects the push, before CI |
-| Dependency vulnerabilities | `security / Composer Audit`, `dependency-review / Dependency Review` | yes — via the gate |
+| Dependency vulnerabilities | `php-checks / PHP Checks` (`composer audit`), `dependency-review / Dependency Review` | yes — via the gate |
 | Workflow hardening | `zizmor / zizmor analysis`, `step-security/harden-runner` | yes — via the gate |
 | Supply-chain posture | `scorecard` | yes — via the gate |
-| Licence compliance | `license-check / PHP License Audit` | yes — via the gate |
+| Licence compliance | `php-checks / PHP Checks` (`composer licenses`) | yes — via the gate |
 | Sign-off | `dco / DCO` | yes |
 | Provenance and signing | SLSA Level 3 attestation and Cosign keyless signing on every release, via the org release workflow | release-time |
 
@@ -51,11 +51,8 @@ opposite: it required `security / …`, `fuzz / …` and `license-check / …`
 individually and the gate not at all, so betterleaks, zizmor, dependency-review,
 scorecard and pr-quality ran without being able to block anything.
 
-Requiring the gate instead of the individual contexts also removed a
-requirement that enforced nothing. `fuzz / Fuzz Tests` comes from `checks.yml`,
-which passes no inputs to the fuzz reusable, so it is always `skipped`; the
-fuzzy suite that actually runs is `ci.yml`'s `fuzz-mutation / Fuzz Tests`, and
-that one is now required in its place.
+The fuzzy suite blocks twice: `ci.yml`'s `fuzz-mutation / Fuzz Tests` is a
+required context of its own, and `php-checks` runs the suite under the gate.
 
 Most of the above is delegated to `netresearch/typo3-ci-workflows` and
 `netresearch/.github` reusable workflows (`.github/workflows/checks.yml`). The

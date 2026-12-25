@@ -19,7 +19,7 @@ GitHub Actions workflows and CI/CD automation. **This repository defines no work
 | `a2a-server.yml` | The A2A server role through a TYPO3 installation of the checkout (MariaDB, `php -S`, Testing context, the TCK fixture profile), `Build/a2a-server/run.sh`, spec 051 stage 3: job `tck` runs the A2A TCK at a pinned commit over JSON-RPC and uploads its reports without gating on the score; job `interop` runs a2a-python 1.3.0 as client and asserts every cell. The TCK sends no `Authorization`, so a proxy in the job network adds the client's token |
 | `auto-merge-deps.yml` | Auto-merge dependency PRs |
 | `check-template-drift.yml` | Template drift against the org's typo3-extension template |
-| `checks.yml` | Security, betterleaks, zizmor, fuzz, licence audit, CodeQL, scorecard, dependency review, PR quality |
+| `checks.yml` | Security, betterleaks, zizmor, PHP checks (Composer audit, licence check, fuzz), CodeQL, scorecard, dependency review |
 | `ci.yml` | Lint, PHPStan, unit/functional tests, Rector, fuzz + weekly mutation, docs |
 | `decision-sidecar.yml` | Tests, `uv lock --check` and image build (not pushed) of the local decision sidecar (`Build/decision`, ADR-211); runs when `Build/decision/**` or the workflow changes |
 | `reranker-sidecar.yml` | HTTP contract, environment settings, Python lint, `uv lock --check` and image build (not pushed) for the reranker (`Build/reranker`, ADR-075); runs when `Build/reranker/**` or the workflow changes. The lock checks need uv, which the shared `repo-checks` job does not install |
@@ -30,6 +30,7 @@ GitHub Actions workflows and CI/CD automation. **This repository defines no work
 | `harness-verify.yml` | Agent-harness consistency (`Build/Scripts/verify-harness.sh`) |
 | `labeler.yml` | PR auto-labelling |
 | `pages.yml` | Landing page (GitHub Pages) |
+| `pr-quality.yml` | PR size check and auto-approval |
 | `release.yml` | Release with SBOM, Cosign signing, SLSA attestation; publishes TER + Packagist |
 | `release-version.yml` | On a release PR (`release/vX.Y.Z`, `chore(release): X.Y.Z`): branch, title and the version git-cliff computes from the commits must agree; below 1.0.0 only a breaking commit raises the middle number |
 | `republish.yml` | Re-publish an existing tag (`workflow_dispatch` fallback) |

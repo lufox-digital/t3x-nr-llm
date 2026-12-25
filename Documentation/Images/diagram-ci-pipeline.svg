@@ -50,11 +50,11 @@
   <!-- security -->
   <rect class="box" x="530" y="94" width="210" height="120"/>
   <text class="h" x="544" y="114">Security and supply chain</text>
-  <text class="m" x="544" y="134">security / Composer Audit</text>
+  <text class="m" x="544" y="134">php-checks / PHP Checks</text>
   <text class="m" x="544" y="152">security / SAST (Opengrep)</text>
   <text class="m" x="544" y="170">codeql · betterleaks · zizmor</text>
   <text class="m" x="544" y="188">scorecard · dependency-review</text>
-  <text class="m" x="544" y="206">license-check / PHP License Audit</text>
+  <text class="m" x="544" y="206">Composer audit · licences · fuzz</text>
 
   <!-- matrix band -->
   <rect class="band" x="20" y="230" width="720" height="52"/>
@@ -68,7 +68,7 @@
   <rect class="key" x="20" y="304" width="720" height="62"/>
   <text class="h" x="34" y="324">Required by the branch ruleset</text>
   <text class="s" x="34" y="342">16 contexts, among them PHPStan, unit and functional on 8.4 across both TYPO3 legs, Lint, Rector, Code Style, E2E, the fuzzy suite, DCO and All security checks</text>
-  <text class="s" x="34" y="358">All security checks is one context standing for nine jobs: it is red unless every one succeeded or was skipped. SonarCloud reports and does not block.</text>
+  <text class="s" x="34" y="358">All security checks is one context standing for seven jobs: it is red unless every one succeeded or was skipped. SonarCloud reports and does not block.</text>
 
   <path class="arrow" d="M 380 366 L 380 386"/>
 
