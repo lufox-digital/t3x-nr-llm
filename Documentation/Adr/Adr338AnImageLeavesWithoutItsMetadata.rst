@@ -11,7 +11,7 @@ ADR-338: An image leaves without its metadata
 
 :Status: Accepted
 :Date: 2026-12-26
-:Amends: :ref:`ADR-235 <adr-235>` (an image within the bound was sent as the original file), :ref:`ADR-127 <adr-127>` (one interface joins the API surface)
+:Amends: :ref:`ADR-235 <adr-235>` (an image within the bound was sent as the original file, and the scaled one stayed in a public folder), :ref:`ADR-127 <adr-127>` (one interface joins the API surface)
 :Authors: Lufox Digital GmbH
 
 Context
@@ -42,9 +42,19 @@ of the image. A PNG with a broken structure and a JPEG
 without pixels are not sent.
 
 **The check stands behind the processing.** :php:`FalImageDownscaler` cuts and
-measures the bytes it got, whoever made them: GraphicsMagick, ImageMagick, a
-processor of another extension, or core that handed back the original because no
-processor is installed.
+measures the bytes it got, whoever made them: GraphicsMagick, ImageMagick, or nobody,
+because no image processor is installed and the original is read.
+
+**The copy is in no public folder.** TYPO3's file processing keeps its result in the
+folder for processed files, ``fileadmin/_processed_/``, which has to be public for the
+images of the pages. The copy would lie there also for a file that the web server does
+not hand out, because an administrator blocked its folder. So
+:php:`PrivateImageConverter` calls core's :php:`GraphicalFunctions` directly. Core
+builds the same command, and the class sends the output to ``var/transient`` instead of
+``typo3temp/assets/images/``, which is public too. The file is deleted as soon as it is
+read, also after an error. There is no row in
+``sys_file_processedfile``, and no event of the file processing reaches a listener that
+could make a further copy.
 
 **Core creates a file for each image**, because it turns a photo upright on the way,
 and the direction of a photo is metadata too. A JPEG stays one. WebP and AVIF become a
@@ -64,6 +74,17 @@ Consequences
    file.
 
 ●  One place removes metadata for every extension that uses the interface.
+
+●  An image that could not be scaled while the image processor was broken is scaled at
+   the next call. Core remembered the failed attempt before.
+
+◑  Each call scales the image again. With GraphicsMagick, 450 conversions of 150 images
+   took 57 ms each on average, measured on 2026-12-26.
+
+◑  A processor that another extension registers for file processing is not asked.
+
+✕  When the PHP process is killed while it converts, the copy stays in
+   ``var/transient``. It is not public there, and nothing removes it by itself.
 
 ◐  WebP reaches the model as a JPEG, and so does AVIF for a caller that allows it. A
    white drawing on a transparent WebP cannot be seen on the white background.
@@ -89,6 +110,12 @@ provider reads natively are not touched by this record.
 
 Alternatives considered
 =======================
+
+**File processing, and deleting the result afterwards.** The copy would be public for
+that moment, and a process that is killed would leave it there. Two runs with the same
+image would share one file, and the first would delete it under the second. A listener,
+such as one that adds a WebP file next to each processed image, would leave its own
+copy.
 
 **The library fileeye/pel.** It reads and writes Exif data of JPEG and TIFF files. A PNG
 file would need code of our own all the same.

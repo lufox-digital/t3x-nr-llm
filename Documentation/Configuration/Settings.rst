@@ -237,14 +237,12 @@ send the image of the file to the model (:ref:`ADR-235 <adr-235>`). The settings
    :type: integer
    :default: 1024
 
-   The longest edge in pixels of the image sent to the model. TYPO3's file
-   processing scales it and keeps the result in the processed folder. The model
+   The longest edge in pixels of the image sent to the model. TYPO3's image
+   processor scales it for each run, and the scaled image is not kept. The model
    gets the pixels alone, without the metadata of the file such as the GPS
    position of a photo (:ref:`ADR-338 <adr-338>`). An image
    that cannot be brought to this size is not sent, and the action is not
-   available for it. Core remembers a failed attempt: an image tried while the
-   image processor was broken stays unavailable until the processed files are
-   cleared in :guilabel:`Admin Tools > Maintenance`.
+   available for it.
 
 .. confval:: vision.excludedFolders
    :name: vision-excludedFolders

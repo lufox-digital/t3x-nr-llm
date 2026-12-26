@@ -11,20 +11,17 @@ namespace Netresearch\NrLlm\Service\Tool\Vision;
 
 use Psr\Log\LoggerInterface;
 use Throwable;
-use TYPO3\CMS\Core\Context\AspectInterface;
-use TYPO3\CMS\Core\Context\Context;
-use TYPO3\CMS\Core\Context\FileProcessingAspect;
 use TYPO3\CMS\Core\Imaging\ImageManipulation\Area;
 use TYPO3\CMS\Core\Resource\File;
-use TYPO3\CMS\Core\Resource\ProcessedFile;
 
 /**
- * Downscales through TYPO3's file processing, so the result is cached in the
- * storage's processed folder and an image is scaled once however many runs ask.
+ * Downscales a file of the storage with TYPO3's image functions. The scaled image
+ * is in no public folder and in no table: TYPO3's file processing would keep it
+ * where the web server hands it out, also for a file it does not hand out
+ * (ADR-338). So each call scales again.
  *
- * Processing that fails hands back the original file without an error. The
- * result is therefore measured rather than trusted, and an image that is still
- * too large is not sent.
+ * Without a scaled image the original is read. The result is therefore measured
+ * rather than trusted, and an image that is still too large is not sent.
  *
  * @internal not part of the @api surface; may change without notice (ADR-127)
  */
@@ -34,51 +31,40 @@ final readonly class FalImageDownscaler implements ImageDownscalerInterface
     private const HEAVY_BYTES = 512 * 1024;
 
     public function __construct(
-        private Context $context,
+        private ImageConverterInterface $converter,
         private ?LoggerInterface $logger = null,
     ) {}
 
     public function dataUri(File $file, int $maxEdge, ?Area $crop = null): ?string
     {
-        // In a backend request core only queues the processing and scales the
-        // image when a browser asks for it. Nobody will, so it has to happen
-        // here, as ImageProcessingService does it, and the request gets its
-        // deferred processing back afterwards.
-        $previous = $this->context->hasAspect('fileProcessing') ? $this->context->getAspect('fileProcessing') : null;
-        $this->context->setAspect('fileProcessing', new FileProcessingAspect(false));
+        $options = ['maxWidth' => $maxEdge, 'maxHeight' => $maxEdge];
+        if ($crop instanceof Area) {
+            $options['crop'] = $crop;
+        }
 
         try {
-            $processed = $file->process(ProcessedFile::CONTEXT_IMAGECROPSCALEMASK, $this->configuration($file, $maxEdge, $crop));
-            // Without an image processor core keeps the original, and a processed
-            // file cannot read it when the processing folder is on another storage.
-            if ($crop instanceof Area && $processed->usesOriginalFile()) {
+            [$extension, $parameters] = $this->format($file);
+            $bytes                    = $this->converter->convert($file->getForLocalProcessing(false), $extension, $parameters, $options);
+            if ($bytes === null && $crop instanceof Area) {
                 // What an editor cut away must not leave because nothing cut it.
                 return null;
             }
 
-            $bytes = $processed->usesOriginalFile() ? $file->getContents() : $processed->getContents();
+            $bytes ??= $file->getContents();
         } catch (Throwable $exception) {
             $this->logger?->warning('An image could not be downscaled for a vision action', ['file' => $file->getUid(), 'exception' => $exception]);
 
             return null;
-        } finally {
-            if ($previous instanceof AspectInterface) {
-                $this->context->setAspect('fileProcessing', $previous);
-            } else {
-                $this->context->unsetAspect('fileProcessing');
-            }
         }
 
         return $this->encode($bytes, $maxEdge);
     }
 
     /**
-     * The parameter makes core create a file for an image within the bound too.
-     * Core turns it upright on the way, and the direction of a photo is part of
-     * the metadata that does not leave (ADR-338).
-     *
-     * The format is always named, because an installation can have core turn a
-     * JPEG into a WebP (GFX/imageFileConversionFormats).
+     * The format of the copy, and the parameters for the image processor. The
+     * parameters make core create a copy of an image within the bound too. Core
+     * turns it upright on the way, and the direction of a photo is part of the
+     * metadata that does not leave (ADR-338).
      *
      * A JPEG stays one, and WebP and AVIF become one: a photo of 100 KB in these
      * formats is a PNG of more than 1 MB. Any other heavy file becomes a JPEG
@@ -91,25 +77,19 @@ final readonly class FalImageDownscaler implements ImageDownscalerInterface
      * Gemini takes no GIF, and an animation within the bound could otherwise go
      * out at any size.
      *
-     * @return array<string, Area|int|string>
+     * @return array{'jpg'|'png', string}
      */
-    private function configuration(File $file, int $maxEdge, ?Area $crop): array
+    private function format(File $file): array
     {
-        $extension   = strtolower($file->getExtension());
-        $isJpeg      = in_array($extension, ['jpg', 'jpeg'], true);
-        $becomesJpeg = in_array($extension, ['webp', 'avif'], true)
-            || (!$isJpeg && $extension !== 'gif' && $file->getSize() > self::HEAVY_BYTES);
-        $configuration = [
-            'maxWidth'             => $maxEdge,
-            'maxHeight'            => $maxEdge,
-            'fileExtension'        => $isJpeg || $becomesJpeg ? 'jpg' : 'png',
-            'additionalParameters' => $becomesJpeg ? '-strip -background white -flatten' : '-strip',
-        ];
-        if ($crop instanceof Area) {
-            $configuration['crop'] = $crop;
+        $extension = strtolower($file->getExtension());
+        if (in_array($extension, ['jpg', 'jpeg'], true)) {
+            return ['jpg', '-strip'];
         }
 
-        return $configuration;
+        $becomesJpeg = in_array($extension, ['webp', 'avif'], true)
+            || ($extension !== 'gif' && $file->getSize() > self::HEAVY_BYTES);
+
+        return $becomesJpeg ? ['jpg', '-strip -background white -flatten'] : ['png', '-strip'];
     }
 
     /**

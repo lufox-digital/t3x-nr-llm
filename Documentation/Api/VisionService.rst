@@ -94,7 +94,8 @@ Sending a file without its metadata
 
    Makes the data URI that the methods of :php:class:`VisionService` take from an
    image of the file list. The result holds the pixels alone, without metadata such
-   as the GPS position of a photo (:ref:`ADR-338 <adr-338>`). Inject the interface.
+   as the GPS position of a photo (:ref:`ADR-338 <adr-338>`). No copy stays in the
+   installation, so each call scales the image again. Inject the interface.
 
    .. php:method:: dataUri(File $file, int $maxEdge, ?Area $crop = null)
 

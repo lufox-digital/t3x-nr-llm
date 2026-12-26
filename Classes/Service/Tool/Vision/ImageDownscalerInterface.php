@@ -16,6 +16,8 @@ use TYPO3\CMS\Core\Resource\File;
  * Makes an image fit to send to a language model: small enough (ADR-235) and
  * without its metadata, such as the GPS position of a photo (ADR-338).
  *
+ * No copy of the image stays in the installation, so each call scales it again.
+ *
  * The caller decides whether the user may read the file. This service does not.
  *
  * @api

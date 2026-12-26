@@ -9,10 +9,11 @@
 ADR-235: A vision editor action sends the image
 ================================================
 
-:Status: Accepted (what is sent of an image amended by :ref:`ADR-338 <adr-338>`)
+:Status: Accepted (what is sent of an image, and how it is scaled, amended by :ref:`ADR-338 <adr-338>`)
 :Date: 2026-11-01
 :Amended: 2026-12-26 by :ref:`ADR-338 <adr-338>` (an image leaves without its
-    metadata, also within the bound, and as a PNG or JPEG only)
+    metadata, also within the bound, and as a PNG or JPEG only; the scaled image is
+    in no public folder and is not kept)
 :Amends: :ref:`ADR-158 <adr-158>` (the catalogue reads a record for a vision action), :ref:`ADR-152 <adr-152>` (the declaration names the fields an action fills from an image)
 :Authors: Netresearch DTT GmbH
 
