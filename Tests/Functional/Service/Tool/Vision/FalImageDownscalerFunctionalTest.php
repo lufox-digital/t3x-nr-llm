@@ -122,7 +122,7 @@ final class FalImageDownscalerFunctionalTest extends AbstractFunctionalTestCase
         self::assertSame(32, $size[0]);
         self::assertSame(20, $size[1]);
 
-        // The request keeps its deferred processing.
-        self::assertTrue($this->getService(Context::class)->getPropertyFromAspect('fileProcessing', 'deferProcessing', true));
+        // The request keeps its deferred processing: no setting stays behind.
+        self::assertFalse($this->getService(Context::class)->hasAspect('fileProcessing'));
     }
 }

@@ -24,6 +24,9 @@ final readonly class ImagePixels
 
     private const PNG_CHUNKS = ['IHDR', 'PLTE', 'tRNS', 'IDAT', 'IEND'];
 
+    /** The chunks of a fixed length: more bytes in them draw nothing. */
+    private const PNG_LENGTHS = ['IHDR' => 13, 'IEND' => 0];
+
     private const JPEG_START = "\xFF\xD8";
 
     private const JPEG_END = "\xFF\xD9";
@@ -32,7 +35,7 @@ final readonly class ImagePixels
 
     /**
      * The bytes of a PNG or JPEG file without anything that does not draw the
-     * image, or null for every other format.
+     * image, or null for every other format and for a broken file.
      */
     public static function of(string $bytes): ?string
     {
@@ -45,23 +48,35 @@ final readonly class ImagePixels
 
     /**
      * A PNG is a list of chunks: four bytes with the length of the data, four
-     * with the name, the data, and four with a checksum.
+     * with the name, the data, and four with a checksum. A file that breaks this
+     * order is refused: its bytes cannot be told apart.
      */
-    private static function png(string $bytes): string
+    private static function png(string $bytes): ?string
     {
-        $pixels = self::PNG_SIGNATURE;
-        $offset = strlen($pixels);
-        do {
-            $length = 12 + self::number(substr($bytes, $offset, 4));
+        $pixels  = self::PNG_SIGNATURE;
+        $offset  = strlen($pixels);
+        $hasData = false;
+        while ($offset + 12 <= strlen($bytes)) {
+            $length = self::number(substr($bytes, $offset, 4));
             $name   = substr($bytes, $offset + 4, 4);
-            if (in_array($name, self::PNG_CHUNKS, true)) {
-                $pixels .= substr($bytes, $offset, $length);
+            $end    = $offset + 12 + $length;
+            if ($length !== (self::PNG_LENGTHS[$name] ?? $length)) {
+                return null;
             }
 
-            $offset += $length;
-        } while ($name !== 'IEND' && $offset < strlen($bytes));
+            if (in_array($name, self::PNG_CHUNKS, true)) {
+                $pixels .= substr($bytes, $offset, $end - $offset);
+            }
 
-        return $pixels;
+            $hasData = $hasData || $name === 'IDAT';
+            if ($name === 'IEND') {
+                return $hasData ? $pixels : null;
+            }
+
+            $offset = $end;
+        }
+
+        return null;
     }
 
     /**
@@ -76,19 +91,16 @@ final readonly class ImagePixels
         $offset  = strlen($pixels);
         $hasScan = false;
         while (substr($bytes, $offset, 1) === "\xFF") {
-            $kind = ord(substr($bytes, $offset + 1, 1));
-            if ($kind === 0xFF) {
-                // A segment may have any number of FF in front of it.
-                ++$offset;
-
-                continue;
-            }
-
-            if (str_starts_with(substr($bytes, $offset, 2), self::JPEG_END)) {
+            // A segment may have any number of FF in front of it.
+            $offset += strspn($bytes, "\xFF", $offset) - 1;
+            $mark = substr($bytes, $offset, 2);
+            if ($mark === "\xFF" || $mark === self::JPEG_END) {
                 break;
             }
 
-            $end = $offset + 2 + max(2, self::number(substr($bytes, $offset + 2, 2)));
+            $kind   = ord($mark[1]);
+            $length = max(2, self::number(substr($bytes, $offset + 2, 2)));
+            $end    = $offset + 2 + $length;
             if ($kind === self::JPEG_SCAN) {
                 $hasScan = true;
                 $end     = preg_match('/\xFF[^\x00\xD0-\xD7\xFF]/', $bytes, $next, PREG_OFFSET_CAPTURE, min($end, strlen($bytes))) === 1
@@ -96,7 +108,7 @@ final readonly class ImagePixels
                     : strlen($bytes);
             }
 
-            if (self::drawsJpeg($kind, substr($bytes, $offset + 4, 5))) {
+            if (self::drawsJpeg($kind, $length, substr($bytes, $offset + 4, 5))) {
                 $pixels .= substr($bytes, $offset, $end - $offset);
             }
 
@@ -108,13 +120,14 @@ final readonly class ImagePixels
 
     /**
      * Frame, tables and scans, plus the segment of Adobe that says how the
-     * colours are stored: without it a CMYK image has inverted colours.
+     * colours are stored: without it a CMYK image has inverted colours. That
+     * segment has a fixed length, and a longer one holds something else.
      */
-    private static function drawsJpeg(int $kind, string $data): bool
+    private static function drawsJpeg(int $kind, int $length, string $data): bool
     {
         return ($kind >= 0xC0 && $kind <= 0xCF)
             || in_array($kind, [self::JPEG_SCAN, 0xDB, 0xDC, 0xDD], true)
-            || ($kind === 0xEE && $data === 'Adobe');
+            || ($kind === 0xEE && $length === 14 && $data === 'Adobe');
     }
 
     private static function number(string $bytes): int

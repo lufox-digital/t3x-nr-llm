@@ -82,3 +82,27 @@ VisionService
       :param VisionOptions|null $options: Vision options
       :returns: VisionResponse Complete response with usage data
       :throws: InvalidArgumentException If image URL is invalid
+
+.. _api-image-downscaler:
+
+Sending a file without its metadata
+===================================
+
+.. php:namespace:: Netresearch\NrLlm\Service\Tool\Vision
+
+.. php:interface:: ImageDownscalerInterface
+
+   Makes the data URI that the methods of :php:class:`VisionService` take from an
+   image of the file list. The result holds the pixels alone, without metadata such
+   as the GPS position of a photo (:ref:`ADR-338 <adr-338>`). Inject the interface.
+
+   .. php:method:: dataUri(File $file, int $maxEdge, ?Area $crop = null)
+
+      Check before the call that the user may read the file.
+
+      :param File $file: The image
+      :param int $maxEdge: The longest edge of the result in pixels
+      :param Area|null $crop: The part of the image to send, in pixels of the file
+      :returntype: string|null
+      :returns: A PNG or JPEG as data URI, or null when the image cannot be
+         brought to this size and format. Do not send the file itself then.

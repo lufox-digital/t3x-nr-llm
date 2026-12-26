@@ -38,7 +38,7 @@ a PNG or JPEG file that draw the image and leaves out the rest: of a PNG the hea
 the palette, the transparency, the image data and the end; of a JPEG the frame, the
 tables, the scans and the segment of Adobe that says how colours are stored. A kind
 of metadata that nobody thought of is left out too, and so is anything behind the end
-of the image.
+of the image. A broken file is not sent.
 
 **The check stands behind the processing.** :php:`FalImageDownscaler` cuts and
 measures the bytes it got, whoever made them: GraphicsMagick, ImageMagick, a
@@ -46,9 +46,11 @@ processor of another extension, or core that handed back the original because no
 processor is installed.
 
 **Core creates a file for each image**, because it turns a photo upright on the way,
-and the direction of a photo is metadata too. A JPEG stays one, and any other format
-becomes a PNG. A file over 512 KiB that is no JPEG becomes one, on a white
-background: a JPEG has no transparency, and a black logo would stand on black.
+and the direction of a photo is metadata too. A JPEG stays one. WebP and AVIF become a
+JPEG, because a photo of 100 KB in these formats is a PNG of more than 1 MB. Any
+other file over 512 KiB becomes a JPEG too, except a GIF. The background is white then:
+a JPEG has no transparency, and a black logo would stand on black. Everything else
+becomes a PNG.
 
 **Other extensions may rely on it.** :php:`ImageDownscalerInterface` is marked
 ``@api`` and takes a crop area. The caller decides whether the user may read the
@@ -62,10 +64,14 @@ Consequences
 
 ●  One place removes metadata for every extension that uses the interface.
 
-◐  AVIF, and WebP on every provider, are sent as PNG when the processor can read them.
+◐  WebP reaches the model as a JPEG, and so does AVIF for a caller that allows it. A
+   white drawing on a transparent WebP cannot be seen on the white background.
 
-◑  Colour profiles are left out. The processor converts to sRGB first; without a
-   processor the colours of a photo with another profile are slightly off.
+◑  WebP is not sent without an image processor. It left as the original file before,
+   with its metadata.
+
+◑  Colour profiles are left out, and core does not convert the colours. The colours
+   of a photo with another profile than sRGB are slightly off.
 
 ◑  Without a processor a photo that needs turning is sent as it was stored, because
    the note about its direction is left out. An image with a crop area is not sent
@@ -79,9 +85,8 @@ provider reads natively are not touched by this record.
 Alternatives considered
 =======================
 
-**The library fileeye/pel.** It reads and writes Exif data of JPEG and TIFF files. It
-knows no PNG texts, no XMP and no data behind the end of an image, so the gap would
-stay open for those.
+**The library fileeye/pel.** It reads and writes Exif data of JPEG and TIFF files. A PNG
+file would need code of our own all the same.
 
 **Drawing the image again with GD.** The result holds pixels only. GD is a suggestion
 of core and not a requirement, and an installation without it would send no image.

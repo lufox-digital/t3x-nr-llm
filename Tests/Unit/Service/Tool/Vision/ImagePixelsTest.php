@@ -61,6 +61,7 @@ final class ImagePixelsTest extends TestCase
         yield 'a PNG with a GPS position as text and as Exif data' => [ImageFilesWithMetadata::png()];
         yield 'a PNG with data behind its end' => [ImageFilesWithMetadata::png() . pack('N', 7) . 'IDATTestCam' . pack('N', 0)];
         yield 'a JPEG with a film behind its end' => [ImageFilesWithMetadata::jpeg() . 'ftypmp42 TestCam'];
+        yield 'a JPEG with bytes like a scan behind its end' => [ImageFilesWithMetadata::jpeg() . "\0\2\xFF\xDA\0\2TestCam"];
     }
 
     #[Test]
@@ -72,6 +73,59 @@ final class ImagePixelsTest extends TestCase
         self::assertSame(
             "\xFF\xD8" . self::ADOBE . self::TABLE . self::FRAME . self::SCAN . self::TABLE . self::SCAN . "\xFF\xD9",
             ImagePixels::of("\xFF\xD8" . $preview . $comment . self::ADOBE . "\xFF\xFF" . self::TABLE . self::FRAME . self::SCAN . $comment . self::TABLE . self::SCAN . "\xFF\xD9" . $comment),
+        );
+    }
+
+    #[Test]
+    #[DataProvider('segmentsThatDrawNothing')]
+    public function everyOtherSegmentOfAJpegGoes(string $segment): void
+    {
+        self::assertSame(
+            "\xFF\xD8" . self::TABLE . self::FRAME . self::SCAN . "\xFF\xD9",
+            ImagePixels::of("\xFF\xD8" . $segment . self::TABLE . self::FRAME . $segment . self::SCAN . "\xFF\xD9"),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function segmentsThatDrawNothing(): iterable
+    {
+        foreach (range(0xE0, 0xEF) as $kind) {
+            yield sprintf('application segment %X', $kind) => ["\xFF" . chr($kind) . "\x00\x09TestCam"];
+        }
+
+        yield 'a comment' => ["\xFF\xFE\x00\x09TestCam"];
+        yield 'another segment of the length of the one of Adobe' => ["\xFF\xEE\x00\x0ETestCam12345"];
+        yield 'a segment of Adobe that is longer than the format says' => ["\xFF\xEE\x00\x15Adobe1234567TestCam"];
+    }
+
+    /**
+     * The interval of the restart marks changes how the scan is read.
+     */
+    #[Test]
+    public function aJpegKeepsItsRestartInterval(): void
+    {
+        $file = "\xFF\xD8" . self::TABLE . self::FRAME . "\xFF\xDD\x00\x04\x00\x01" . self::SCAN . "\xFF\xD9";
+
+        self::assertSame($file, ImagePixels::of($file));
+    }
+
+    #[Test]
+    public function aPngKeepsHeaderPaletteTransparencyAndData(): void
+    {
+        $others = '';
+        foreach (['tEXt', 'zTXt', 'iTXt', 'eXIf', 'iCCP', 'tIME', 'gAMA', 'pHYs', 'caBX', 'acTL', 'fcTL', 'fdAT'] as $name) {
+            $others .= self::chunk($name, 'TestCam');
+        }
+
+        $header = self::chunk('IHDR', str_repeat('h', 13));
+        $data   = self::chunk('IDAT', 'data');
+        $end    = self::chunk('IEND', '');
+
+        self::assertSame(
+            "\x89PNG\r\n\x1a\n" . $header . self::chunk('PLTE', 'ppp') . self::chunk('tRNS', 't') . $data . $data . $end,
+            ImagePixels::of("\x89PNG\r\n\x1a\n" . $header . $others . self::chunk('PLTE', 'ppp') . self::chunk('tRNS', 't') . $data . $others . $data . $others . $end . $others),
         );
     }
 
@@ -92,15 +146,33 @@ final class ImagePixelsTest extends TestCase
         yield 'a WebP' => ['RIFF' . pack('V', 4) . 'WEBP'];
         yield 'a JPEG that ends before its pixels' => ["\xFF\xD8" . self::TABLE . self::FRAME];
         yield 'the start of a JPEG alone' => ["\xFF\xD8"];
+        yield 'a JPEG that ends in a mark' => ["\xFF\xD8\xFF"];
+
+        $signature = "\x89PNG\r\n\x1a\n";
+        $header    = self::chunk('IHDR', str_repeat('h', 13));
+        $data      = self::chunk('IDAT', 'data');
+        yield 'a PNG without pixels' => [$signature . $header . self::chunk('IEND', '')];
+        yield 'a PNG without an end' => [$signature . $header . $data];
+        yield 'a PNG with a chunk that is longer than the file' => [$signature . $header . "\xFF\xFF\xFF\xFFIDATdata" . self::chunk('tEXt', 'TestCam') . self::chunk('IEND', '')];
+        yield 'a PNG with a text in its header' => [$signature . self::chunk('IHDR', str_repeat('h', 13) . 'TestCam') . $data . self::chunk('IEND', '')];
+        yield 'a PNG with a text in its end' => [$signature . $header . $data . self::chunk('IEND', 'TestCam')];
+    }
+
+    private static function chunk(string $name, string $data): string
+    {
+        return pack('N', strlen($data)) . $name . $data . pack('N', crc32($name . $data));
     }
 
     /**
+     * The colours with their transparency, also of an image with a palette.
+     *
      * @return list<int|false>
      */
     private function colours(string $bytes): array
     {
         $image = imagecreatefromstring($bytes);
         self::assertNotFalse($image);
+        imagepalettetotruecolor($image);
         $colours = [];
         for ($y = 0; $y < imagesy($image); ++$y) {
             for ($x = 0; $x < imagesx($image); ++$x) {

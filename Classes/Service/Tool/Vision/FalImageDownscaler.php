@@ -30,7 +30,7 @@ use TYPO3\CMS\Core\Resource\ProcessedFile;
  */
 final readonly class FalImageDownscaler implements ImageDownscalerInterface
 {
-    /** What a file may weigh and still leave as it is. */
+    /** What a file may weigh and still become a PNG. */
     private const HEAVY_BYTES = 512 * 1024;
 
     public function __construct(
@@ -77,31 +77,34 @@ final readonly class FalImageDownscaler implements ImageDownscalerInterface
      * Core turns it upright on the way, and the direction of a photo is part of
      * the metadata that does not leave (ADR-338).
      *
-     * A JPEG stays one. Any other format becomes a PNG, a GIF with its first
-     * frame: Gemini takes no GIF, and an animation within the bound could
-     * otherwise go out at any size.
+     * The format is always named, because an installation can have core turn a
+     * JPEG into a WebP (GFX/imageFileConversionFormats).
      *
-     * A heavy file becomes a JPEG. The bound is on the edge, and a PNG within it
-     * can hold any number of bytes. Those bytes stay in the run until its card is
-     * decided, and the inbox loads every waiting run. A JPEG has no transparency,
-     * and without a background a black logo would stand on black.
+     * A JPEG stays one, and WebP and AVIF become one: a photo of 100 KB in these
+     * formats is a PNG of more than 1 MB. Any other heavy file becomes a JPEG
+     * too. The bound is on the edge, and a PNG within it can hold any number of
+     * bytes. Those bytes stay in the run until its card is decided, and the inbox
+     * loads every waiting run. A JPEG has no transparency, and without a
+     * background a black logo would stand on black.
+     *
+     * Everything else becomes a PNG, a GIF of any weight with its first frame:
+     * Gemini takes no GIF, and an animation within the bound could otherwise go
+     * out at any size.
      *
      * @return array<string, Area|int|string>
      */
     private function configuration(File $file, int $maxEdge, ?Area $crop): array
     {
-        $extension     = strtolower($file->getExtension());
-        $isJpeg        = in_array($extension, ['jpg', 'jpeg'], true);
-        $becomesJpeg   = !$isJpeg && $extension !== 'gif' && $file->getSize() > self::HEAVY_BYTES;
+        $extension   = strtolower($file->getExtension());
+        $isJpeg      = in_array($extension, ['jpg', 'jpeg'], true);
+        $becomesJpeg = in_array($extension, ['webp', 'avif'], true)
+            || (!$isJpeg && $extension !== 'gif' && $file->getSize() > self::HEAVY_BYTES);
         $configuration = [
             'maxWidth'             => $maxEdge,
             'maxHeight'            => $maxEdge,
+            'fileExtension'        => $isJpeg || $becomesJpeg ? 'jpg' : 'png',
             'additionalParameters' => $becomesJpeg ? '-strip -background white -flatten' : '-strip',
         ];
-        if (!$isJpeg) {
-            $configuration['fileExtension'] = $becomesJpeg ? 'jpg' : 'png';
-        }
-
         if ($crop instanceof Area) {
             $configuration['crop'] = $crop;
         }

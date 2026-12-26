@@ -92,7 +92,7 @@ final class FalImageDownscalerTest extends TestCase
         $file->method('getExtension')->willReturn('jpg');
         $file->expects(self::once())
             ->method('process')
-            ->with(ProcessedFile::CONTEXT_IMAGECROPSCALEMASK, ['maxWidth' => 8, 'maxHeight' => 8, 'additionalParameters' => '-strip', 'crop' => $crop])
+            ->with(ProcessedFile::CONTEXT_IMAGECROPSCALEMASK, ['maxWidth' => 8, 'maxHeight' => 8, 'fileExtension' => 'jpg', 'additionalParameters' => '-strip', 'crop' => $crop])
             ->willReturn($processed);
 
         self::assertNotNull((new FalImageDownscaler(new Context()))->dataUri($file, 8, $crop));
@@ -143,10 +143,11 @@ final class FalImageDownscalerTest extends TestCase
     }
 
     #[Test]
-    #[TestWith(['GIF'])]
-    #[TestWith(['webp'])]
-    #[TestWith(['avif'])]
-    public function anotherFormatIsAskedForAsAPng(string $extension): void
+    #[TestWith(['GIF', '-strip', 'png'])]
+    #[TestWith(['svg', '-strip', 'png'])]
+    #[TestWith(['webp', '-strip -background white -flatten', 'jpg'])]
+    #[TestWith(['avif', '-strip -background white -flatten', 'jpg'])]
+    public function anotherFormatIsAskedForAsAFormatEveryModelTakes(string $extension, string $parameters, string $format): void
     {
         $processed = self::createStub(ProcessedFile::class);
         $processed->method('getContents')->willReturn($this->png(8, 8));
@@ -155,7 +156,7 @@ final class FalImageDownscalerTest extends TestCase
         $file->method('getExtension')->willReturn($extension);
         $file->expects(self::once())
             ->method('process')
-            ->with(ProcessedFile::CONTEXT_IMAGECROPSCALEMASK, ['maxWidth' => 8, 'maxHeight' => 8, 'additionalParameters' => '-strip', 'fileExtension' => 'png'])
+            ->with(ProcessedFile::CONTEXT_IMAGECROPSCALEMASK, ['maxWidth' => 8, 'maxHeight' => 8, 'fileExtension' => $format, 'additionalParameters' => $parameters])
             ->willReturn($processed);
 
         self::assertNotNull((new FalImageDownscaler(new Context()))->dataUri($file, 8));
@@ -181,7 +182,7 @@ final class FalImageDownscalerTest extends TestCase
     #[Test]
     public function aFileOfTheLimitAndAHeavyJpegKeepTheirFormat(): void
     {
-        foreach ([['png', 512 * 1024, ['fileExtension' => 'png']], ['JPG', 900 * 1024, []]] as [$extension, $size, $format]) {
+        foreach ([['png', 512 * 1024, ['fileExtension' => 'png']], ['JPG', 900 * 1024, ['fileExtension' => 'jpg']], ['jpeg', 1024, ['fileExtension' => 'jpg']], ['gif', 900 * 1024, ['fileExtension' => 'png']]] as [$extension, $size, $format]) {
             $processed = self::createStub(ProcessedFile::class);
             $processed->method('getContents')->willReturn($this->png(8, 8));
 
@@ -253,7 +254,12 @@ final class FalImageDownscalerTest extends TestCase
      */
     private function png(int $width, int $height): string
     {
-        return "\x89PNG\r\n\x1a\n" . pack('N', 13) . 'IHDR' . pack('N', $width) . pack('N', $height)
-            . "\x08\x02\x00\x00\x00" . pack('N', 0);
+        $file = "\x89PNG\r\n\x1a\n";
+        $rows = (string) gzcompress(str_repeat("\0" . str_repeat("\x80", 3 * $width), $height));
+        foreach (['IHDR' => pack('NN', $width, $height) . "\x08\x02\x00\x00\x00", 'IDAT' => $rows, 'IEND' => ''] as $name => $data) {
+            $file .= pack('N', strlen($data)) . $name . $data . pack('N', crc32($name . $data));
+        }
+
+        return $file;
     }
 }
