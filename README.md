@@ -224,7 +224,7 @@ available models, and generates a ready-to-use configuration. Paste your API key
 
 | Extension | What it does | nr-llm services used |
 |---|---|---|
-| [t3x-cowriter](https://github.com/lufox-digital/t3x-cowriter) | AI writing assistant in CKEditor 5 | `TranslationServiceInterface`, `VisionServiceInterface`, tools, chat options |
+| [t3x-cowriter](https://github.com/lufox-digital/t3x-cowriter) | Writing, revising and translating content with AI, and suggestions for titles, URLs, SEO and social media texts | `TranslationServiceInterface`, `VisionServiceInterface`, tools, chat options |
 | [t3x-nr-mcp-agent](https://github.com/lufox-digital/t3x-nr-mcp-agent) | AI chat in the TYPO3 backend, with tool use and human approval — a proof of concept, by its own README | `AgentRuntimeInterface`, `AgentRunRequest`/`AgentRunResult`, `ApprovalDecision`, the approval inbox |
 | [t3x-nr-repurpose](https://github.com/lufox-digital/t3x-nr-repurpose) | Turns one piece of content into briefs, podcasts, diagrams and story slides | `CompletionServiceInterface`, `VisionServiceInterface`, image and speech services, configuration presets |
 | [nr-landingpage](https://github.com/lufox-digital/nr-landingpage) | Generates landing pages from a template and a briefing | `CompletionServiceInterface`, image service, `LlmServiceManagerInterface` |
