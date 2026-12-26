@@ -244,6 +244,11 @@ send the image of the file to the model (:ref:`ADR-235 <adr-235>`). The settings
    image processor was broken stays unavailable until the processed files are
    cleared in :guilabel:`Admin Tools > Maintenance`.
 
+   An image that is within this size is sent as the original file, with all data
+   embedded in it, for example the place and time of a photo. Two kinds of files
+   are converted at any size: a GIF becomes a PNG, and any other file over
+   512 KiB that is no JPEG becomes a JPEG.
+
 .. confval:: vision.excludedFolders
    :name: vision-excludedFolders
    :type: string

@@ -1,0 +1,1 @@
+- The manual and the setting `vision.maxImageEdge` say which image a model receives. An editor action sends a large image as a downscaled copy and a small one as the original file, with all data embedded in it, for example the place and time of a photo. An image of an A2A client is sent as the client sent it.

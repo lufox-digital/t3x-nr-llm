@@ -68,8 +68,9 @@ Metadata field writers
    re-synchronise, which the tool reports rather than repairs.
 
 ``set_file_alternative_text``
-   Started from the Editor Action Center, the run sends a downscaled copy of the
-   image to the model (:ref:`configuration-vision`).
+   Started from the Editor Action Center, the run sends the image to the model:
+   a large one as a downscaled copy, a small one as the original file
+   (:ref:`configuration-vision`).
 
    Sets the alternative text (``sys_file_metadata.alternative``) of one managed
    file, identified by its ``sys_file`` uid — the accessibility gap an editor
@@ -132,8 +133,9 @@ Metadata field writers
    Sets the categories (``sys_file_metadata.categories``) of one managed file,
    identified by its ``sys_file`` uid, choosing only from existing categories
    (:ref:`ADR-268 <adr-268>`). Started from the Editor Action Center, the run
-   sends a downscaled copy of the image and the list of categories the model
-   may choose from (:ref:`configuration-vision`).
+   sends the image and the list of categories the model may choose from. A large
+   image is sent as a downscaled copy, a small one as the original file
+   (:ref:`configuration-vision`).
 
    The list is the categories below the root an administrator names in
    ``vision.categories.rootUid``: live, not hidden, in the default language,
