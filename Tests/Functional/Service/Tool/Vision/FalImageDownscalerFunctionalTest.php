@@ -159,6 +159,43 @@ final class FalImageDownscalerFunctionalTest extends AbstractFunctionalTestCase
     }
 
     /**
+     * An administrator can switch off GFX/processor_allowFrameSelection.
+     * ImageMagick then writes a file for each frame, next to the one that is
+     * read and deleted. A script stands in for it, so that this runs everywhere.
+     */
+    #[Test]
+    public function anAnimationLeavesNoFrameBehind(): void
+    {
+        $program = Environment::getVarPath() . '/image-processor/convert';
+        self::assertTrue(mkdir(dirname($program), 0o775, true));
+        self::assertNotFalse(file_put_contents(dirname($program) . '/frame.png', $this->halfRedHalfBlue()));
+        self::assertNotFalse(file_put_contents($program, <<<'SH'
+            #!/bin/sh
+            frame="$(dirname "$0")/frame.png"
+            for output; do :; done
+            case "$*" in
+                *'[0]'*) cp "$frame" "$output" ;;
+                *) cp "$frame" "${output%.png}-0.png"; cp "$frame" "${output%.png}-1.png" ;;
+            esac
+            SH));
+        self::assertTrue(chmod($program, 0o755));
+        $this->useTheImageProcessor('ImageMagick', dirname($program) . '/');
+        // @phpstan-ignore-next-line $GLOBALS access returns mixed at each nesting level
+        $GLOBALS['TYPO3_CONF_VARS']['GFX']['processor_allowFrameSelection'] = false;
+
+        $image = imagecreatetruecolor(320, 200);
+        self::assertNotFalse($image);
+        ob_start();
+        imagegif($image);
+        $file   = $this->fileWith('vision-animation.gif', (string) ob_get_clean());
+        $before = $this->filesOfTheInstallation();
+
+        self::assertNotNull($this->downscaler()->dataUri($file, 320));
+
+        self::assertSame($before, $this->filesOfTheInstallation());
+    }
+
+    /**
      * The private file goes when the image processor fails too.
      */
     #[Test]
@@ -244,12 +281,7 @@ final class FalImageDownscalerFunctionalTest extends AbstractFunctionalTestCase
     {
         foreach (['GraphicsMagick' => 'gm', 'ImageMagick' => 'convert'] as $processor => $program) {
             if (is_executable('/usr/bin/' . $program)) {
-                // @phpstan-ignore-next-line $GLOBALS access returns mixed at each nesting level
-                $GLOBALS['TYPO3_CONF_VARS']['GFX']['processor_enabled'] = true;
-                // @phpstan-ignore-next-line $GLOBALS access returns mixed at each nesting level
-                $GLOBALS['TYPO3_CONF_VARS']['GFX']['processor'] = $processor;
-                // @phpstan-ignore-next-line $GLOBALS access returns mixed at each nesting level
-                $GLOBALS['TYPO3_CONF_VARS']['GFX']['processor_path'] = '/usr/bin/';
+                $this->useTheImageProcessor($processor, '/usr/bin/');
 
                 return;
             }
@@ -260,5 +292,15 @@ final class FalImageDownscalerFunctionalTest extends AbstractFunctionalTestCase
         }
 
         self::markTestSkipped('Neither GraphicsMagick nor ImageMagick is installed.');
+    }
+
+    private function useTheImageProcessor(string $processor, string $path): void
+    {
+        // @phpstan-ignore-next-line $GLOBALS access returns mixed at each nesting level
+        $GLOBALS['TYPO3_CONF_VARS']['GFX']['processor_enabled'] = true;
+        // @phpstan-ignore-next-line $GLOBALS access returns mixed at each nesting level
+        $GLOBALS['TYPO3_CONF_VARS']['GFX']['processor'] = $processor;
+        // @phpstan-ignore-next-line $GLOBALS access returns mixed at each nesting level
+        $GLOBALS['TYPO3_CONF_VARS']['GFX']['processor_path'] = $path;
     }
 }

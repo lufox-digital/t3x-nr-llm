@@ -34,6 +34,9 @@ final readonly class PrivateImageConverter implements ImageConverterInterface
                 parent::__construct();
                 // An image that core made of the same file must not be taken for ours.
                 $this->dontCheckForExistingTempFile = true;
+                // Without it ImageMagick writes a file for each frame of an animation,
+                // and none of them has the name of the target.
+                $this->addFrameSelection = true;
             }
 
             /**

@@ -79,12 +79,20 @@ Consequences
    the next call. Core remembered the failed attempt before.
 
 ◑  Each call scales the image again. With GraphicsMagick, 450 conversions of 150 images
-   took 57 ms each on average, measured on 2026-12-26.
+   took 57 ms each on average, and a photo of 12 megapixels took 0.3 seconds, measured
+   on 2026-12-26.
 
-◑  A processor that another extension registers for file processing is not asked.
+◑  A processor that another extension registers for file processing is not asked, and a
+   class that replaces core's :php:`GraphicalFunctions` is not used.
+
+◑  Copies that earlier versions made stay in ``fileadmin/_processed_/`` until an
+   administrator clears the processed files in
+   :guilabel:`Admin Tools > Maintenance > Remove Temporary Assets`.
 
 ✕  When the PHP process is killed while it converts, the copy stays in
-   ``var/transient``. It is not public there, and nothing removes it by itself.
+   ``var/transient``, and nothing removes it by itself. The folder is not public when it
+   is outside of the document root, or when the web server blocks ``typo3temp/var`` as
+   TYPO3 asks for.
 
 ◐  WebP reaches the model as a JPEG, and so does AVIF for a caller that allows it. A
    white drawing on a transparent WebP cannot be seen on the white background.
