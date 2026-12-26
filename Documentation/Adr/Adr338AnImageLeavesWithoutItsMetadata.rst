@@ -68,7 +68,8 @@ Consequences
    processor the colours of a photo with another profile are slightly off.
 
 ◑  Without a processor a photo that needs turning is sent as it was stored, because
-   the note about its direction is left out.
+   the note about its direction is left out. An image with a crop area is not sent
+   then, because nothing cuts away the rest.
 
 ✕  The two formats are taken apart by about 60 lines of our own.
 

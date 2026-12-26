@@ -30,7 +30,8 @@ interface ImageDownscalerInterface
      * The result is a PNG or a JPEG that holds the pixels alone, whatever the
      * size and the format of the file.
      *
-     * @param Area|null $crop the part of the image to send, in pixels of the file
+     * @param Area|null $crop the part of the image to send, in pixels of the file; null
+     *                        comes back when no image processor can cut it out
      */
     public function dataUri(File $file, int $maxEdge, ?Area $crop = null): ?string;
 }

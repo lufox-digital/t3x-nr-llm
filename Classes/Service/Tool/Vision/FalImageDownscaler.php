@@ -11,6 +11,7 @@ namespace Netresearch\NrLlm\Service\Tool\Vision;
 
 use Psr\Log\LoggerInterface;
 use Throwable;
+use TYPO3\CMS\Core\Context\AspectInterface;
 use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Context\FileProcessingAspect;
 use TYPO3\CMS\Core\Imaging\ImageManipulation\Area;
@@ -43,20 +44,29 @@ final readonly class FalImageDownscaler implements ImageDownscalerInterface
         // image when a browser asks for it. Nobody will, so it has to happen
         // here, as ImageProcessingService does it, and the request gets its
         // deferred processing back afterwards.
-        $previous = $this->context->hasAspect('fileProcessing') ? $this->context->getAspect('fileProcessing') : new FileProcessingAspect();
+        $previous = $this->context->hasAspect('fileProcessing') ? $this->context->getAspect('fileProcessing') : null;
         $this->context->setAspect('fileProcessing', new FileProcessingAspect(false));
 
         try {
             $processed = $file->process(ProcessedFile::CONTEXT_IMAGECROPSCALEMASK, $this->configuration($file, $maxEdge, $crop));
             // Without an image processor core keeps the original, and a processed
             // file cannot read it when the processing folder is on another storage.
+            if ($crop instanceof Area && $processed->usesOriginalFile()) {
+                // What an editor cut away must not leave because nothing cut it.
+                return null;
+            }
+
             $bytes = $processed->usesOriginalFile() ? $file->getContents() : $processed->getContents();
         } catch (Throwable $exception) {
             $this->logger?->warning('An image could not be downscaled for a vision action', ['file' => $file->getUid(), 'exception' => $exception]);
 
             return null;
         } finally {
-            $this->context->setAspect('fileProcessing', $previous);
+            if ($previous instanceof AspectInterface) {
+                $this->context->setAspect('fileProcessing', $previous);
+            } else {
+                $this->context->unsetAspect('fileProcessing');
+            }
         }
 
         return $this->encode($bytes, $maxEdge);

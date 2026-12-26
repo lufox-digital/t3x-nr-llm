@@ -18,6 +18,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use TYPO3\CMS\Core\Context\Context;
+use TYPO3\CMS\Core\Context\FileProcessingAspect;
 use TYPO3\CMS\Core\Imaging\ImageManipulation\Area;
 use TYPO3\CMS\Core\Resource\File;
 use TYPO3\CMS\Core\Resource\ProcessedFile;
@@ -201,6 +202,41 @@ final class FalImageDownscalerTest extends TestCase
     {
         self::assertNull((new FalImageDownscaler(new Context()))->encode('GIF89a' . pack('v', 8) . pack('v', 8) . str_repeat("\0", 8), 10));
         self::assertNull((new FalImageDownscaler(new Context()))->encode(base64_decode('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', true), 10));
+    }
+
+    /**
+     * What an editor cut away must not leave because no processor cut it.
+     */
+    #[Test]
+    public function anOriginalInPlaceOfACropIsNotSent(): void
+    {
+        $processed = self::createStub(ProcessedFile::class);
+        $processed->method('usesOriginalFile')->willReturn(true);
+        $file = self::createStub(File::class);
+        $file->method('process')->willReturn($processed);
+        $file->method('getContents')->willReturn($this->png(8, 8));
+
+        self::assertNotNull((new FalImageDownscaler(new Context()))->dataUri($file, 8));
+        self::assertNull((new FalImageDownscaler(new Context()))->dataUri($file, 8, new Area(0.0, 0.0, 4.0, 4.0)));
+    }
+
+    /**
+     * The request gets back what it had, also when that was nothing.
+     */
+    #[Test]
+    public function theSettingOfTheRequestIsRestored(): void
+    {
+        $file = self::createStub(File::class);
+        $file->method('process')->willThrowException(new RuntimeException('no imagemagick', 1798000014));
+
+        $context = new Context();
+        (new FalImageDownscaler($context))->dataUri($file, 8);
+        self::assertFalse($context->hasAspect('fileProcessing'));
+
+        $setting = new FileProcessingAspect(true);
+        $context->setAspect('fileProcessing', $setting);
+        (new FalImageDownscaler($context))->dataUri($file, 8);
+        self::assertSame($setting, $context->getAspect('fileProcessing'));
     }
 
     #[Test]
