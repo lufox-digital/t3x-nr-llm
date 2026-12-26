@@ -13,8 +13,8 @@
     "Was dokumentiert, aber noch nicht veröffentlicht ist, fehlt hier oder ist als laufende Arbeit gekennzeichnet. Die verlinkten Quellen sind englischsprachig."
   ],
   "asOfLabel": "Stand:",
-  "asOf": "2026-11-18",
-  "asOfText": "18. November 2026",
+  "asOf": "2026-12-26",
+  "asOfText": "26. Dezember 2026",
   "columns": {"capability": "Fähigkeit", "origin": "Herkunft und Baustein", "detail": "Was sie bietet"},
   "limitLabel": "Grenzen",
   "sourcesLabel": "Quellen",
@@ -191,7 +191,7 @@
       "intro": "Lufox-Extensions, die nr-llm für konkrete redaktionelle Aufgaben und für die Website nutzen, sowie die Anbindung von KI-Extensions aus der Community.",
       "rows": [
         {"capability": "Schreibassistenz im Editor", "origin": ["nr"], "component": "Cowriter",
-         "detail": "Ein Assistent im CKEditor, der Texte verbessert, zusammenfasst, erweitert, korrigiert und übersetzt. Er schlägt Seitenfelder vor, auch SEO- und Social-Texte, und erzeugt Alt-Texte. Auf Wunsch erzeugt er außerdem Bilder und Zielgruppenvarianten.",
+         "detail": "Hilft der Redaktion, Inhalte im CKEditor zu schreiben, zu überarbeiten und zu übersetzen, und schlägt Seitentitel, URLs, SEO- und Social-Media-Texte vor. Auf Wunsch erzeugt er außerdem Bilder, macht aus einem langen Text Tabs oder ein Akkordeon und legt Zielgruppenvarianten an.",
          "sources": [{"label": "Cowriter auf GitHub", "href": "https://github.com/lufox-digital/t3x-cowriter"}]},
         {"capability": "KI-Chat im Backend", "origin": ["nr"], "component": "nr-mcp-agent (Proof of Concept)",
          "detail": "Ein Backend-Chat auf der Agent Runtime von nr-llm mit gespeicherten Gesprächen, den Werkzeugen von nr-llm, Hintergrundverarbeitung und geführten Abläufen, etwa zum Nachtragen fehlender Alt-Texte.",
