@@ -93,6 +93,8 @@ jobs:
       # which covers BOTH the `functional` and `e2e-backend` testsuites — without
       # this the whole functional job was skipped and both suites rotted (#272).
       run-functional-tests: true
+      # FalImageDownscalerFunctionalTest needs the real program.
+      image-processor: true
       # Functional tests are the entire CI critical path, so
       # Build/Scripts/ciFunctionalParallel.sh runs one PHPUnit process per test
       # class (see that script for why the sharding is safe and why opcache is

@@ -71,6 +71,7 @@ use Netresearch\NrLlm\Service\Tool\ToolLoopService;
 use Netresearch\NrLlm\Service\Tool\ToolRegistry;
 use Netresearch\NrLlm\Service\Tool\ToolStateRepository;
 use Netresearch\NrLlm\Service\Tool\Vision\FalImageDownscaler;
+use Netresearch\NrLlm\Service\Tool\Vision\PrivateImageConverter;
 use Netresearch\NrLlm\Service\Tool\Vision\VisionActionBuilder;
 use Netresearch\NrLlm\Service\Tool\Vision\VisionSettings;
 use Netresearch\NrLlm\Tests\Fixture\AgentRunRepositoryFactory;
@@ -87,7 +88,6 @@ use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\MessageBusInterface;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
-use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 use TYPO3\CMS\Core\Resource\ResourceFactory;
@@ -413,7 +413,7 @@ final class BackgroundAltTextTest extends AbstractFunctionalTestCase
         $builder = new VisionActionBuilder(
             new FalStorageGate([1], $this->getService(StorageRepository::class), $this->pool),
             $this->getService(ResourceFactory::class),
-            new FalImageDownscaler($this->getService(Context::class)),
+            new FalImageDownscaler(new PrivateImageConverter()),
             new VisionSettings(),
         );
 
@@ -1366,7 +1366,7 @@ final class BackgroundAltTextTest extends AbstractFunctionalTestCase
 
     private function vision(): VisionActionBuilder
     {
-        return new VisionActionBuilder($this->gate(), $this->getService(ResourceFactory::class), new FalImageDownscaler($this->getService(Context::class)), new VisionSettings());
+        return new VisionActionBuilder($this->gate(), $this->getService(ResourceFactory::class), new FalImageDownscaler(new PrivateImageConverter()), new VisionSettings());
     }
 
     private function policy(): ToolCallPolicy
