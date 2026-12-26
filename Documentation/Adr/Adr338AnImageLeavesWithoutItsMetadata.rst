@@ -38,7 +38,8 @@ a PNG or JPEG file that draw the image and leaves out the rest: of a PNG the hea
 the palette, the transparency, the image data and the end; of a JPEG the frame, the
 tables, the scans and the segment of Adobe that says how colours are stored. A kind
 of metadata that nobody thought of is left out too, and so is anything behind the end
-of the image. A broken file is not sent.
+of the image. A PNG with a broken structure and a JPEG
+without pixels are not sent.
 
 **The check stands behind the processing.** :php:`FalImageDownscaler` cuts and
 measures the bytes it got, whoever made them: GraphicsMagick, ImageMagick, a
@@ -69,6 +70,10 @@ Consequences
 
 ◑  WebP is not sent without an image processor. It left as the original file before,
    with its metadata.
+
+◑  Core reads the direction of a photo from a JPEG only. An upright photo that was
+   stored sideways as PNG or WebP, with a note about its direction, arrives upright and
+   squeezed. Core does the same with such a file on the website.
 
 ◑  Colour profiles are left out, and core does not convert the colours. The colours
    of a photo with another profile than sRGB are slightly off.

@@ -33,9 +33,12 @@ final readonly class ImagePixels
 
     private const JPEG_SCAN = 0xDA;
 
+    private const JPEG_ADOBE = 0xEE;
+
     /**
      * The bytes of a PNG or JPEG file without anything that does not draw the
-     * image, or null for every other format and for a broken file.
+     * image, or null for every other format, for a PNG with a broken structure
+     * and for a JPEG without pixels.
      */
     public static function of(string $bytes): ?string
     {
@@ -60,7 +63,7 @@ final readonly class ImagePixels
             $length = self::number(substr($bytes, $offset, 4));
             $name   = substr($bytes, $offset + 4, 4);
             $end    = $offset + 12 + $length;
-            if ($length !== (self::PNG_LENGTHS[$name] ?? $length)) {
+            if ($length !== (self::PNG_LENGTHS[$name] ?? $length) || ($pixels === self::PNG_SIGNATURE && $name !== 'IHDR')) {
                 return null;
             }
 
@@ -108,7 +111,11 @@ final readonly class ImagePixels
                     : strlen($bytes);
             }
 
-            if (self::drawsJpeg($kind, $length, substr($bytes, $offset + 4, 5))) {
+            if ($kind === self::JPEG_ADOBE && $length >= 14 && substr($bytes, $offset + 4, 5) === 'Adobe') {
+                // It says how the colours are stored: without it a CMYK image is
+                // black. Photoshop writes more behind the 12 bytes that say it.
+                $pixels .= "\xFF\xEE\x00\x0E" . substr($bytes, $offset + 4, 12);
+            } elseif (self::drawsJpeg($kind)) {
                 $pixels .= substr($bytes, $offset, $end - $offset);
             }
 
@@ -119,15 +126,12 @@ final readonly class ImagePixels
     }
 
     /**
-     * Frame, tables and scans, plus the segment of Adobe that says how the
-     * colours are stored: without it a CMYK image has inverted colours. That
-     * segment has a fixed length, and a longer one holds something else.
+     * Frame, tables and scans.
      */
-    private static function drawsJpeg(int $kind, int $length, string $data): bool
+    private static function drawsJpeg(int $kind): bool
     {
         return ($kind >= 0xC0 && $kind <= 0xCF)
-            || in_array($kind, [self::JPEG_SCAN, 0xDB, 0xDC, 0xDD], true)
-            || ($kind === 0xEE && $length === 14 && $data === 'Adobe');
+            || in_array($kind, [self::JPEG_SCAN, 0xDB, 0xDC, 0xDD], true);
     }
 
     private static function number(string $bytes): int

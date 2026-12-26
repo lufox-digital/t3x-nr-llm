@@ -97,7 +97,18 @@ final class ImagePixelsTest extends TestCase
 
         yield 'a comment' => ["\xFF\xFE\x00\x09TestCam"];
         yield 'another segment of the length of the one of Adobe' => ["\xFF\xEE\x00\x0ETestCam12345"];
-        yield 'a segment of Adobe that is longer than the format says' => ["\xFF\xEE\x00\x15Adobe1234567TestCam"];
+    }
+
+    /**
+     * Photoshop writes a longer one. Without it a CMYK image is black.
+     */
+    #[Test]
+    public function aLongerSegmentOfAdobeIsShortened(): void
+    {
+        self::assertSame(
+            "\xFF\xD8" . self::ADOBE . self::TABLE . self::FRAME . self::SCAN . "\xFF\xD9",
+            ImagePixels::of("\xFF\xD8\xFF\xEE\x00\x15Adobe1234567TestCam" . self::TABLE . self::FRAME . self::SCAN . "\xFF\xD9"),
+        );
     }
 
     /**
@@ -154,6 +165,7 @@ final class ImagePixelsTest extends TestCase
         yield 'a PNG without pixels' => [$signature . $header . self::chunk('IEND', '')];
         yield 'a PNG without an end' => [$signature . $header . $data];
         yield 'a PNG with a chunk that is longer than the file' => [$signature . $header . "\xFF\xFF\xFF\xFFIDATdata" . self::chunk('tEXt', 'TestCam') . self::chunk('IEND', '')];
+        yield 'a PNG of Xcode, which other programs cannot read' => [$signature . self::chunk('CgBI', 'xxxx') . $header . $data . self::chunk('IEND', '')];
         yield 'a PNG with a text in its header' => [$signature . self::chunk('IHDR', str_repeat('h', 13) . 'TestCam') . $data . self::chunk('IEND', '')];
         yield 'a PNG with a text in its end' => [$signature . $header . $data . self::chunk('IEND', 'TestCam')];
     }

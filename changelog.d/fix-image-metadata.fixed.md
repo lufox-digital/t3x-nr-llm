@@ -1,3 +1,3 @@
 - The editor actions that send an image to the model send its pixels alone. An image within `vision.maxImageEdge` left as the original file, with metadata such as the GPS position of a photo. PNG texts and data behind the end of an image are left out too, also without an image processor ([#1580](https://github.com/lufox-digital/t3x-nr-llm/issues/1580)).
 - A transparent image of more than 512 KiB gets a white background when it becomes a JPEG. It got a black one, on which a dark logo could not be seen.
-- A WebP image leaves as a JPEG. Without an image processor it is not sent any more, because its metadata cannot be left out.
+- A WebP image leaves as a JPEG. Without an image processor it is not sent any more, because its metadata cannot be left out. The same holds for an animated WebP with GraphicsMagick, which cannot read it.
