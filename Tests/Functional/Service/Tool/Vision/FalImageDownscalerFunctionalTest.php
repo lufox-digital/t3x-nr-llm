@@ -70,7 +70,7 @@ final class FalImageDownscalerFunctionalTest extends AbstractFunctionalTestCase
         self::assertSame($before, $this->filesOfTheInstallation());
         self::assertSame(0, $this->getConnectionPool()->getConnectionForTable('sys_file_processedfile')->count('*', 'sys_file_processedfile', []));
         self::assertSame($original, $sent === $bytes);
-        self::assertSame(sha1($this->processedByCore($file, $format)), sha1($sent));
+        self::assertSame(hash('sha256', $this->processedByCore($file, $format)), hash('sha256', $sent));
         $size = getimagesizefromstring($sent);
         self::assertNotFalse($size);
         self::assertLessThanOrEqual(self::EDGE, max($size[0], $size[1]));
@@ -142,7 +142,7 @@ final class FalImageDownscalerFunctionalTest extends AbstractFunctionalTestCase
 
             $sent = $this->sent($this->downscaler()->dataUri($file, self::EDGE), 'image/jpeg');
 
-            self::assertSame(sha1($this->convertedByCore($file)), sha1($sent), $processor);
+            self::assertSame(hash('sha256', $this->convertedByCore($file)), hash('sha256', $sent), $processor);
         }
     }
 
