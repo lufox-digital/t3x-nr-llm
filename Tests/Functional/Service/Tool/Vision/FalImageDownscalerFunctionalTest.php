@@ -196,6 +196,29 @@ final class FalImageDownscalerFunctionalTest extends AbstractFunctionalTestCase
     }
 
     /**
+     * A file that came by FTP can have a name that an image processor reads as
+     * a pattern. The picture of its neighbour must not leave in its place.
+     */
+    #[Test]
+    public function theNeighbourOfAFileWithAPatternInItsNameDoesNotLeave(): void
+    {
+        $this->useTheImageProcessorOfThisMachine();
+        $neighbour = imagecreatetruecolor(320, 200);
+        self::assertNotFalse($neighbour);
+        imagefill($neighbour, 0, 0, (int) imagecolorallocate($neighbour, 255, 0, 0));
+        ob_start();
+        imagejpeg($neighbour);
+        $this->fileWith('vision1.jpg', (string) ob_get_clean());
+        $file   = $this->fileWith('vision?.jpg', ImageFilesWithMetadata::jpeg());
+        $before = $this->filesOfTheInstallation();
+
+        $sent = $this->sent($this->downscaler()->dataUri($file, 320), 'image/jpeg');
+
+        self::assertSame($this->firstColour(ImageFilesWithMetadata::jpeg()), $this->firstColour($sent));
+        self::assertSame($before, $this->filesOfTheInstallation());
+    }
+
+    /**
      * The private file goes when the image processor fails too.
      */
     #[Test]
@@ -246,6 +269,17 @@ final class FalImageDownscalerFunctionalTest extends AbstractFunctionalTestCase
         self::assertIsString($bytes);
 
         return $bytes;
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function firstColour(string $bytes): array
+    {
+        $image = imagecreatefromstring($bytes);
+        self::assertNotFalse($image);
+
+        return imagecolorsforindex($image, (int) imagecolorat($image, 0, 0));
     }
 
     /**

@@ -27,6 +27,12 @@ final readonly class PrivateImageConverter implements ImageConverterInterface
 {
     public function convert(string $path, string $extension, string $parameters, array $options): ?string
     {
+        // The image processor reads these characters as a pattern and could take
+        // another file of the folder.
+        if (strpbrk($path, '*?[]{}') !== false) {
+            return null;
+        }
+
         $target    = GeneralUtility::tempnam('nr-llm-', '.' . $extension);
         $functions = new class ($target) extends GraphicalFunctions {
             public function __construct(private readonly string $target)

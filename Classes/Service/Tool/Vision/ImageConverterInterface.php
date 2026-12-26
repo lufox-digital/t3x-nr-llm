@@ -19,7 +19,7 @@ interface ImageConverterInterface
 {
     /**
      * Null when no new image was made: without an image processor, for a file
-     * it cannot read, and when it fails.
+     * it cannot read or whose path it takes for a pattern, and when it fails.
      *
      * @param string               $path       the image file
      * @param 'jpg'|'png'          $extension  the format of the result

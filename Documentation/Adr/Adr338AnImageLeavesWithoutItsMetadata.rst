@@ -86,8 +86,8 @@ Consequences
    class that replaces core's :php:`GraphicalFunctions` is not used.
 
 ◑  Copies that earlier versions made stay in ``fileadmin/_processed_/`` until an
-   administrator clears the processed files in
-   :guilabel:`Admin Tools > Maintenance > Remove Temporary Assets`.
+   administrator clears the processed files with
+   :guilabel:`Remove Temporary Assets` in the :guilabel:`Maintenance` module.
 
 ✕  When the PHP process is killed while it converts, the copy stays in
    ``var/transient``, and nothing removes it by itself. The folder is not public when it
