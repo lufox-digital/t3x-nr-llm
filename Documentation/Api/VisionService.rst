@@ -103,8 +103,9 @@ Sending a file without its metadata
       :param File $file: The image
       :param int $maxEdge: The longest edge of the result in pixels
       :param Area|null $crop: The part of the image to send, in pixels of the file.
-         The crop area of a file reference holds relative values: convert it with
-         :php:`makeAbsoluteBasedOnFile()`, and pass null when it :php:`isEmpty()`.
+         The crop area of a file reference holds relative values: pass null when it
+         :php:`isEmpty()`, and otherwise convert it with
+         :php:`makeAbsoluteBasedOnFile()`.
       :returntype: string|null
       :returns: A PNG or JPEG as data URI, or null when the image cannot be
          brought to this size and format. Do not send the file itself then.

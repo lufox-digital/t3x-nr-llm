@@ -71,9 +71,9 @@ Consequences
 ◑  WebP is not sent without an image processor. It left as the original file before,
    with its metadata.
 
-◑  Core reads the direction of a photo from a JPEG only. An upright photo that was
-   stored sideways as PNG or WebP, with a note about its direction, arrives upright and
-   squeezed. Core does the same with such a file on the website.
+◑  Core does not read the direction of a photo from a PNG or WebP. An upright photo
+   that was stored sideways in these formats, with a note about its direction, arrives
+   upright and squeezed. Core does the same with such a file on the website.
 
 ◑  Colour profiles are left out, and core does not convert the colours. The colours
    of a photo with another profile than sRGB are slightly off.

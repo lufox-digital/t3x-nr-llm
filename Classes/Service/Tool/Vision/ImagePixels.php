@@ -112,8 +112,8 @@ final readonly class ImagePixels
             }
 
             if ($kind === self::JPEG_ADOBE && $length >= 14 && substr($bytes, $offset + 4, 5) === 'Adobe') {
-                // It says how the colours are stored: without it a CMYK image is
-                // black. Photoshop writes more behind the 12 bytes that say it.
+                // It says how the colours are stored: without it a CMYK image has
+                // inverted colours. Photoshop writes more behind these 12 bytes.
                 $pixels .= "\xFF\xEE\x00\x0E" . substr($bytes, $offset + 4, 12);
             } elseif (self::drawsJpeg($kind)) {
                 $pixels .= substr($bytes, $offset, $end - $offset);

@@ -100,7 +100,7 @@ final class ImagePixelsTest extends TestCase
     }
 
     /**
-     * Photoshop writes a longer one. Without it a CMYK image is black.
+     * Photoshop writes a longer one. Without it a CMYK image has inverted colours.
      */
     #[Test]
     public function aLongerSegmentOfAdobeIsShortened(): void
