@@ -10,11 +10,15 @@ declare(strict_types=1);
 namespace Netresearch\NrLlm\Tests\Unit\Service\Tool\Vision;
 
 use Netresearch\NrLlm\Service\Tool\Vision\FalImageDownscaler;
+use Netresearch\NrLlm\Tests\Fixture\ImageFilesWithMetadata;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use TYPO3\CMS\Core\Context\Context;
+use TYPO3\CMS\Core\Imaging\ImageManipulation\Area;
 use TYPO3\CMS\Core\Resource\File;
 use TYPO3\CMS\Core\Resource\ProcessedFile;
 
@@ -70,10 +74,57 @@ final class FalImageDownscalerTest extends TestCase
         $file = $this->createMock(File::class);
         $file->expects(self::once())
             ->method('process')
-            ->with(ProcessedFile::CONTEXT_IMAGECROPSCALEMASK, ['maxWidth' => 8, 'maxHeight' => 8])
+            ->with(ProcessedFile::CONTEXT_IMAGECROPSCALEMASK, ['maxWidth' => 8, 'maxHeight' => 8, 'additionalParameters' => '-strip', 'fileExtension' => 'png'])
             ->willReturn($processed);
 
         self::assertNotNull((new FalImageDownscaler(new Context()))->dataUri($file, 8));
+    }
+
+    #[Test]
+    public function aCropGoesAlong(): void
+    {
+        $crop      = new Area(1.0, 2.0, 3.0, 4.0);
+        $processed = self::createStub(ProcessedFile::class);
+        $processed->method('getContents')->willReturn($this->png(8, 8));
+
+        $file = $this->createMock(File::class);
+        $file->method('getExtension')->willReturn('jpg');
+        $file->expects(self::once())
+            ->method('process')
+            ->with(ProcessedFile::CONTEXT_IMAGECROPSCALEMASK, ['maxWidth' => 8, 'maxHeight' => 8, 'additionalParameters' => '-strip', 'crop' => $crop])
+            ->willReturn($processed);
+
+        self::assertNotNull((new FalImageDownscaler(new Context()))->dataUri($file, 8, $crop));
+    }
+
+    /**
+     * An installation without an image processor gets the original from core.
+     * The image still leaves, and its metadata still stays.
+     */
+    #[Test]
+    #[DataProvider('originalsWithMetadata')]
+    public function anOriginalFromCoreIsCutToItsPixels(string $original): void
+    {
+        $processed = self::createStub(ProcessedFile::class);
+        $processed->method('usesOriginalFile')->willReturn(true);
+        $file = self::createStub(File::class);
+        $file->method('process')->willReturn($processed);
+        $file->method('getContents')->willReturn($original);
+
+        $dataUri = (new FalImageDownscaler(new Context()))->dataUri($file, 16);
+
+        self::assertNotNull($dataUri);
+        self::assertStringNotContainsString('TestCam', (string) base64_decode(explode(',', $dataUri)[1], true));
+        self::assertNull((new FalImageDownscaler(new Context()))->dataUri($file, 7));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function originalsWithMetadata(): iterable
+    {
+        yield 'a JPEG' => [ImageFilesWithMetadata::jpeg()];
+        yield 'a PNG' => [ImageFilesWithMetadata::png()];
     }
 
     #[Test]
@@ -91,16 +142,19 @@ final class FalImageDownscalerTest extends TestCase
     }
 
     #[Test]
-    public function aGifIsAskedForAsAPng(): void
+    #[TestWith(['GIF'])]
+    #[TestWith(['webp'])]
+    #[TestWith(['avif'])]
+    public function anotherFormatIsAskedForAsAPng(string $extension): void
     {
         $processed = self::createStub(ProcessedFile::class);
         $processed->method('getContents')->willReturn($this->png(8, 8));
 
         $file = $this->createMock(File::class);
-        $file->method('getExtension')->willReturn('GIF');
+        $file->method('getExtension')->willReturn($extension);
         $file->expects(self::once())
             ->method('process')
-            ->with(ProcessedFile::CONTEXT_IMAGECROPSCALEMASK, ['maxWidth' => 8, 'maxHeight' => 8, 'fileExtension' => 'png'])
+            ->with(ProcessedFile::CONTEXT_IMAGECROPSCALEMASK, ['maxWidth' => 8, 'maxHeight' => 8, 'additionalParameters' => '-strip', 'fileExtension' => 'png'])
             ->willReturn($processed);
 
         self::assertNotNull((new FalImageDownscaler(new Context()))->dataUri($file, 8));
@@ -117,16 +171,16 @@ final class FalImageDownscalerTest extends TestCase
         $file->method('getSize')->willReturn(512 * 1024 + 1);
         $file->expects(self::once())
             ->method('process')
-            ->with(ProcessedFile::CONTEXT_IMAGECROPSCALEMASK, ['maxWidth' => 8, 'maxHeight' => 8, 'fileExtension' => 'jpg'])
+            ->with(ProcessedFile::CONTEXT_IMAGECROPSCALEMASK, ['maxWidth' => 8, 'maxHeight' => 8, 'additionalParameters' => '-strip -background white -flatten', 'fileExtension' => 'jpg'])
             ->willReturn($processed);
 
         self::assertNotNull((new FalImageDownscaler(new Context()))->dataUri($file, 8));
     }
 
     #[Test]
-    public function aFileOfTheLimitAndAHeavyJpegStayAsTheyAre(): void
+    public function aFileOfTheLimitAndAHeavyJpegKeepTheirFormat(): void
     {
-        foreach ([['png', 512 * 1024], ['JPG', 900 * 1024]] as [$extension, $size]) {
+        foreach ([['png', 512 * 1024, ['fileExtension' => 'png']], ['JPG', 900 * 1024, []]] as [$extension, $size, $format]) {
             $processed = self::createStub(ProcessedFile::class);
             $processed->method('getContents')->willReturn($this->png(8, 8));
 
@@ -135,7 +189,7 @@ final class FalImageDownscalerTest extends TestCase
             $file->method('getSize')->willReturn($size);
             $file->expects(self::once())
                 ->method('process')
-                ->with(ProcessedFile::CONTEXT_IMAGECROPSCALEMASK, ['maxWidth' => 8, 'maxHeight' => 8])
+                ->with(ProcessedFile::CONTEXT_IMAGECROPSCALEMASK, ['maxWidth' => 8, 'maxHeight' => 8, 'additionalParameters' => '-strip', ...$format])
                 ->willReturn($processed);
 
             self::assertNotNull((new FalImageDownscaler(new Context()))->dataUri($file, 8));
@@ -143,9 +197,10 @@ final class FalImageDownscalerTest extends TestCase
     }
 
     #[Test]
-    public function aGifThatStayedOneIsNotSent(): void
+    public function aGifOrWebpThatStayedOneIsNotSent(): void
     {
         self::assertNull((new FalImageDownscaler(new Context()))->encode('GIF89a' . pack('v', 8) . pack('v', 8) . str_repeat("\0", 8), 10));
+        self::assertNull((new FalImageDownscaler(new Context()))->encode(base64_decode('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', true), 10));
     }
 
     #[Test]

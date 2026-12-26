@@ -9,11 +9,11 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Service\Tool\Vision;
 
-use finfo;
 use Psr\Log\LoggerInterface;
 use Throwable;
 use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Context\FileProcessingAspect;
+use TYPO3\CMS\Core\Imaging\ImageManipulation\Area;
 use TYPO3\CMS\Core\Resource\File;
 use TYPO3\CMS\Core\Resource\ProcessedFile;
 
@@ -29,9 +29,6 @@ use TYPO3\CMS\Core\Resource\ProcessedFile;
  */
 final readonly class FalImageDownscaler implements ImageDownscalerInterface
 {
-    /** The formats every vision provider of this extension accepts. */
-    private const SUPPORTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-
     /** What a file may weigh and still leave as it is. */
     private const HEAVY_BYTES = 512 * 1024;
 
@@ -40,7 +37,7 @@ final readonly class FalImageDownscaler implements ImageDownscalerInterface
         private ?LoggerInterface $logger = null,
     ) {}
 
-    public function dataUri(File $file, int $maxEdge): ?string
+    public function dataUri(File $file, int $maxEdge, ?Area $crop = null): ?string
     {
         // In a backend request core only queues the processing and scales the
         // image when a browser asks for it. Nobody will, so it has to happen
@@ -50,9 +47,9 @@ final readonly class FalImageDownscaler implements ImageDownscalerInterface
         $this->context->setAspect('fileProcessing', new FileProcessingAspect(false));
 
         try {
-            $processed = $file->process(ProcessedFile::CONTEXT_IMAGECROPSCALEMASK, $this->configuration($file, $maxEdge));
-            // Within the bound core keeps the original, and a processed file
-            // cannot read it when the processing folder is on another storage.
+            $processed = $file->process(ProcessedFile::CONTEXT_IMAGECROPSCALEMASK, $this->configuration($file, $maxEdge, $crop));
+            // Without an image processor core keeps the original, and a processed
+            // file cannot read it when the processing folder is on another storage.
             $bytes = $processed->usesOriginalFile() ? $file->getContents() : $processed->getContents();
         } catch (Throwable $exception) {
             $this->logger?->warning('An image could not be downscaled for a vision action', ['file' => $file->getUid(), 'exception' => $exception]);
@@ -66,46 +63,58 @@ final readonly class FalImageDownscaler implements ImageDownscalerInterface
     }
 
     /**
-     * A GIF becomes a PNG of its first frame: Gemini takes no GIF, and an
-     * animation within the bound could otherwise go out at any size.
+     * The parameter makes core create a file for an image within the bound too.
+     * Core turns it upright on the way, and the direction of a photo is part of
+     * the metadata that does not leave (ADR-338).
+     *
+     * A JPEG stays one. Any other format becomes a PNG, a GIF with its first
+     * frame: Gemini takes no GIF, and an animation within the bound could
+     * otherwise go out at any size.
      *
      * A heavy file becomes a JPEG. The bound is on the edge, and a PNG within it
-     * stays the original, however many bytes it holds. Those bytes stay in the
-     * run until its card is decided, and the inbox loads every waiting run.
+     * can hold any number of bytes. Those bytes stay in the run until its card is
+     * decided, and the inbox loads every waiting run. A JPEG has no transparency,
+     * and without a background a black logo would stand on black.
      *
-     * @return array<string, int|string>
+     * @return array<string, Area|int|string>
      */
-    private function configuration(File $file, int $maxEdge): array
+    private function configuration(File $file, int $maxEdge, ?Area $crop): array
     {
-        $configuration = ['maxWidth' => $maxEdge, 'maxHeight' => $maxEdge];
         $extension     = strtolower($file->getExtension());
-        if ($extension === 'gif') {
-            $configuration['fileExtension'] = 'png';
-        } elseif ($file->getSize() > self::HEAVY_BYTES && !in_array($extension, ['jpg', 'jpeg'], true)) {
-            $configuration['fileExtension'] = 'jpg';
+        $isJpeg        = in_array($extension, ['jpg', 'jpeg'], true);
+        $becomesJpeg   = !$isJpeg && $extension !== 'gif' && $file->getSize() > self::HEAVY_BYTES;
+        $configuration = [
+            'maxWidth'             => $maxEdge,
+            'maxHeight'            => $maxEdge,
+            'additionalParameters' => $becomesJpeg ? '-strip -background white -flatten' : '-strip',
+        ];
+        if (!$isJpeg) {
+            $configuration['fileExtension'] = $becomesJpeg ? 'jpg' : 'png';
+        }
+
+        if ($crop instanceof Area) {
+            $configuration['crop'] = $crop;
         }
 
         return $configuration;
     }
 
     /**
-     * Public for the check that matters: what leaves the installation is
-     * measured here, whatever the processing reported.
+     * Public for the checks that matter: what leaves the installation is cut
+     * down to its pixels and measured here, whatever the processing reported.
+     * PNG and JPEG are the formats every vision provider of this extension
+     * accepts, and the only ones that pass.
      */
     public function encode(string $bytes, int $maxEdge): ?string
     {
-        $size = $bytes !== '' ? getimagesizefromstring($bytes) : false;
+        $pixels = ImagePixels::of($bytes);
+        $size   = $pixels !== null ? getimagesizefromstring($pixels) : false;
         if ($size === false || max($size[0], $size[1]) > $maxEdge) {
             $this->logger?->warning('An image is not sent to a model: it could not be brought to the configured size');
 
             return null;
         }
 
-        $type = (new finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
-        if (!in_array($type, self::SUPPORTED_TYPES, true)) {
-            return null;
-        }
-
-        return 'data:' . $type . ';base64,' . base64_encode($bytes);
+        return 'data:' . $size['mime'] . ';base64,' . base64_encode((string) $pixels);
     }
 }

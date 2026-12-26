@@ -1,0 +1,89 @@
+.. SPDX-License-Identifier: CC-BY-4.0
+   SPDX-FileCopyrightText: Lufox Digital GmbH
+
+.. include:: /Includes.rst.txt
+
+.. _adr-338:
+
+===============================================
+ADR-338: An image leaves without its metadata
+===============================================
+
+:Status: Accepted
+:Date: 2026-12-26
+:Amends: :ref:`ADR-235 <adr-235>` (an image within the bound was sent as the original file), :ref:`ADR-127 <adr-127>` (one interface joins the API surface)
+:Authors: Lufox Digital GmbH
+
+Context
+=======
+
+:ref:`ADR-235 <adr-235>` scales an image before it is sent and measures the
+result. Core creates a new file only when the size or the format changes. A JPEG
+or PNG within the bound left as the original file, with everything the camera
+wrote into it: the GPS position, the time, the device, a preview.
+
+The parameter ``-strip`` of the image processor is not enough. It makes core
+create a new file, and it removes Exif data. GraphicsMagick keeps the texts of a
+PNG file all the same, and a PNG that ImageMagick made from a photo holds the GPS
+position there.
+
+Other extensions send images through nr_llm and had the same gap. Each would need
+the same code.
+
+Decision
+========
+
+**The pixels are listed, not the metadata.** :php:`ImagePixels` copies the parts of
+a PNG or JPEG file that draw the image and leaves out the rest: of a PNG the header,
+the palette, the transparency, the image data and the end; of a JPEG the frame, the
+tables, the scans and the segment of Adobe that says how colours are stored. A kind
+of metadata that nobody thought of is left out too, and so is anything behind the end
+of the image.
+
+**The check stands behind the processing.** :php:`FalImageDownscaler` cuts and
+measures the bytes it got, whoever made them: GraphicsMagick, ImageMagick, a
+processor of another extension, or core that handed back the original because no
+processor is installed.
+
+**Core creates a file for each image**, because it turns a photo upright on the way,
+and the direction of a photo is metadata too. A JPEG stays one, and any other format
+becomes a PNG. A file over 512 KiB that is no JPEG becomes one, on a white
+background: a JPEG has no transparency, and a black logo would stand on black.
+
+**Other extensions may rely on it.** :php:`ImageDownscalerInterface` is marked
+``@api`` and takes a crop area. The caller decides whether the user may read the
+file, as before.
+
+Consequences
+============
+
+●● The place and time of a photo stay in the installation, whatever the size of the
+   file.
+
+●  One place removes metadata for every extension that uses the interface.
+
+◐  AVIF, and WebP on every provider, are sent as PNG when the processor can read them.
+
+◑  Colour profiles are left out. The processor converts to sRGB first; without a
+   processor the colours of a photo with another profile are slightly off.
+
+◑  Without a processor a photo that needs turning is sent as it was stored, because
+   the note about its direction is left out.
+
+✕  The two formats are taken apart by about 60 lines of our own.
+
+The images of an A2A client (:php:`A2aFileInputPreparer`) and the documents that a
+provider reads natively are not touched by this record.
+
+Alternatives considered
+=======================
+
+**The library fileeye/pel.** It reads and writes Exif data of JPEG and TIFF files. It
+knows no PNG texts, no XMP and no data behind the end of an image, so the gap would
+stay open for those.
+
+**Drawing the image again with GD.** The result holds pixels only. GD is a suggestion
+of core and not a requirement, and an installation without it would send no image.
+
+**Removing the known kinds of metadata.** Shorter for a PNG, and open for each kind the
+list does not name.

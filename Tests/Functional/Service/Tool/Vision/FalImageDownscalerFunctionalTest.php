@@ -10,9 +10,11 @@ declare(strict_types=1);
 namespace Netresearch\NrLlm\Tests\Functional\Service\Tool\Vision;
 
 use Netresearch\NrLlm\Service\Tool\Vision\FalImageDownscaler;
+use Netresearch\NrLlm\Tests\Fixture\ImageFilesWithMetadata;
 use Netresearch\NrLlm\Tests\Functional\AbstractFunctionalTestCase;
 use Netresearch\NrLlm\Tests\Functional\Service\Tool\Vision\Fixtures\GdImageProcessor;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Core\Environment;
@@ -47,6 +49,48 @@ final class FalImageDownscalerFunctionalTest extends AbstractFunctionalTestCase
         // @phpstan-ignore-next-line $GLOBALS access returns mixed at each nesting level
         unset($GLOBALS['TYPO3_CONF_VARS']['SYS']['fal']['processors']['NrLlmGdFixture']);
         parent::tearDown();
+    }
+
+    /**
+     * Core hands back the original of an image that needs no scaling, and the
+     * GPS position of a photo is in there (ADR-338).
+     */
+    #[Test]
+    #[DataProvider('smallImagesWithMetadata')]
+    public function aSmallImageLeavesWithoutItsMetadata(string $name, string $bytes, string $type): void
+    {
+        // @phpstan-ignore-next-line $GLOBALS access returns mixed at each nesting level
+        unset($GLOBALS['TYPO3_CONF_VARS']['SYS']['fal']['processors']['NrLlmGdFixture']);
+        self::assertStringContainsString('TestCam', $bytes);
+        $path = Environment::getPublicPath() . '/fileadmin/' . $name;
+        self::assertTrue(is_dir(dirname($path)) || mkdir(dirname($path), 0o775, true));
+        self::assertSame(strlen($bytes), file_put_contents($path, $bytes));
+
+        $file = $this->getService(ResourceFactory::class)->getFileObjectFromCombinedIdentifier('1:/' . $name);
+        self::assertInstanceOf(File::class, $file);
+
+        $dataUri = (new FalImageDownscaler($this->getService(Context::class)))->dataUri($file, 1024);
+
+        self::assertNotNull($dataUri);
+        self::assertStringStartsWith('data:' . $type . ';base64,', $dataUri);
+        $sent = base64_decode(explode(',', $dataUri)[1], true);
+        self::assertIsString($sent);
+        self::assertStringNotContainsString('TestCam', $sent);
+        self::assertStringNotContainsString('Exif', $sent);
+        self::assertStringNotContainsString('eXIf', $sent);
+        self::assertSame(
+            array_slice((array) getimagesizefromstring($bytes), 0, 2),
+            array_slice((array) getimagesizefromstring($sent), 0, 2),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function smallImagesWithMetadata(): iterable
+    {
+        yield 'a JPEG' => ['photo-with-place.jpg', ImageFilesWithMetadata::jpeg(), 'image/jpeg'];
+        yield 'a PNG' => ['photo-with-place.png', ImageFilesWithMetadata::png(), 'image/png'];
     }
 
     #[Test]

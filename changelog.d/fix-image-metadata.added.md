@@ -1,0 +1,1 @@
+- `ImageDownscalerInterface` is part of the `@api` surface, and `dataUri()` takes a crop area. Another extension can use it to send an image without its metadata (ADR-338).

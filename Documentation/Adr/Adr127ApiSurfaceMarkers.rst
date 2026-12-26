@@ -7,10 +7,11 @@
 ADR-127: A marked, versioned API surface
 ===========================================
 
-:Status: Accepted (the extension points amended by :ref:`ADR-337 <adr-337>`)
+:Status: Accepted (the extension points amended by :ref:`ADR-337 <adr-337>`, the surface by :ref:`ADR-338 <adr-338>`)
 :Date: 2026-08-05
 :Amended: 2026-12-17 by :ref:`ADR-337 <adr-337>` (the adapter base classes are
-    extension points)
+    extension points), 2026-12-26 by :ref:`ADR-338 <adr-338>` (the image
+    downscaler is part of the surface)
 
 Context
 =======

@@ -2691,6 +2691,9 @@ Netresearch\NrLlm\Service\Tool\UnattendedToolFilterInterface (interface)
 Netresearch\NrLlm\Service\Tool\UnavailableToolsResolverInterface (interface)
   method unavailable(Netresearch\NrLlm\Domain\Model\LlmConfiguration $configuration, ?TYPO3\CMS\Core\Authentication\BackendUserAuthentication $user): array
 
+Netresearch\NrLlm\Service\Tool\Vision\ImageDownscalerInterface (interface)
+  method dataUri(TYPO3\CMS\Core\Resource\File $file, int $maxEdge, ?TYPO3\CMS\Core\Imaging\ImageManipulation\Area $crop = …): ?string
+
 Netresearch\NrLlm\Service\UsageTrackerServiceInterface (interface)
   method getCurrentMonthCost(): float
   method getTodayUsage(string $serviceType, string $provider): ?array
