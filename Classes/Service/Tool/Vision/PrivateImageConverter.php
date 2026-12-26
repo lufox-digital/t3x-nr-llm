@@ -97,12 +97,11 @@ final readonly class PrivateImageConverter implements ImageConverterInterface
              * @param string $output the public file that core has in mind
              * @param string $params
              * @param int    $frame
-             *
-             * @return string
              */
-            public function imageMagickExec($input, $output, $params, $frame = 0)
+            public function imageMagickExec($input, $output, $params, $frame = 0): string
             {
-                return parent::imageMagickExec($input, $this->folder . '/image.' . pathinfo($output, PATHINFO_EXTENSION), $params, $frame);
+                // Core names string alone, but the call returns false when the program cannot run.
+                return (string) parent::imageMagickExec($input, $this->folder . '/image.' . pathinfo($output, PATHINFO_EXTENSION), $params, $frame);
             }
         };
     }
