@@ -13,8 +13,8 @@
     "This page leaves out capabilities that are documented but not released yet, or marks them as work in progress."
   ],
   "asOfLabel": "Status as of",
-  "asOf": "2026-11-18",
-  "asOfText": "18 November 2026",
+  "asOf": "2026-12-26",
+  "asOfText": "26 December 2026",
   "columns": {"capability": "Capability", "origin": "Origin and component", "detail": "What it provides"},
   "limitLabel": "Limits",
   "sourcesLabel": "Sources",
