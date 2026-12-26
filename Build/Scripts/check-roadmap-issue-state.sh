@@ -27,7 +27,7 @@
 set -uo pipefail
 
 ROADMAP="${1:-ROADMAP.md}"
-REPO="${GITHUB_REPOSITORY:-netresearch/t3x-nr-llm}"
+REPO="${GITHUB_REPOSITORY:-lufox-digital/t3x-nr-llm}"
 API="https://api.github.com/repos/${REPO}/issues"
 
 if [[ ! -f "$ROADMAP" ]]; then

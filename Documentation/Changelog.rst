@@ -11,11 +11,11 @@ Changelog
 
 This page summarizes the latest release. The development branch also includes
 unreleased changes: inspect the `pending changelog fragments
-<https://github.com/netresearch/t3x-nr-llm/tree/main/changelog.d>`__ before
+<https://github.com/lufox-digital/t3x-nr-llm/tree/main/changelog.d>`__ before
 assuming a behavior is available in a tagged package.
 
 The `complete changelog
-<https://github.com/netresearch/t3x-nr-llm/blob/main/CHANGELOG.md>`__ is the
+<https://github.com/lufox-digital/t3x-nr-llm/blob/main/CHANGELOG.md>`__ is the
 canonical release ledger. The manual's older highlights are selective and
 may omit intermediate versions.
 

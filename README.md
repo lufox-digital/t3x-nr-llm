@@ -3,7 +3,7 @@
 # LLM Foundation for TYPO3
 
 [![CI](https://github.com/lufox-digital/t3x-nr-llm/actions/workflows/ci.yml/badge.svg)](https://github.com/lufox-digital/t3x-nr-llm/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/netresearch/t3x-nr-llm/graph/badge.svg)](https://codecov.io/gh/netresearch/t3x-nr-llm)
+[![codecov](https://codecov.io/gh/lufox-digital/t3x-nr-llm/graph/badge.svg)](https://codecov.io/gh/lufox-digital/t3x-nr-llm)
 [![Documentation](https://github.com/lufox-digital/t3x-nr-llm/actions/workflows/docs.yml/badge.svg)](https://github.com/lufox-digital/t3x-nr-llm/actions/workflows/docs.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/lufox-digital/t3x-nr-llm/badge)](https://securityscorecards.dev/viewer/?uri=github.com/lufox-digital/t3x-nr-llm)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/11697/badge)](https://www.bestpractices.dev/projects/11697)

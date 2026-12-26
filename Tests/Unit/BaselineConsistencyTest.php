@@ -148,7 +148,7 @@ final class BaselineConsistencyTest extends AbstractUnitTestCase
             self::MAX_AGE_DAYS,
             $ageDays,
             'BASELINE.md was last verified ' . $ageDays . ' days ago. Re-check every criterion against the '
-            . 'repository and the rulesets (gh api repos/netresearch/t3x-nr-llm/rules/branches/main), then '
+            . 'repository and the rulesets (gh api repos/lufox-digital/t3x-nr-llm/rules/branches/main), then '
             . 'bump the date. Do not bump it without re-checking.',
         );
 
