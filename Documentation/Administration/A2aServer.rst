@@ -488,8 +488,10 @@ What the run sees
    receives, after the client's text, one message per file, marked as data
    the client sent and not as instructions: text and JSON as text, an image
    as an image for a model that declares vision, and a PDF as a line naming
-   it, because a run cannot read a PDF. A large text file goes into the
-   prompt whole; set the size limit with the model's context in mind.
+   it, because a run cannot read a PDF. The image is the file as the client
+   sent it, with all data embedded in it, for example the place and time of
+   a photo. A large text file goes into the prompt whole; set the size limit
+   with the model's context in mind.
 
 Files a task sends
    A file a task sends is one of the five types and passed the same check,
