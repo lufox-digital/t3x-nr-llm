@@ -68,6 +68,8 @@ final readonly class PrivateImageConverter implements ImageConverterInterface
 
             return $bytes === false || $bytes === '' ? null : $bytes;
         } finally {
+            // The path comes from tempnam() above, not from user input.
+            // nosemgrep: php.lang.security.unlink-use.unlink-use
             unlink($target);
         }
     }
