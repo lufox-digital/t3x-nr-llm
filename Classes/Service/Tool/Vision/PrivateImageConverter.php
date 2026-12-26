@@ -27,9 +27,10 @@ final readonly class PrivateImageConverter implements ImageConverterInterface
 {
     public function convert(string $path, string $extension, string $parameters, array $options): ?string
     {
-        // The image processor reads these characters as a pattern and could take
-        // another file of the folder.
-        if (strpbrk($path, '*?[]{}') !== false) {
+        // The image processor can read these characters as a pattern or as the
+        // place of a number, and take another file of the folder. An upload in
+        // TYPO3 replaces all of them.
+        if (strpbrk($path, '*?[]{}%') !== false) {
             return null;
         }
 

@@ -18,6 +18,7 @@ use Netresearch\NrLlm\Tests\Functional\Service\Tool\Vision\Fixtures\GdImageProce
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
@@ -200,7 +201,10 @@ final class FalImageDownscalerFunctionalTest extends AbstractFunctionalTestCase
      * a pattern. The picture of its neighbour must not leave in its place.
      */
     #[Test]
-    public function theNeighbourOfAFileWithAPatternInItsNameDoesNotLeave(): void
+    #[TestWith(['vision?.jpg', 'vision1.jpg'])]
+    #[TestWith(['vision[12].jpg', 'vision1.jpg'])]
+    #[TestWith(['vision%d.jpg', 'vision0.jpg'])]
+    public function theNeighbourOfAFileWithAPatternInItsNameDoesNotLeave(string $name, string $neighbourName): void
     {
         $this->useTheImageProcessorOfThisMachine();
         $neighbour = imagecreatetruecolor(320, 200);
@@ -208,8 +212,8 @@ final class FalImageDownscalerFunctionalTest extends AbstractFunctionalTestCase
         imagefill($neighbour, 0, 0, (int) imagecolorallocate($neighbour, 255, 0, 0));
         ob_start();
         imagejpeg($neighbour);
-        $this->fileWith('vision1.jpg', (string) ob_get_clean());
-        $file   = $this->fileWith('vision?.jpg', ImageFilesWithMetadata::jpeg());
+        $this->fileWith($neighbourName, (string) ob_get_clean());
+        $file   = $this->fileWith($name, ImageFilesWithMetadata::jpeg());
         $before = $this->filesOfTheInstallation();
 
         $sent = $this->sent($this->downscaler()->dataUri($file, 320), 'image/jpeg');
