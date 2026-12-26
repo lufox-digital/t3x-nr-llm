@@ -82,13 +82,13 @@ that endpoint alone and attested that neither reviews nor checks were required.
 | Vulnerability disclosure policy | [SECURITY.md](SECURITY.md) — GitHub Private Vulnerability Reporting + advisory link |
 | Response commitments | `SECURITY.md`: initial response within 48 hours, update within 7 days, fixes critical ASAP / high 2 weeks / medium 1 month. These are policy commitments, not measured response performance |
 | Coordinated disclosure | `SECURITY.md` directs reporters to GitHub Private Vulnerability Reporting rather than public issues |
-| Dependency vulnerability scanning | `composer audit` runs in CI via the `netresearch/typo3-ci-workflows` security workflow; [renovate.json](renovate.json) configures dependency updates |
+| Dependency vulnerability scanning | `composer audit` runs in CI via the `lufox-digital/typo3-ci-workflows` security workflow; [renovate.json](renovate.json) configures dependency updates |
 
 ## Source Code Integrity
 
 | Criterion | Artefact |
 |---|---|
-| Source under public version control | This repository on github.com/netresearch/t3x-nr-llm |
+| Source under public version control | This repository on github.com/lufox-digital/t3x-nr-llm |
 | Signed commits and sign-off | Signed commits are required by branch rules; `dco / DCO` is a required check. `git commit -S --signoff` is the documented contributor command; local hooks alone do not enforce repository policy |
 | Approval before merge | Ruleset `t3x-pull-request` requires 1 approval, resolved review threads and stale-review dismissal, with exceptions below. An approval can come from automation |
 | Human two-person rule | **Not established.** [PR #947](https://github.com/lufox-digital/t3x-nr-llm/pull/947#pullrequestreview-5246953353) has an approval from `github-actions[bot]`. AI reviews and bot approvals do not satisfy Level 3 OSPS-QA-07.01's non-author human approval requirement |
@@ -127,7 +127,7 @@ that endpoint alone and attested that neither reviews nor checks were required.
 | Criterion | Artefact |
 |---|---|
 | Action pinning | Local third-party action references are SHA-pinned; organisation reusable workflows follow `@main` and need assessment at their resolved revision. Both sidecar Dockerfiles ([decision](Build/decision/Dockerfile), [reranker](Build/reranker/Dockerfile)) pin their `python:3.14-slim` base image by digest. `step-security/harden-runner` does not certify dependency pinning |
-| Reusable workflow centralisation | CI/security/release delegated to `netresearch/typo3-ci-workflows` and `netresearch/.github` reusable workflows |
+| Reusable workflow centralisation | CI/security/release delegated to `lufox-digital/typo3-ci-workflows` and `lufox-digital/.github` reusable workflows |
 | Workflow permissions | `permissions: {}` at workflow level in 14 of the 15 workflows; `ci.yml` declares `contents: read`. Reusable calls grant explicit per-job permissions; verifying least privilege also requires inspecting the called workflow |
 | CI runner monitoring/hardening | `step-security/harden-runner` applied via the organisation reusable workflows; this is not evidence of application-container hardening |
 
@@ -136,7 +136,7 @@ that endpoint alone and attested that neither reviews nor checks were required.
 | Criterion | Artefact |
 |---|---|
 | Branch protection | Rulesets on `main`, all `enforcement: active`: `main-branch-rules` (16 required status contexts, merge queue), `t3x-pull-request` (1 approval, thread resolution, stale-review dismissal), `require-signed-commits`, `Copilot review for default branch` (which also carries the no-deletion and no-force-push rules). Classic protection adds signed commits, conversation resolution, and denies force-push and deletion |
-| Dependency review | `actions/dependency-review-action` runs on every PR (via `netresearch/.github` reusable workflow) |
+| Dependency review | `actions/dependency-review-action` runs on every PR (via `lufox-digital/.github` reusable workflow) |
 | Dependency auto-merge | [.github/workflows/auto-merge-deps.yml](.github/workflows/auto-merge-deps.yml) delegates to the organisation workflow. Actual merge enforcement follows the live required contexts and bypass settings; configuration alone does not prove race-free behaviour |
 | Secret scanning | GitHub native secret scanning + Betterleaks in CI |
 

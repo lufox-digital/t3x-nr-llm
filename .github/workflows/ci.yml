@@ -140,7 +140,7 @@ jobs:
   # leg runs the other, so CI covers both. This sat on 10.11 because images
   # >= 11 ship only mariadb-admin while the reusable workflow health-checked
   # with a hardcoded mysqladmin, so the service never turned healthy
-  # (netresearch/typo3-ci-workflows#128, fixed there in #174).
+  # (lufox-digital/typo3-ci-workflows#128, fixed there in #174).
   # The full matrix above stays on SQLite; this narrow second call exists ONLY
   # for the MariaDB functional leg.
   #
@@ -162,7 +162,7 @@ jobs:
       # ci-mirror.yml). Docker Hub refused anonymous pulls on 2026-10-09 and
       # ECR Public's anonymous data quota ran out on 2026-10-18; ghcr.io pulls
       # from GitHub-hosted runners do not depend on either.
-      db-image: 'ghcr.io/netresearch/ci-mirror/mariadb:11.8'
+      db-image: 'ghcr.io/lufox-digital/ci-mirror/mariadb:11.8'
       # Shard by test class here too. With the SQLite cells down to ~2.5min this
       # leg became the single longest job in CI at 6min, i.e. the whole
       # critical-path term of the wall clock.
@@ -204,7 +204,7 @@ jobs:
       typo3-versions: '["^14.3"]'
       run-functional-tests: true
       functional-test-db: postgres
-      db-image: 'ghcr.io/netresearch/ci-mirror/postgres:17-alpine'
+      db-image: 'ghcr.io/lufox-digital/ci-mirror/postgres:17-alpine'
       # One database per test class, as on MariaDB, so the shards share the
       # server without sharing state.
       functional-test-command: 'Build/Scripts/ciFunctionalParallel.sh'
