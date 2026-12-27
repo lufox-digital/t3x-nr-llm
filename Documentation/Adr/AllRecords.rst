@@ -329,3 +329,4 @@ All decision records
    Adr335AnExtensionRegistersItsAdapterTypeByTag
    Adr336ACircuitBelongsToAnEndpoint
    Adr337TheAdapterBaseClassesAreExtensionPoints
+   Adr338TheScaledImageOfAnEditorActionIsPrivate

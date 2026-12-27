@@ -9,19 +9,17 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Service\Tool\Vision;
 
+use Exception;
 use finfo;
 use Psr\Log\LoggerInterface;
 use Throwable;
-use TYPO3\CMS\Core\Context\Context;
-use TYPO3\CMS\Core\Context\FileProcessingAspect;
 use TYPO3\CMS\Core\Resource\File;
-use TYPO3\CMS\Core\Resource\ProcessedFile;
 
 /**
- * Downscales through TYPO3's file processing, so the result is cached in the
- * storage's processed folder and an image is scaled once however many runs ask.
+ * Downscales with TYPO3's image functions and keeps no scaled image, so each call
+ * scales again.
  *
- * Processing that fails hands back the original file without an error. The
+ * Without a new image the original is read, also when the conversion failed. The
  * result is therefore measured rather than trusted, and an image that is still
  * too large is not sent.
  *
@@ -36,33 +34,36 @@ final readonly class FalImageDownscaler implements ImageDownscalerInterface
     private const HEAVY_BYTES = 512 * 1024;
 
     public function __construct(
-        private Context $context,
+        private ImageConverterInterface $converter,
         private ?LoggerInterface $logger = null,
     ) {}
 
     public function dataUri(File $file, int $maxEdge): ?string
     {
-        // In a backend request core only queues the processing and scales the
-        // image when a browser asks for it. Nobody will, so it has to happen
-        // here, as ImageProcessingService does it, and the request gets its
-        // deferred processing back afterwards.
-        $previous = $this->context->hasAspect('fileProcessing') ? $this->context->getAspect('fileProcessing') : new FileProcessingAspect();
-        $this->context->setAspect('fileProcessing', new FileProcessingAspect(false));
-
         try {
-            $processed = $file->process(ProcessedFile::CONTEXT_IMAGECROPSCALEMASK, $this->configuration($file, $maxEdge));
-            // Within the bound core keeps the original, and a processed file
-            // cannot read it when the processing folder is on another storage.
-            $bytes = $processed->usesOriginalFile() ? $file->getContents() : $processed->getContents();
+            $bytes = $this->newImage($file, $maxEdge) ?? $file->getContents();
         } catch (Throwable $exception) {
-            $this->logger?->warning('An image could not be downscaled for a vision action', ['file' => $file->getUid(), 'exception' => $exception]);
+            $this->logger?->warning('An image could not be read for a vision action', ['file' => $file->getUid(), 'exception' => $exception]);
 
             return null;
-        } finally {
-            $this->context->setAspect('fileProcessing', $previous);
         }
 
         return $this->encode($bytes, $maxEdge);
+    }
+
+    /**
+     * A failed conversion is no reason to stop: an image within the bound can go
+     * out as it is, and a larger one is refused by its size.
+     */
+    private function newImage(File $file, int $maxEdge): ?string
+    {
+        try {
+            return $this->converter->convert($file, $this->configuration($file, $maxEdge));
+        } catch (Exception $exception) {
+            $this->logger?->warning('An image could not be downscaled for a vision action', ['file' => $file->getUid(), 'exception' => $exception]);
+
+            return null;
+        }
     }
 
     /**
@@ -71,7 +72,9 @@ final readonly class FalImageDownscaler implements ImageDownscalerInterface
      *
      * A heavy file becomes a JPEG. The bound is on the edge, and a PNG within it
      * stays the original, however many bytes it holds. Those bytes stay in the
-     * run until its card is decided, and the inbox loads every waiting run.
+     * run until its card is decided, and the inbox loads every waiting run. A
+     * JPEG has no transparency: without a background a dark logo can stand on black.
+     * +repage drops the page of a trimmed PNG, to which -flatten would enlarge it.
      *
      * @return array<string, int|string>
      */
@@ -82,7 +85,8 @@ final readonly class FalImageDownscaler implements ImageDownscalerInterface
         if ($extension === 'gif') {
             $configuration['fileExtension'] = 'png';
         } elseif ($file->getSize() > self::HEAVY_BYTES && !in_array($extension, ['jpg', 'jpeg'], true)) {
-            $configuration['fileExtension'] = 'jpg';
+            $configuration['fileExtension']        = 'jpg';
+            $configuration['additionalParameters'] = '-background white +repage -flatten';
         }
 
         return $configuration;
