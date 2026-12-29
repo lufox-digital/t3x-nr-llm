@@ -29,17 +29,28 @@ before upgrading.
 
    Changelog/Index
 
-.. _version-0-55-6:
+.. _version-0-55-7:
 
-Version 0.55.6 (2026-12-24)
+Version 0.55.7 (2026-12-29)
 ===========================
 
-A frontend request that is not addressed to the A2A server no longer loads its
-services.
+The scaled copy of an image that an editor action sends to a model is not kept
+any more.
 
-- **A2A server:** the frontend middleware builds the A2A and agent services
-  only for a request to the A2A endpoint, the agent card, a file download or
-  the push endpoint. Before, every frontend request built them, also with the
-  A2A server switched off.
+- **Copies of earlier versions:** they stay in the folder for processed files
+  of the storage, normally :file:`fileadmin/_processed_/`, until the original is
+  replaced or deleted. Anyone with the address of such a copy can open it, also
+  when the web server blocks the folder of the original. The copies cannot be
+  told apart from other scaled images with certainty.
+- **To remove them now:** remove all scaled images of the storage, with
+  :guilabel:`Remove Temporary Assets` in the :guilabel:`Maintenance` module or
+  with :bash:`vendor/bin/typo3 cleanup:localprocessedfiles --all` from
+  ``typo3/cms-lowlevel``. Run the command with ``--dry-run`` first. Clear all
+  caches afterwards, because cached pages still name the old files. TYPO3 makes
+  a scaled image again when it is needed (:ref:`adr-338`).
+- **Transparent images:** an image over 512 KiB that becomes a JPEG for the
+  model gets a white background. It often got a black one.
+- **Which image a model receives:** the manual and the setting
+  ``vision.maxImageEdge`` now describe it.
 
 Details in the repository :file:`CHANGELOG.md`.

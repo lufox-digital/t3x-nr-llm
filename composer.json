@@ -113,7 +113,7 @@
                 "providesPackages": {}
             },
             "extension-key": "nr_llm",
-            "version": "0.55.6",
+            "version": "0.55.7",
             "web-dir": ".Build/Web"
         }
     },

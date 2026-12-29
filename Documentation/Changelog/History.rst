@@ -11,6 +11,19 @@ Earlier release highlights
 
 These are selected historical highlights, not a complete release ledger.
 
+.. _version-0-55-6:
+
+Version 0.55.6 (2026-12-24)
+===========================
+
+A frontend request that is not addressed to the A2A server no longer loads its
+services.
+
+- **A2A server:** the frontend middleware builds the A2A and agent services
+  only for a request to the A2A endpoint, the agent card, a file download or
+  the push endpoint. Before, every frontend request built them, also with the
+  A2A server switched off.
+
 .. _version-0-55-5:
 
 Version 0.55.5 (2026-12-17)
