@@ -240,6 +240,7 @@ return [
         // the declaration constrains which model it may resolve to. Empty means
         // UNDECLARED and constrains nothing.
         'system_prompt_data_class' => [
+            'exclude'     => true,
             'label'       => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.system_prompt_data_class',
             'description' => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.system_prompt_data_class.description',
             'config'      => [
@@ -369,7 +370,11 @@ return [
                 'default' => 0,
             ],
         ],
+        // The limits, the groups and the gates of a configuration bind other
+        // people, so a group needs an explicit exclude-field grant for each of
+        // them; tables_modify alone does not convey them (ADR-169 section 4).
         'max_requests_per_day' => [
+            'exclude'     => true,
             'label'       => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.max_requests_per_day',
             'description' => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.max_requests_per_day.description',
             'config'      => [
@@ -382,6 +387,7 @@ return [
             ],
         ],
         'max_tokens_per_day' => [
+            'exclude'     => true,
             'label'       => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.max_tokens_per_day',
             'description' => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.max_tokens_per_day.description',
             'config'      => [
@@ -394,6 +400,7 @@ return [
             ],
         ],
         'max_cost_per_day' => [
+            'exclude'     => true,
             'label'       => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.max_cost_per_day',
             'description' => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.max_cost_per_day.description',
             'config'      => [
@@ -454,6 +461,7 @@ return [
             ],
         ],
         'allowed_groups' => [
+            'exclude'     => true,
             'label'       => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.allowed_groups',
             'description' => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.allowed_groups.description',
             'config'      => [
@@ -468,6 +476,7 @@ return [
             ],
         ],
         'allowed_tool_groups' => [
+            'exclude'     => true,
             'label'       => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.allowed_tool_groups',
             'description' => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.allowed_tool_groups.description',
             'config'      => [
@@ -481,6 +490,7 @@ return [
         // (ADR-261). It only narrows; an unselected tool, also one registered
         // later, is not affected.
         'excluded_tools' => [
+            'exclude'     => true,
             'label'       => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.excluded_tools',
             'description' => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.excluded_tools.description',
             'config'      => [
@@ -494,6 +504,7 @@ return [
             ],
         ],
         'allowed_guardrails' => [
+            'exclude'     => true,
             'label'       => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.allowed_guardrails',
             'description' => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.allowed_guardrails.description',
             'config'      => [
@@ -504,6 +515,7 @@ return [
             ],
         ],
         'require_second_approver' => [
+            'exclude'     => true,
             'label'       => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.require_second_approver',
             'description' => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.require_second_approver.description',
             'config'      => [
@@ -515,6 +527,7 @@ return [
         // ADR-293: refuses a run's writes outside a draft workspace, admins
         // included.
         'require_draft_workspace' => [
+            'exclude'     => true,
             'label'       => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.require_draft_workspace',
             'description' => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.require_draft_workspace.description',
             'config'      => [
@@ -525,6 +538,7 @@ return [
         ],
         // ADR-295: binds a run to the scope of its assignment.
         'require_assignment_scope' => [
+            'exclude'     => true,
             'label'       => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.require_assignment_scope',
             'description' => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.require_assignment_scope.description',
             'config'      => [
@@ -534,6 +548,7 @@ return [
             ],
         ],
         'assignment_scope_max_depth' => [
+            'exclude'     => true,
             'label'       => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.assignment_scope_max_depth',
             'description' => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_configuration.assignment_scope_max_depth.description',
             'config'      => [

@@ -71,7 +71,7 @@ skill is detached or the delete discarded.
 
 A backend user who is not an administrator writes skills only with the
 fields an administrator granted: the source, the allowed tools and the data
-class are excluded fields (:guilabel:`Allowed excludefields` of the backend
+class are excluded fields (:guilabel:`Allowed fields` of the backend
 group). Without the source grant a new skill is stored without a source and
 is never composed. The enable flag is an administrator's, even when a group
 is granted it: a new skill stays disabled until an administrator enables

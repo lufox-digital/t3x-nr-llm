@@ -154,7 +154,10 @@ Consequences
   DataHandler and whose ``A2aDomainHandlerItems`` the FormEngine create through
   ``makeInstance()`` with their collaborators — Category E, and to **48** by
   :ref:`ADR-330 <adr-330>`, whose ``ModelSamplingProbeHook`` the DataHandler
-  creates through ``makeInstance()`` with its probe — Category E).
+  creates through ``makeInstance()`` with its probe — Category E, and to **49**
+  by :ref:`ADR-169 <adr-169>`, whose ``RestrictedFieldsOnCopyHook`` the
+  DataHandler creates through ``makeInstance()`` with its schema factory —
+  Category E).
   This ADR supersedes ADR-094
   as the count authority. It is a
   *consumer* interface: call it, do not

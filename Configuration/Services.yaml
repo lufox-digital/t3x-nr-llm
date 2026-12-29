@@ -749,6 +749,10 @@ services:
   Netresearch\NrLlm\Hook\SkillDeletionGuardHook:
     public: true
 
+  # A DataHandler hook (ADR-169 section 4): public for the same reason.
+  Netresearch\NrLlm\Hook\RestrictedFieldsOnCopyHook:
+    public: true
+
   Netresearch\NrLlm\Service\Agent\FieldFill\FieldFillHook:
     public: true
 

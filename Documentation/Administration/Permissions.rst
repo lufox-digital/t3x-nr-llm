@@ -138,3 +138,23 @@ in the group's module list AND the grant held. Holders of
 Everything else — configuration, providers, models, the playground,
 record browsing, the Analytics module with its billing report and export —
 remains administrator-only regardless of grants.
+
+.. _permissions-configuration-fields:
+
+Fields of a configuration
+=========================
+
+The modules for configurations are for administrators only, but a configuration is
+also a record. A backend group with ``tables_modify`` on
+``tx_nrllm_configuration`` edits its name, its model and its prompt in the list
+module, on a page that the group may edit. The fields that bind other people need a grant of their own under :guilabel:`Allowed fields`
+(:ref:`ADR-169 <adr-169>`, section 4). These are the daily limits, the allowed
+groups, tool groups and guardrails, the excluded tools, the second approver, the
+draft workspace, the assignment scope and the data class of the system prompt.
+The same holds for the data class of a prompt snippet.
+
+A user cannot copy a configuration, a snippet or a task that has a value in a field
+which this user may not set, because the copy would start without that value. This
+also covers the rule judge of a configuration, which only administrators set, and
+the privacy level of a task. After a copy and paste TYPO3 names the fields. A page
+copy leaves such a record out and copies the rest.

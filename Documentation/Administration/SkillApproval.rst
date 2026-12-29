@@ -56,7 +56,7 @@ version digest, enabled and hidden flags, allowed tools, support status,
 orphan flag and stored frontmatter; on a source its type, trust level, hidden
 and enabled flags, URL, ref, pinned SHA, expected fingerprint and access
 token — are :guilabel:`exclude` fields. A non-admin group reaches them only
-when an administrator grants them under :guilabel:`Allowed excludefields`.
+when an administrator grants them under :guilabel:`Allowed fields`.
 
 A version that contains characters a browser renders as nothing but a model
 reads — Unicode tag characters, zero-width and direction marks, no-break
