@@ -200,11 +200,12 @@ gh attestation download "$FILE" --owner lufox-digital
 BUNDLE="sha256:$(sha256sum "$FILE" | cut -d' ' -f1).jsonl"   # the download wrote this file
 TZ=UTC gh attestation verify "$FILE" \
   --bundle "$BUNDLE" --owner netresearch --format json \
+  --signer-workflow netresearch/typo3-ci-workflows/.github/workflows/release-typo3-extension.yml \
   | jq -e 'length > 0 and all(.[]; .verificationResult.signature.certificate.sourceRepositoryOwnerIdentifier == "151247"
       and (.verificationResult.verifiedTimestamps | length > 0 and all(.[]; (.timestamp | sub("\\.[0-9]+"; "") | fromdateiso8601) < ("2026-12-04T07:05:24Z" | fromdateiso8601))))'
 ```
 
-The file is ours when the last command prints `true` and exits 0. Without `--bundle`, `gh` does not find the attestation.
+The file is ours when the last command prints `true` and exits 0. Without `--bundle`, `gh` does not find the attestation. The workflow in the command published version 0.8.0 and later. For versions 0.2.2 to 0.7.x, name `netresearch/typo3-ci-workflows/.github/workflows/release.yml` instead, and for versions before 0.2.2 `netresearch/t3x-nr-llm/.github/workflows/release.yml`.
 
 The generic `tiered_percentage` JSON field belongs to Passing / Silver /
 Gold; `baseline_tiered_percentage` belongs to Baseline. Re-check each control
