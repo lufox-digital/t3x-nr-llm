@@ -73,7 +73,7 @@ final class PublicServicesPolicyTest extends TestCase
      *   PromptSnippetComposer (ADR-031, no interface).
      * - Category D (Specialized standalone consumer API): 5 —
      *   Whisper, TextToSpeech, DallE, Fal, DocumentAnalysis (ADR-076).
-     * - Category E (resolved outside DI via makeInstance()): 12 —
+     * - Category E (resolved outside DI via makeInstance()): 13 —
      *   ToolRegistry (TCA itemsProcFunc, ADR-042), GuardrailRegistry
      *   (TCA itemsProcFunc `GuardrailItems`, ADR-106), ProviderDetector
      *   (ProviderEndpointNormalizationHook, a DataHandler hook),
@@ -87,11 +87,12 @@ final class PublicServicesPolicyTest extends TestCase
      *   fetch it through makeInstance() or the container and must get the
      *   shared instance the guardrail middleware records into), and
      *   A2aServerRecordSaveHook (a DataHandler hook) and A2aDomainHandlerItems
-     *   (a TCA itemsProcFunc) of the A2A server role (ADR-280), and
-     *   ModelSamplingProbeHook (a DataHandler hook with its probe, ADR-330)
-     *   = 12.
+     *   (a TCA itemsProcFunc) of the A2A server role (ADR-280),
+     *   ModelSamplingProbeHook (a DataHandler hook with its probe, ADR-330),
+     *   and RestrictedFieldsOnCopyHook (a DataHandler hook with the schema
+     *   factory, ADR-169) = 13.
      *
-     * Total: 20 + 10 + 1 + 5 + 12 = **48**.
+     * Total: 20 + 10 + 1 + 5 + 13 = **49**.
      *
      * To intentionally change this number: update both this
      * constant AND the matching breakdown in
@@ -99,7 +100,7 @@ final class PublicServicesPolicyTest extends TestCase
      * authority, superseding ADR-094's count) in the same PR — the diff is
      * the audit trail.
      */
-    private const EXPECTED_PUBLIC_TRUE_COUNT = 48;
+    private const EXPECTED_PUBLIC_TRUE_COUNT = 49;
 
     private const SERVICES_YAML_PATH = __DIR__ . '/../../../Configuration/Services.yaml';
 

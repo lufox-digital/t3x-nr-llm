@@ -97,6 +97,7 @@ return [
         // reached before, and declaring is a per-record decision rather than a
         // value nobody set turning into a retroactive refusal.
         'data_class' => [
+            'exclude'     => true,
             'label'       => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_promptsnippet.data_class',
             'description' => 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_tca.xlf:tx_nrllm_promptsnippet.data_class.description',
             'config'      => [

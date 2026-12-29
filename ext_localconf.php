@@ -17,6 +17,7 @@ use Netresearch\NrLlm\Hook\CriteriaModeModelClearHook;
 use Netresearch\NrLlm\Hook\ModelIdentityChangeHook;
 use Netresearch\NrLlm\Hook\ModelSamplingProbeHook;
 use Netresearch\NrLlm\Hook\ProviderEndpointNormalizationHook;
+use Netresearch\NrLlm\Hook\RestrictedFieldsOnCopyHook;
 use Netresearch\NrLlm\Hook\SkillDeletionGuardHook;
 use Netresearch\NrLlm\Hook\SkillDisabledByHook;
 use Netresearch\NrLlm\Hook\TranslationCacheFlushHook;
@@ -171,6 +172,12 @@ defined('TYPO3') || exit;
     // @phpstan-ignore-next-line $GLOBALS access returns mixed at each nesting level
     $GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']['t3lib/class.t3lib_tcemain.php']['processDatamapClass'][]
         = SkillDisabledByHook::class;
+
+    // A copy by a user who may not edit an exclude field would start without
+    // the limits of its source, so it is refused (ADR-169 section 4).
+    // @phpstan-ignore-next-line $GLOBALS access returns mixed at each nesting level
+    $GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']['t3lib/class.t3lib_tcemain.php']['processDatamapClass'][]
+        = RestrictedFieldsOnCopyHook::class;
 
     // An attached skill cannot be deleted: deleting it would lift the tool
     // restriction it imposes on a run (ADR-214 item 3).
