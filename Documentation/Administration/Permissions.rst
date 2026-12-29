@@ -125,6 +125,11 @@ grant must be held — the module switch alone never grants execution.
 Tasks with the ``table`` input type are not offered to editors (their
 record picker has no read boundary yet and stays admin-only).
 
+A task runs on its configuration, so the configuration's
+``allowed_groups`` limit the task too: only members of these groups see
+the task and can run it. A task whose configuration names no group is open
+to every grant holder.
+
 Holders of ``usage_view_groups`` use the module **AI usage of my groups**
 under the same **AI** group, with the same two switches: the module ticked
 in the group's module list AND the grant held. Holders of

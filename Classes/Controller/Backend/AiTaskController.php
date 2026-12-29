@@ -21,6 +21,7 @@ use Netresearch\NrLlm\Domain\Repository\TaskRepository;
 use Netresearch\NrLlm\Domain\ValueObject\TaskBudgetVerdict;
 use Netresearch\NrLlm\Domain\ValueObject\TaskCostEstimate;
 use Netresearch\NrLlm\Service\Budget\UserBudgetStatusService;
+use Netresearch\NrLlm\Service\ConfigurationResolver;
 use Netresearch\NrLlm\Service\Formatting\LocalizedNumberFormatter;
 use Netresearch\NrLlm\Service\LlmServiceManagerInterface;
 use Netresearch\NrLlm\Service\Task\TaskCostEstimator;
@@ -99,6 +100,7 @@ final class AiTaskController extends ActionController
         private readonly TaskCostEstimator $costEstimator,
         private readonly TaskRunBudgetPreflight $budgetPreflight,
         private readonly LlmServiceManagerInterface $llmServiceManager,
+        private readonly ConfigurationResolver $configurationResolver,
     ) {}
 
     /**
@@ -229,9 +231,16 @@ final class AiTaskController extends ActionController
      */
     private function isRunnable(?Task $task): bool
     {
+        return $task instanceof Task && $this->isOffered($task);
+    }
+
+    private function isOffered(Task $task): bool
+    {
         // TABLE tasks stay admin-only until the record picker has a read
         // boundary (ADR-130/131).
-        return $task instanceof Task && $task->isActive() && $task->getInputTypeEnum() !== TaskInputType::TABLE;
+        return $task->isActive()
+            && $task->getInputTypeEnum() !== TaskInputType::TABLE
+            && $this->configurationResolver->actorMayUseConfigurationOf($task, $this->currentActor());
     }
 
     /**
@@ -291,8 +300,9 @@ final class AiTaskController extends ActionController
     }
 
     /**
-     * Active tasks an editor may run: everything except the `table` input
-     * type (no record-picker read boundary yet). The tasks marked for this
+     * Active tasks this editor may run: everything except the `table` input
+     * type (no record-picker read boundary yet) and the tasks whose
+     * configuration is restricted to other groups. The tasks marked for this
      * module come first in their own group (ADR-245); the tasks marked for
      * no place follow, grouped by category under the category's label. A
      * task marked for other places only is left out.
@@ -305,11 +315,7 @@ final class AiTaskController extends ActionController
         $grouped  = [];
         $declared = $this->declaredPlacements();
         foreach ($this->taskRepository->findActive() as $task) {
-            if (!$task instanceof Task) {
-                continue;
-            }
-
-            if ($task->getInputTypeEnum() === TaskInputType::TABLE) {
+            if (!$task instanceof Task || !$this->isOffered($task)) {
                 continue;
             }
 

@@ -17,6 +17,7 @@ use Netresearch\NrLlm\Domain\Model\UsageStatistics;
 use Netresearch\NrLlm\Domain\Repository\TaskRepository;
 use Netresearch\NrLlm\Exception\GuardrailViolationException;
 use Netresearch\NrLlm\Exception\OutputBudgetExhaustedException;
+use Netresearch\NrLlm\Service\ConfigurationResolver;
 use Netresearch\NrLlm\Service\Guardrail\GuardrailHintCollector;
 use Netresearch\NrLlm\Service\Guardrail\Term\TermListGuardrail;
 use Netresearch\NrLlm\Service\Task\DeprecationLogReaderInterface;
@@ -31,6 +32,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\NullLogger;
 use ReflectionClass;
+use RuntimeException;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Extbase\Persistence\PersistenceManagerInterface;
 
@@ -178,6 +180,7 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
         $this->setPrivateProperty($controller, 'logger', new NullLogger());
         // The hints of the guardrails are collected around the call (ADR-288).
         $this->setPrivateProperty($controller, 'hintCollector', new GuardrailHintCollector());
+        $this->setPrivateProperty($controller, 'configurationResolver', $this->get(ConfigurationResolver::class));
 
         return $controller;
     }
@@ -761,6 +764,67 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
         $body = json_decode((string) $response->getBody(), true);
         self::assertIsArray($body);
         self::assertSame(self::TASK_NOT_FOUND, $body['error']);
+    }
+
+    /**
+     * The allowed groups of the task's configuration (ADR-070) decide who runs
+     * the task; the grant alone does not.
+     */
+    #[Test]
+    public function executeActionRefusesATaskWhoseConfigurationIsRestrictedToOtherGroups(): void
+    {
+        $this->insertTableTaskAndGrantHolder();
+        $this->restrictConfigurationOfTheManualTaskToGroup(31);
+        $this->setUpBackendUser(self::GRANT_HOLDER);
+
+        $service = $this->createMock(TaskExecutionServiceInterface::class);
+        $service->expects(self::never())->method('execute');
+        $taskInputResolver = $this->get(TaskInputResolverInterface::class);
+        self::assertInstanceOf(TaskInputResolverInterface::class, $taskInputResolver);
+        $controller = $this->createExecutionController($this->taskRepository, $service, $taskInputResolver);
+
+        $response = $controller->executeAction(
+            (new ServerRequest('POST', self::AJAX_NRLLM_TASK_EXECUTE))->withParsedBody(['uid' => 1, 'input' => self::TEST_INPUT]),
+        );
+
+        self::assertSame(404, $response->getStatusCode());
+        $body = json_decode((string) $response->getBody(), true);
+        self::assertIsArray($body);
+        self::assertSame(self::TASK_NOT_FOUND, $body['error']);
+
+        $refresh = $controller->refreshInputAction(
+            (new ServerRequest('POST', self::AJAX_NRLLM_TASK_REFRESH_INPUT))->withParsedBody(['uid' => 1]),
+        );
+        self::assertSame(404, $refresh->getStatusCode());
+    }
+
+    #[Test]
+    public function executeActionRunsATaskWhoseConfigurationIsRestrictedToAGroupOfTheUser(): void
+    {
+        $this->insertTableTaskAndGrantHolder();
+        $this->restrictConfigurationOfTheManualTaskToGroup(30);
+        $this->setUpBackendUser(self::GRANT_HOLDER);
+
+        $service = $this->createMock(TaskExecutionServiceInterface::class);
+        $service->expects(self::once())->method('execute')->willThrowException(new RuntimeException('the call itself is not under test', 1798550000));
+        $taskInputResolver = $this->get(TaskInputResolverInterface::class);
+        self::assertInstanceOf(TaskInputResolverInterface::class, $taskInputResolver);
+
+        $response = $this->createExecutionController($this->taskRepository, $service, $taskInputResolver)->executeAction(
+            (new ServerRequest('POST', self::AJAX_NRLLM_TASK_EXECUTE))->withParsedBody(['uid' => 1, 'input' => self::TEST_INPUT]),
+        );
+
+        self::assertSame(200, $response->getStatusCode());
+    }
+
+    private function restrictConfigurationOfTheManualTaskToGroup(int $group): void
+    {
+        $pool = $this->getConnectionPool();
+        $pool->getConnectionForTable('be_groups')->insert('be_groups', ['uid' => 31, 'pid' => 0, 'title' => 'Another team']);
+        $pool->getConnectionForTable('tx_nrllm_configuration')
+            ->update('tx_nrllm_configuration', ['allowed_groups' => 1], ['uid' => 1]);
+        $pool->getConnectionForTable('tx_nrllm_configuration_begroups_mm')
+            ->insert('tx_nrllm_configuration_begroups_mm', ['uid_local' => 1, 'uid_foreign' => $group, 'sorting' => 1]);
     }
 
     /**

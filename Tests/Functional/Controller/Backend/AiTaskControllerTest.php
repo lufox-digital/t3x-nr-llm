@@ -13,6 +13,7 @@ use Netresearch\NrLlm\Controller\Backend\AiTaskController;
 use Netresearch\NrLlm\Domain\Repository\LlmConfigurationRepository;
 use Netresearch\NrLlm\Domain\Repository\TaskRepository;
 use Netresearch\NrLlm\Service\Budget\UserBudgetStatusService;
+use Netresearch\NrLlm\Service\ConfigurationResolver;
 use Netresearch\NrLlm\Service\LlmServiceManagerInterface;
 use Netresearch\NrLlm\Service\Task\TaskCostEstimator;
 use Netresearch\NrLlm\Service\Task\TaskInputResolverInterface;
@@ -58,6 +59,12 @@ final class AiTaskControllerTest extends AbstractFunctionalTestCase
 
     /** An editor holding tasks_use, with a personal budget. */
     private const BUDGET_EDITOR = 5;
+
+    /** The only group of BUDGET_EDITOR and OTHER_EDITOR. */
+    private const EDITOR_GROUP = 30;
+
+    /** A group neither editor is in. */
+    private const FOREIGN_GROUP = 31;
 
     /** Another editor holding tasks_use; their numbers must never show up for BUDGET_EDITOR. */
     private const OTHER_EDITOR = 6;
@@ -418,7 +425,64 @@ final class AiTaskControllerTest extends AbstractFunctionalTestCase
         self::assertStringNotContainsString('status', (string) $response->getBody());
     }
 
+    /**
+     * The allowed groups of a configuration decide in this module as they do in
+     * the Editor Action Center: the task runs on that configuration.
+     */
+    #[Test]
+    public function aTaskWhoseConfigurationIsRestrictedToOtherGroupsIsNotAvailable(): void
+    {
+        $this->restrictConfigurationOfTheTasksToGroup(self::FOREIGN_GROUP);
+        $this->logInBackendUser(self::BUDGET_EDITOR);
+
+        $list = $this->makeController();
+        $this->setRequest($list, 'list');
+        self::assertStringNotContainsString('Test Manual Task', (string) $list->listAction()->getBody());
+
+        $form = $this->makeController();
+        $this->setRequest($form, 'executeForm');
+        self::assertSame(302, $form->executeFormAction(self::MANUAL_TASK_UID)->getStatusCode());
+
+        $status = $this->makeController()->budgetStatusAction(
+            (new ServerRequest())->withParsedBody(['uid' => self::MANUAL_TASK_UID]),
+        );
+        self::assertSame(404, $status->getStatusCode());
+        self::assertStringNotContainsString('status', (string) $status->getBody());
+    }
+
+    #[Test]
+    public function aTaskWhoseConfigurationIsRestrictedToTheEditorsGroupIsAvailable(): void
+    {
+        $this->restrictConfigurationOfTheTasksToGroup(self::EDITOR_GROUP);
+        $this->logInBackendUser(self::BUDGET_EDITOR);
+
+        $list = $this->makeController();
+        $this->setRequest($list, 'list');
+        self::assertStringContainsString('Test Manual Task', (string) $list->listAction()->getBody());
+
+        $status = $this->makeController()->budgetStatusAction(
+            (new ServerRequest())->withParsedBody(['uid' => self::MANUAL_TASK_UID]),
+        );
+        self::assertSame(200, $status->getStatusCode());
+    }
+
     // --- helpers -----------------------------------------------------------
+
+    /**
+     * Every task of the fixture runs on configuration 1.
+     */
+    private function restrictConfigurationOfTheTasksToGroup(int $group): void
+    {
+        $pool = $this->getConnectionPool();
+        if ($group === self::FOREIGN_GROUP) {
+            $pool->getConnectionForTable('be_groups')->insert('be_groups', ['uid' => $group, 'pid' => 0, 'title' => 'Another team']);
+        }
+
+        $pool->getConnectionForTable('tx_nrllm_configuration')
+            ->update('tx_nrllm_configuration', ['allowed_groups' => 1], ['uid' => 1]);
+        $pool->getConnectionForTable('tx_nrllm_configuration_begroups_mm')
+            ->insert('tx_nrllm_configuration_begroups_mm', ['uid_local' => 1, 'uid_foreign' => $group, 'sorting' => 1]);
+    }
 
     /**
      * Two tasks_use editors and the usage of three be_user values today:
@@ -507,6 +571,7 @@ final class AiTaskControllerTest extends AbstractFunctionalTestCase
             $this->getService(TaskCostEstimator::class),
             $this->getService(TaskRunBudgetPreflight::class),
             $this->getService(LlmServiceManagerInterface::class),
+            $this->getService(ConfigurationResolver::class),
         );
 
         // getFlashMessageQueue()/addFlashMessage() need the two internal

@@ -107,9 +107,9 @@ not do. ADR-119 argued *for* leaving the modules under Administration because
 item now sends them into one.
 
 **Point at this if you disagree:** :php:`AiTaskController::executableTasks()`
-offers **every** active non-``table`` task in the instance to **every** grant
-holder. There is no
-per-task, per-category or per-group scoping, and no task ownership field.
+offers an active non-``table`` task to **every** grant holder, unless the task's
+configuration names allowed groups. There is no per-task or per-category
+scoping, and no task ownership field.
 
 .. _adr-171-p3:
 
@@ -261,7 +261,10 @@ inventory, so a new approval *module* cannot be registered without ADR-130
 naming it. It does not cover every shape an approval surface could take;
 ADR-130 says which.
 
-**B. One codebase, two answers to "may this person use this model".** The Editor
+**B. One codebase, two answers to "may this person use this model"** — RESOLVED.
+The AI Tasks module asks :php:`ConfigurationResolver::actorMayUseConfigurationOf()`
+in the list, in the run form and on execution. What was found:
+The Editor
 Action Center refuses a user outside the configuration's allowed groups —
 :php:`EditorActionCatalogue::usableDefault()` via :php:`hasAccess()`, with the
 comment "a fourth copy of it is the copy that ages". The task list in the **same
