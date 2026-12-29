@@ -335,41 +335,35 @@ All releases include [SLSA Level 3](https://slsa.dev) build provenance attestati
 
 ### Verifying Release Artifacts
 
-```bash
-# Install slsa-verifier
-go install github.com/slsa-framework/slsa-verifier/v2/cli/slsa-verifier@latest
-
-# Download release artifacts
-gh release download v1.0.0 -R lufox-digital/t3x-nr-llm
-
-# Verify SLSA provenance
-slsa-verifier verify-artifact nr_llm-1.0.0.zip \
-  --provenance-path multiple.intoto.jsonl \
-  --source-uri github.com/lufox-digital/t3x-nr-llm \
-  --source-tag v1.0.0
-```
-
-### Verifying Signatures (Cosign)
-
-All release artifacts are signed using [Sigstore Cosign](https://www.sigstore.dev/) keyless signing:
+Each release file has a build provenance attestation and a [Sigstore Cosign](https://www.sigstore.dev/) signature. Our shared release workflow builds and signs the files, so the commands name that workflow as signer and this repository as source. They need the [GitHub CLI](https://cli.github.com/) and Cosign 3.
 
 ```bash
-# Install cosign
-go install github.com/sigstore/cosign/v2/cmd/cosign@latest
+VERSION=X.Y.Z   # the release to check
+FILE=nr-llm-$VERSION.zip
+gh release download "v$VERSION" -R lufox-digital/t3x-nr-llm
 
-# Verify signature
-cosign verify-blob nr_llm-1.0.0.zip \
-  --signature nr_llm-1.0.0.zip.sig \
-  --certificate nr_llm-1.0.0.zip.pem \
-  --certificate-identity-regexp 'https://github.com/lufox-digital/t3x-nr-llm/' \
-  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com'
+# Provenance: built by the release workflow from the tag of this version
+gh attestation verify "$FILE" \
+  --repo lufox-digital/t3x-nr-llm \
+  --signer-workflow lufox-digital/typo3-ci-workflows/.github/workflows/release-typo3-extension.yml \
+  --source-ref "refs/tags/v$VERSION"
+
+# Signature: each file has its own .sigstore.json bundle
+cosign verify-blob "$FILE" \
+  --bundle "$FILE.sigstore.json" \
+  --certificate-identity https://github.com/lufox-digital/typo3-ci-workflows/.github/workflows/release-typo3-extension.yml@refs/heads/main \
+  --certificate-github-workflow-repository lufox-digital/t3x-nr-llm \
+  --certificate-github-workflow-ref "refs/tags/v$VERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
+
+Releases before 2026-12-04 carry the former name of the organization, so these commands reject them. [BASELINE.md](BASELINE.md) describes the check for such a release.
 
 ### Software Bill of Materials (SBOM)
 
 Each release includes SBOMs in both [SPDX](https://spdx.dev/) and [CycloneDX](https://cyclonedx.org/) formats:
-- `nr_llm-X.Y.Z.sbom.spdx.json` - SPDX format
-- `nr_llm-X.Y.Z.sbom.cdx.json` - CycloneDX format
+- `nr-llm-X.Y.Z.sbom.spdx.json` - SPDX format
+- `nr-llm-X.Y.Z.sbom.cdx.json` - CycloneDX format
 
 ### Checksums
 
