@@ -305,9 +305,17 @@ See [ADR-090](Documentation/Adr/Adr090SingleExtensionUntil10.rst) for the full r
 
 ```bash
 composer require netresearch/nr-llm
+vendor/bin/typo3 extension:setup
 ```
 
-Then activate in **Admin Tools > Extensions** and run **AI > Setup > Setup Wizard**.
+Then run **AI > Setup > Setup Wizard**.
+
+### Composer only — no classic mode
+
+> [!WARNING]
+> nr_llm requires a Composer-based TYPO3 installation. Installing it through the
+> Extension Manager (classic mode) is not supported: it needs PHP libraries such as
+> `open-telemetry/api`, and the TER package contains no `vendor/` directory.
 
 ---
 
