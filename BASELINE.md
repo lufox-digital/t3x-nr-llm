@@ -197,7 +197,7 @@ Releases published before the organisation rename (2026-12-04) carry the old sig
 set -o pipefail
 FILE=nr-llm-0.55.2.zip   # an archive; checksums.txt has no build provenance
 gh attestation download "$FILE" --owner lufox-digital
-BUNDLE="sha256:$(sha256sum "$FILE" | cut -d' ' -f1).jsonl"   # the download wrote this file
+BUNDLE="sha256:$(sha256sum "$FILE" | cut -d' ' -f1).jsonl"   # the download wrote this file; on Windows the name has a dash in place of the colon
 TZ=UTC gh attestation verify "$FILE" \
   --bundle "$BUNDLE" --owner netresearch --format json \
   --signer-workflow netresearch/typo3-ci-workflows/.github/workflows/release-typo3-extension.yml \
