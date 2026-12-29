@@ -12,7 +12,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- The manual and the setting `vision.maxImageEdge` say which image a model receives. An editor action sends a large image as a downscaled copy and a small one as the original file, with all data embedded in it, for example the place and time of a photo. A GIF is converted to a PNG, and any other file over 512 KiB that is no JPEG to a JPEG. If TYPO3 cannot convert such a file, a PNG or WebP is sent as the original file, and a GIF is not sent. An image of an A2A client is sent as the client sent it.
+- The manual and the setting `vision.maxImageEdge` say which image a model receives. An editor action sends a large image as a downscaled copy and a small one as the original file, with all data embedded in it, for example the place and time of a photo. A GIF is converted to a PNG, and any other file over 512 KiB that is no JPEG to a JPEG. If TYPO3 cannot convert such a file, a PNG or WebP is sent as the original file when its longest edge is within `vision.maxImageEdge`, and a GIF is not sent. An image that is larger and cannot be scaled is not sent. An image of an A2A client is sent as the client sent it.
 
 - An editor action sends a large image also when TYPO3 cannot keep a scaled one in its storage, for example in a read-only storage. It was not sent before.
 - A transparent image over 512 KiB gets a white background when it becomes a JPEG for the model. It often got a black one, on which a dark logo could not be seen. The background stays as TYPO3 makes it when `GFX/processor_allowFrameSelection` is off.

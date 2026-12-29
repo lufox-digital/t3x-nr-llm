@@ -39,9 +39,9 @@ any more.
 
 - **Copies of earlier versions:** they stay in the folder for processed files
   of the storage, normally :file:`fileadmin/_processed_/`, until the original is
-  replaced or deleted. Anyone with the address of such a copy can open it, also
-  when the web server blocks the folder of the original. The copies cannot be
-  told apart from other scaled images with certainty.
+  replaced or deleted. This matters when the web server blocks a folder with
+  originals. The copies cannot be told apart from other scaled images with
+  certainty.
 - **To remove them now:** remove all scaled images of the storage, with
   :guilabel:`Remove Temporary Assets` in the :guilabel:`Maintenance` module or
   with :bash:`vendor/bin/typo3 cleanup:localprocessedfiles --all` from
@@ -49,7 +49,8 @@ any more.
   caches afterwards, because cached pages still name the old files. TYPO3 makes
   a scaled image again when it is needed (:ref:`adr-338`).
 - **Transparent images:** an image over 512 KiB that becomes a JPEG for the
-  model gets a white background. It often got a black one.
+  model gets a white background. It often got a black one. The background stays
+  as TYPO3 makes it when ``GFX/processor_allowFrameSelection`` is off.
 - **Which image a model receives:** the manual and the setting
   ``vision.maxImageEdge`` now describe it.
 
