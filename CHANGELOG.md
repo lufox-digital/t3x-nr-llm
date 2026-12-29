@@ -8,6 +8,19 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.55.7] - 2026-12-29
+
+### Fixed
+
+- The manual and the setting `vision.maxImageEdge` say which image a model receives. An editor action sends a large image as a downscaled copy and a small one as the original file, with all data embedded in it, for example the place and time of a photo. A GIF is converted to a PNG, and any other file over 512 KiB that is no JPEG to a JPEG. If TYPO3 cannot convert such a file, a PNG or WebP is sent as the original file when its longest edge is within `vision.maxImageEdge`, and a GIF is not sent. An image that is larger and cannot be scaled is not sent. An image of an A2A client is sent as the client sent it.
+
+- An editor action sends a large image also when TYPO3 cannot keep a scaled one in its storage, for example in a read-only storage. It was not sent before.
+- A transparent image over 512 KiB gets a white background when it becomes a JPEG for the model. It often got a black one, on which a dark logo could not be seen. The background stays as TYPO3 makes it when `GFX/processor_allowFrameSelection` is off.
+
+### Security
+
+- The scaled copy of an image that an editor action sends to a model is not kept any more. Up to 0.55.6 the copy stayed in the folder for processed files of the storage, normally `fileadmin/_processed_/`. Anyone with its address could open it, also when the web server blocks the folder of the original. Copies of earlier versions stay there until TYPO3 removes them, which it does when the original is replaced or deleted. They cannot be told apart from other scaled images with certainty. To remove them now, remove all scaled images of the storage: with *Remove Temporary Assets* in the *Maintenance* module, or with `typo3 cleanup:localprocessedfiles --all` from `typo3/cms-lowlevel`, first with the option `--dry-run`. TYPO3 makes a scaled image again when it is needed. Clear all caches afterwards, because cached pages still name the old files (ADR-338).
+
 ## [0.55.6] - 2026-12-24
 
 ### Changed
@@ -5694,7 +5707,8 @@ setting now either works or is gone. Three breaking changes — see below.
 
 Initial public release. See git history for prior commits.
 
-[Unreleased]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.6...HEAD
+[Unreleased]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.7...HEAD
+[0.55.7]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.6...v0.55.7
 [0.55.6]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.5...v0.55.6
 [0.55.5]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.4...v0.55.5
 [0.55.4]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.3...v0.55.4
