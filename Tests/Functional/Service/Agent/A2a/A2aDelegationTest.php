@@ -567,6 +567,7 @@ final class A2aDelegationTest extends AbstractFunctionalTestCase
             $this->finalTurn('it timed out'),
         ]);
         $suspended  = $runtime->run($this->request());
+        $returnedAt = time();
         $checkpoint = $this->checkpointOf($this->runOf($suspended->runUuid));
         $this->transport->thenJson(['result' => $this->task('task-1', 'TASK_STATE_CANCELED')]);
 
@@ -591,6 +592,7 @@ final class A2aDelegationTest extends AbstractFunctionalTestCase
         // so the message names the wait of this checkpoint: 60 seconds or more.
         $waited = $checkpoint->deadline - $checkpoint->suspendedAt;
         self::assertGreaterThanOrEqual(60, $waited);
+        self::assertLessThanOrEqual($returnedAt + 60, $checkpoint->deadline);
         self::assertStringContainsString(sprintf('did not finish within %d seconds', $waited), $this->toolResultsOf($run, $this->skillTool())[1]);
         self::assertSame('TASK_STATE_CANCELED', $this->journal->findForRun($run->uid, $checkpoint->journalUid)?->cancelOutcome);
         self::assertSame(0, $this->poller()->tick($checkpoint->deadline + 1)->timedOut);
@@ -974,6 +976,7 @@ final class A2aDelegationTest extends AbstractFunctionalTestCase
         $this->agent(['identifier' => 'remote', 'requires_approval' => 0, 'min_poll_interval_seconds' => 10, 'max_wait_seconds' => 60]);
         $runtime    = $this->runtime([$this->toolTurn([new ToolCall('d1', $this->skillTool(), ['message' => 'x'])]), $this->finalTurn('nobody answered')]);
         $runUuid    = $this->delegatedAndAsked($runtime, 'Which year?');
+        $returnedAt = time();
         $checkpoint = $this->checkpointOf($this->runOf($runUuid));
 
         $this->transport->thenJson(['result' => $this->task('task-1', 'TASK_STATE_CANCELED')]);
@@ -986,6 +989,7 @@ final class A2aDelegationTest extends AbstractFunctionalTestCase
         // so the message names the wait of this checkpoint: 60 seconds or more.
         $waited = $checkpoint->deadline - $checkpoint->suspendedAt;
         self::assertGreaterThanOrEqual(60, $waited);
+        self::assertLessThanOrEqual($returnedAt + 60, $checkpoint->deadline);
         self::assertStringContainsString(sprintf('did not finish within %d seconds', $waited), $this->lastResultOf($this->runOf($runUuid)));
     }
 
