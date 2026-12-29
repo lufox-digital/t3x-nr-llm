@@ -105,9 +105,6 @@ Roles are named grant bundles, not code:
 Preset           Grants
 ===============  ======================================================
 AI editor        ``tasks_use``
-AI operator      ``tasks_use`` — identical to *AI editor* on purpose: a
-                 management grant still awaits a management surface
-                 (ADR-131 adds none)
 ===============  ======================================================
 
 Approval (``agent_approve``) sits in no preset — add it deliberately

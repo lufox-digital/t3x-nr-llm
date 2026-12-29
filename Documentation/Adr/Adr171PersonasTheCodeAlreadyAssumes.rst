@@ -9,8 +9,10 @@
 ADR-171: The personas nr_llm's code already assumes
 ============================================================================
 
-:Status: Proposed
+:Status: Accepted (the human half of each persona is still unvalidated, see
+    :ref:`adr-171-answers`)
 :Date: 2026-08-13
+:Accepted: 2026-12-29
 :Authors: Netresearch DTT GmbH
 
 .. _adr-171-context:
@@ -31,7 +33,9 @@ checkboxes for a person who could not reach the product;
 
 This record does not decide who our users are. It states which people the code
 **already** assumes, separates that evidence from the assumptions layered on
-top, and lists what a human has to answer. Every recommendation in it is open.
+top, and lists what a human has to answer. The questions were open from
+2026-08-13 to 2026-12-29. :ref:`adr-171-answers` says what holds for each of
+them now, and what each answer rests on.
 
 **Method.** Personas are named on TYPO3's own role vocabulary wherever one
 exists, and listed only where a gate, a module registration or a shipped
@@ -335,9 +339,12 @@ should read this section first.
 - **"AI operator."** A documented role whose only distinguishing feature is a
   grant that does not exist, using the corpus's most loaded word to mean its
   opposite.
-- **The lead editor.** One clause, once: "and a lead editor needs the same for
-  their editors, or for a group" (:ref:`ADR-119 <adr-119-context-editor>`).
-  Nothing implements it; budgets have no group dimension.
+- **The lead editor.** Real since :ref:`ADR-277 <adr-277>`: the grant
+  ``usage_view_groups`` shows a head editor the usage of the groups assigned to
+  them. When this record was written it was one clause, once: "and a lead editor
+  needs the same for their editors, or for a group"
+  (:ref:`ADR-119 <adr-119-context-editor>`), and nothing implemented it. Budgets
+  still have no group dimension.
   :ref:`ADR-157 <adr-157>` is the one surface that tried and
   declined on principle: "A group is not resolvable to an acting backend user …
   A group entry would have been a control with no reader." It is nonetheless
@@ -451,20 +458,64 @@ Answerable, specific, and free of anything a non-developer would have to look up
     per department ("marketing", "shop")? Both entitlement axes here are
     group-scoped, and the code cannot tell the two apart.
 
+.. _adr-171-answers:
+
+Answers
+=======
+
+Nobody who works with customers answered the questions. So each answer rests on
+the code, on an accepted record, or on the default that is in force. An answer
+that rests on a default is marked as such: it says what nr_llm does, and it says
+nothing about what customers want. A setting or a later record can change it.
+
+1. **One person, the TYPO3 administrator** (default). All management modules are
+   for administrators. A second person can hold the key in nr-vault without any
+   change here.
+2. **Yes, and they do not see the keys.** A user who is no administrator writes
+   tasks when an administrator stores them on a page and grants the table
+   (:ref:`ADR-169 <adr-169>`, section 1). The key is a vault secret, and its
+   field is excluded.
+3. **The person who started the run decides, unless the configuration asks for
+   a second one** (:ref:`ADR-172 <adr-172>`, default off). The approver reads the
+   proposed change. A view of the changed page is proposed in
+   :ref:`ADR-327 <adr-327>`.
+4. **No, and nr_llm keeps the twenty decisions** (default). One verdict for many
+   writes is what :ref:`ADR-162 <adr-162>` refuses, and
+   :ref:`ADR-236 <adr-236>` leaves another approval unit to a decision of its own.
+   The limit of twenty records per press keeps the number small
+   (:php:`EditorActionBatchPlanner::MAX_RECORDS`).
+5. **They open the inbox** (default). A dashboard widget shows how many runs
+   wait. nr_llm sends no message.
+6. **The place and the configuration decide.** A task marked for other places is
+   not offered (:ref:`ADR-245 <adr-245>`), and the allowed groups of the task's
+   configuration limit who may use it (:ref:`ADR-070 <adr-070>`). The kind of
+   page does not count.
+7. **Per person, and the administrator sets the number** (default). A
+   configuration can carry a daily limit that all its users share. A person
+   without a budget record has no ceiling of their own. Group budgets stay out of
+   scope (:ref:`ADR-277 <adr-277>`).
+8. **A system maintainer**, because TYPO3 protects the settings with that role.
+   nr_llm shows the finding and has no way to apply the fix
+   (:ref:`ADR-140 <adr-140>`).
+9. **None is known.** On 2026-12-29 Packagist listed six packages that require
+   nr_llm, and all six are ours. A private project does not show up there. The
+   promise of :ref:`ADR-127 <adr-127>` holds either way.
+10. **Both work.** Rights come from every group of a user, and
+    :ref:`ADR-277 <adr-277>` lets a right and its assignment sit on different
+    groups. Which form customers use is not known.
+
 .. _adr-171-consequences:
 
 Consequences
 ============
 
-If this record is accepted as it stands:
-
-- Questions 1-10 go to `#768` as its blocking input; nothing here answers them.
-- Contradictions A, B, C and F each get their own issue — an approval control
-  ADR-130 declared inactive but is live (ADR-130 also needs the amendment), a
-  configuration restriction bypassed by a pinned task, an opt-in spend bound sold
-  as a guarantee, and an enum invariant the grant outgrew. C is a defect, not
-  persona work.
-- "AI operator" is removed from ``Permissions.rst`` or given content.
+- The defaults in the answers 1, 4, 5 and 7 stay until somebody who works with
+  editors asks for something else. Nothing is built in advance for them.
+- Contradiction A is resolved. Contradiction B is a defect and is fixed on its
+  own. C, D and F are described as they are: the budget is opt-in, an approver
+  sees less than an administrator, and a grant has several enforcement points.
+- "AI operator" is removed from ``Permissions.rst``: its only difference from
+  "AI editor" was a grant that does not exist.
 - No grant, module or field is added by the accepting change. This record adds
   nothing enforceable — the ADR-023 lesson applied to itself.
 
