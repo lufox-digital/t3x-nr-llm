@@ -33,6 +33,7 @@ use Netresearch\NrLlm\Provider\Exception\ProviderConfigurationException;
 // `RecordTableReader::ensureNotExcluded` in `TaskRecordsController`).
 use Netresearch\NrLlm\Provider\Exception\ProviderException;
 use Netresearch\NrLlm\Provider\Exception\ProviderResponseException;
+use Netresearch\NrLlm\Service\ConfigurationResolver;
 use Netresearch\NrLlm\Service\Guardrail\GuardrailHintCollector;
 use Netresearch\NrLlm\Service\Outcome\CallOutcomeRepositoryInterface;
 use Netresearch\NrLlm\Service\Task\TaskExecutionResult;
@@ -96,6 +97,7 @@ final class TaskExecutionController extends ActionController
         private readonly BackendUriBuilder $backendUriBuilder,
         private readonly LoggerInterface $logger,
         private readonly CallOutcomeRepositoryInterface $callOutcomeRepository,
+        private readonly ConfigurationResolver $configurationResolver,
         // The container shares one; the default keeps hand-built instances working.
         private readonly GuardrailHintCollector $hintCollector = new GuardrailHintCollector(),
     ) {}
@@ -218,7 +220,7 @@ final class TaskExecutionController extends ActionController
         $dto = ExecuteTaskRequest::fromRequest($request);
 
         $task = $this->taskRepository->findByUid($dto->uid);
-        if ($task === null || $this->isAdminOnlyForCurrentUser($task)) {
+        if ($task === null || $this->isWithheldFromCurrentUser($task)) {
             return new JsonResponse((new ErrorResponse($this->localize('LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:error.task.notFound', 'Task not found')))->jsonSerialize(), 404);
         }
 
@@ -372,7 +374,7 @@ final class TaskExecutionController extends ActionController
         $dto = RefreshInputRequest::fromRequest($request);
 
         $task = $this->taskRepository->findByUid($dto->uid);
-        if ($task === null || $this->isAdminOnlyForCurrentUser($task)) {
+        if ($task === null || $this->isWithheldFromCurrentUser($task)) {
             return new JsonResponse((new ErrorResponse($this->localize('LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:error.task.notFound', 'Task not found')))->jsonSerialize(), 404);
         }
 
@@ -396,9 +398,20 @@ final class TaskExecutionController extends ActionController
     }
 
     /**
+     * A grant holder gets the answer an unknown uid gets for a task that is not
+     * for them, so a guessed uid neither runs the task nor returns its rows:
+     * a TABLE task, and a task whose configuration is restricted to backend
+     * groups they are not in.
+     */
+    private function isWithheldFromCurrentUser(Task $task): bool
+    {
+        return $this->isAdminOnlyForCurrentUser($task)
+            || !$this->configurationResolver->actorMayUseConfigurationOf($task, $this->currentActor());
+    }
+
+    /**
      * TABLE tasks stay admin-only until the record picker has a read boundary
-     * (ADR-130/131). A grant holder who is no admin gets the answer an unknown
-     * uid gets, so a guessed uid neither runs the task nor returns its rows.
+     * (ADR-130/131).
      */
     private function isAdminOnlyForCurrentUser(Task $task): bool
     {

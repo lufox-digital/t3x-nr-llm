@@ -17,6 +17,7 @@ use Netresearch\NrLlm\Domain\Repository\LlmConfigurationRepository;
 use Netresearch\NrLlm\Domain\Repository\ModelRepository;
 use Netresearch\NrLlm\Domain\Repository\TaskRepository;
 use Netresearch\NrLlm\Provider\ProviderAdapterRegistry;
+use Netresearch\NrLlm\Service\ConfigurationResolver;
 use Netresearch\NrLlm\Service\Guardrail\GuardrailHintCollector;
 use Netresearch\NrLlm\Service\LlmConfigurationService;
 use Netresearch\NrLlm\Service\LlmServiceManager;
@@ -178,6 +179,7 @@ final class ErrorHandlingTest extends AbstractFunctionalTestCase
         $this->setPrivateProperty($controller, 'logger', new NullLogger());
         // The hints of the guardrails are collected around the call (ADR-288).
         $this->setPrivateProperty($controller, 'hintCollector', new GuardrailHintCollector());
+        $this->setPrivateProperty($controller, 'configurationResolver', $this->get(ConfigurationResolver::class));
 
         return $controller;
     }

@@ -28,6 +28,7 @@ use Netresearch\NrLlm\Domain\Repository\TaskRepository;
 use Netresearch\NrLlm\Domain\ValueObject\ModelIdentifier;
 use Netresearch\NrLlm\Domain\ValueObject\ProviderIdentifier;
 use Netresearch\NrLlm\Provider\ProviderAdapterRegistry;
+use Netresearch\NrLlm\Service\ConfigurationResolver;
 use Netresearch\NrLlm\Service\LlmConfigurationService;
 use Netresearch\NrLlm\Service\LlmServiceManager;
 use Netresearch\NrLlm\Service\SetupWizard\ModelDiscoveryInterface;
@@ -235,7 +236,8 @@ final class ErrorPathwaysE2ETest extends AbstractBackendE2ETestCase
             'taskExecutionService' => $taskExecutionService,
             'taskInputResolver'    => $taskInputResolver,
             // executeAction logs provider/unexpected errors via LoggerInterface.
-            'logger' => new NullLogger(),
+            'logger'                => new NullLogger(),
+            'configurationResolver' => $this->get(ConfigurationResolver::class),
         ]);
     }
 

@@ -12,6 +12,7 @@ namespace Netresearch\NrLlm\Service;
 use Netresearch\NrLlm\Domain\Enum\ServiceAccountScope;
 use Netresearch\NrLlm\Domain\Model\LlmConfiguration;
 use Netresearch\NrLlm\Domain\Model\Model;
+use Netresearch\NrLlm\Domain\Model\Task;
 use Netresearch\NrLlm\Domain\Repository\LlmConfigurationRepository;
 use Netresearch\NrLlm\Domain\ValueObject\AiActorContext;
 use Netresearch\NrLlm\Domain\ValueObject\ConfigurationIdentifier;
@@ -321,5 +322,18 @@ final readonly class ConfigurationResolver
         }
 
         return array_intersect($actor->backendGroupIds, $allowed) !== [];
+    }
+
+    /**
+     * Whether the actor may run a task with the configuration that the task
+     * names. A task without a configuration of its own runs on the installation
+     * default, and {@see self::resolveDefaultConfiguration()} never returns a
+     * restricted one.
+     */
+    public function actorMayUseConfigurationOf(Task $task, AiActorContext $actor): bool
+    {
+        $configuration = $task->getConfiguration();
+
+        return !$configuration instanceof LlmConfiguration || $this->actorMayUse($configuration, $actor);
     }
 }

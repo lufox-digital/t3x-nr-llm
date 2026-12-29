@@ -15,6 +15,7 @@ use Netresearch\NrLlm\Domain\Model\LlmConfiguration;
 use Netresearch\NrLlm\Domain\Model\Task;
 use Netresearch\NrLlm\Domain\Repository\LlmConfigurationRepository;
 use Netresearch\NrLlm\Domain\Repository\TaskRepository;
+use Netresearch\NrLlm\Service\ConfigurationResolver;
 use Netresearch\NrLlm\Service\Task\RecordTableReaderInterface;
 use Netresearch\NrLlm\Service\Task\TaskExecutionServiceInterface;
 use Netresearch\NrLlm\Service\Task\TaskInputResolverInterface;
@@ -84,7 +85,8 @@ final class TaskExecutionE2ETest extends AbstractBackendE2ETestCase
             'taskExecutionService' => $taskExecutionService,
             'taskInputResolver'    => $taskInputResolver,
             // executeAction logs provider/unexpected errors via LoggerInterface.
-            'logger' => new NullLogger(),
+            'logger'                => new NullLogger(),
+            'configurationResolver' => $this->get(ConfigurationResolver::class),
         ]);
 
         $this->recordsController = $this->createControllerWithReflection(TaskRecordsController::class, [

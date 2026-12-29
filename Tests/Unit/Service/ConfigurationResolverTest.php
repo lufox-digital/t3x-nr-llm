@@ -12,6 +12,7 @@ namespace Netresearch\NrLlm\Tests\Unit\Service;
 use Netresearch\NrLlm\Domain\Enum\ServiceAccountScope;
 use Netresearch\NrLlm\Domain\Model\LlmConfiguration;
 use Netresearch\NrLlm\Domain\Model\Model;
+use Netresearch\NrLlm\Domain\Model\Task;
 use Netresearch\NrLlm\Domain\Repository\LlmConfigurationRepository;
 use Netresearch\NrLlm\Domain\ValueObject\AiActorContext;
 use Netresearch\NrLlm\Domain\ValueObject\ConfigurationIdentifier;
@@ -559,6 +560,28 @@ class ConfigurationResolverTest extends AbstractUnitTestCase
         self::assertFalse((new ConfigurationResolver())->actorMayUse(
             $this->restrictedConfiguration([7]),
             AiActorContext::anonymous(),
+        ));
+    }
+
+    // ---- actorMayUseConfigurationOf(): the predicate, asked for a task ----
+
+    #[Test]
+    public function aTaskFollowsTheAllowedGroupsOfItsConfiguration(): void
+    {
+        $subject = new ConfigurationResolver();
+        $task    = new Task();
+        $task->setConfiguration($this->restrictedConfiguration([7]));
+
+        self::assertFalse($subject->actorMayUseConfigurationOf($task, AiActorContext::backendUser(3, backendGroupIds: [2])));
+        self::assertTrue($subject->actorMayUseConfigurationOf($task, AiActorContext::backendUser(3, backendGroupIds: [7])));
+    }
+
+    #[Test]
+    public function aTaskWithoutAConfigurationOfItsOwnIsOpen(): void
+    {
+        self::assertTrue((new ConfigurationResolver())->actorMayUseConfigurationOf(
+            new Task(),
+            AiActorContext::backendUser(3, backendGroupIds: [2]),
         ));
     }
 }
