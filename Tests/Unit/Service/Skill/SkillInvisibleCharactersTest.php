@@ -13,7 +13,6 @@ use Netresearch\NrLlm\Service\Skill\SkillInvisibleCharacters;
 use Netresearch\NrLlm\Service\Tool\Builtin\CopyRecordTool;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -151,7 +150,6 @@ final class SkillInvisibleCharactersTest extends TestCase
 
     #[Test]
     #[RunInSeparateProcess]
-    #[PreserveGlobalState(false)]
     public function failedRegexChecksAreAlsoBoundedAndCounted(): void
     {
         $previousJit   = ini_get('pcre.jit');

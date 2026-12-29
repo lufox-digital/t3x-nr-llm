@@ -11,7 +11,6 @@ namespace Netresearch\NrLlm\Tests\Unit\Configuration;
 
 use Netresearch\NrLlm\Domain\Model\SkillSource;
 use PHPUnit\Framework\Attributes\CoversNothing;
-use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -24,7 +23,6 @@ final class SkillLeaseFieldsTest extends TestCase
      */
     #[Test]
     #[RunInSeparateProcess]
-    #[PreserveGlobalState(false)]
     public function leaseOwnershipCannotBeEditedInFormEngineOrReadFromTheSourceModel(): void
     {
         $tca = (require_once dirname(__DIR__, 3) . '/Configuration/TCA/tx_nrllm_skill_source.php');
