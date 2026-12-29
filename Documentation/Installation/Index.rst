@@ -124,9 +124,15 @@ Installation steps
 Composer is required
 ====================
 
-This guide supports Composer installations. The required nr-vault dependency
-also requires Composer; extracting a TER archive alone does not install a
-supported dependency chain.
+.. attention::
+
+   nr_llm requires a Composer-based TYPO3 installation. Installing it through
+   the Extension Manager (classic mode) is not supported.
+
+nr_llm needs PHP libraries such as :composer:`open-telemetry/api`, and the TER
+package contains no :path:`vendor/` directory. In classic mode the services of
+the extension fail with a missing class. The required nr-vault dependency also
+requires Composer.
 
 .. _installation-database:
 

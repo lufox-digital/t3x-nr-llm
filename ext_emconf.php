@@ -7,7 +7,7 @@
 
 $EM_CONF[$_EXTKEY] = [
     'title' => 'LLM Foundation',
-    'description' => 'Shared AI foundation: configure LLM providers once for every AI extension, with encrypted API keys and services for chat, translation, vision and embeddings.',
+    'description' => 'Shared AI foundation: configure LLM providers once for every AI extension, with encrypted API keys and services for chat, translation, vision and embeddings. Needs a Composer-based TYPO3 installation.',
     'category' => 'services',
     'author' => 'Lufox Digital GmbH',
     'author_email' => '',
