@@ -186,12 +186,28 @@ git ls-files '*__pycache__*' '*.pyc' '*.pyo'
 ./Build/Scripts/runTests.sh -s unit -- --filter BaselineConsistencyTest
 
 # Verify a downloaded release ZIP against the expected reusable signer
-gh attestation verify nr-llm-0.35.0.zip \
+gh attestation verify nr-llm-0.55.6.zip \
   --repo lufox-digital/t3x-nr-llm \
-  --signer-workflow lufox-digital/typo3-ci-workflows/.github/workflows/release-typo3-extension.yml
+  --signer-workflow lufox-digital/typo3-ci-workflows/.github/workflows/release-typo3-extension.yml \
+  --source-ref refs/tags/v0.55.6
 ```
 
-Releases published before the organisation rename (2026-12-04) carry the old signer identity `https://github.com/netresearch/…`, so this command rejects them. Do not widen the pattern to the old name: `netresearch` is now another organisation. Verify such a release with `gh attestation verify <file> --owner netresearch --format json` and check that `.[].verificationResult.signature.certificate.sourceRepositoryOwnerIdentifier` is `151247`, the immutable ID of our organisation (path derived from the sigstore-go source, not yet tried on a real release).
+Releases published before the organisation rename (2026-12-04) carry the old signer identity `https://github.com/netresearch/…`, so this command rejects them. Do not widen the pattern to the old name. Verify such a release against the immutable ID of our organisation (`151247`) and a signing time before the rename instead. Run the steps in a new, empty directory (tested on 2026-12-28 with gh 2.108.0 on release files of two other repositories of ours):
+
+```bash
+set -o pipefail
+VERSION=0.55.2
+FILE=nr-llm-$VERSION.zip   # an archive; checksums.txt has no build provenance
+gh attestation download "$FILE" --owner lufox-digital
+BUNDLE=$(ls -t sha256?*.jsonl | head -n 1)   # the newest one, written by the download
+TZ=UTC gh attestation verify "$FILE" \
+  --bundle "$BUNDLE" --repo netresearch/t3x-nr-llm --source-ref "refs/tags/v$VERSION" --format json \
+  --signer-workflow netresearch/typo3-ci-workflows/.github/workflows/release-typo3-extension.yml \
+  | jq -e 'length > 0 and all(.[]; .verificationResult.signature.certificate.sourceRepositoryOwnerIdentifier == "151247"
+      and (.verificationResult.verifiedTimestamps | length > 0 and all(.[]; (.timestamp | sub("\\.[0-9]+"; "") | fromdateiso8601) < ("2026-12-04T07:05:24Z" | fromdateiso8601))))'
+```
+
+The file is ours when the last command prints `true` and exits 0. Without `--bundle`, `gh` does not find the attestation. Without `--source-ref`, the file of an older release passes under a newer file name. The workflow in the command published version 0.8.0 and later. For versions 0.2.2 to 0.7.x, name `netresearch/typo3-ci-workflows/.github/workflows/release.yml` instead, and for versions before 0.2.2 `netresearch/t3x-nr-llm/.github/workflows/release.yml`.
 
 The generic `tiered_percentage` JSON field belongs to Passing / Silver /
 Gold; `baseline_tiered_percentage` belongs to Baseline. Re-check each control
