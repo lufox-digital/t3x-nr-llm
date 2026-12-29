@@ -357,7 +357,7 @@ class AbstractProviderMutationTest extends AbstractUnitTestCase
         $httpClient = self::createStub(ClientInterface::class);
         $httpClient
             ->method('sendRequest')
-            ->willReturnCallback(function () use (&$attempts): void {
+            ->willReturnCallback(function () use (&$attempts): never {
                 ++$attempts;
                 throw new class ('Connection failed', 9141046435) extends Exception implements ClientExceptionInterface {};
             });
@@ -879,7 +879,7 @@ class AbstractProviderMutationTest extends AbstractUnitTestCase
         $httpClient = self::createStub(ClientInterface::class);
         $httpClient
             ->method('sendRequest')
-            ->willReturnCallback(function () use (&$attempts): void {
+            ->willReturnCallback(function () use (&$attempts): never {
                 ++$attempts;
                 throw new class ('Fail', 2103857921) extends Exception implements ClientExceptionInterface {};
             });

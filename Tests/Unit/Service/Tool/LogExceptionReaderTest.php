@@ -103,7 +103,7 @@ final class LogExceptionReaderTest extends TestCase
         file_put_contents(
             $this->logDir . '/typo3_prod.log',
             'Mon, 06 Jul 2026 01:20:00 +0200 [CRITICAL] request="r5" component="TYPO3.CMS.Core.Error.ProductionExceptionHandler": '
-            . 'Core: Exception handler (WEB: FE): Doctrine\\DBAL\\Exception\\ConnectionException, code #0, file /app/vendor/doctrine/dbal/src/Driver/API/MySQL/ExceptionConverter.php, line 103: Connection refused - '
+            . 'Core: Exception handler (WEB: FE): ' . ConnectionException::class . ', code #0, file /app/vendor/doctrine/dbal/src/Driver/API/MySQL/ExceptionConverter.php, line 103: Connection refused - '
             . $data . "\n",
         );
 

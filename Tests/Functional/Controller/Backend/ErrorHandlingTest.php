@@ -495,7 +495,7 @@ final class ErrorHandlingTest extends AbstractFunctionalTestCase
             $request = $request->withParsedBody($testCase['body']);
 
             $method   = $testCase['method'];
-            $response = $this->configController->$method($request);
+            $response = $this->configController->{$method}($request);
             $body     = json_decode((string) $response->getBody(), true);
             self::assertIsArray($body);
 
