@@ -11,6 +11,31 @@ Earlier release highlights
 
 These are selected historical highlights, not a complete release ledger.
 
+.. _version-0-55-7:
+
+Version 0.55.7 (2026-12-29)
+===========================
+
+The scaled copy of an image that an editor action sends to a model is not kept
+any more.
+
+- **Copies of earlier versions:** they stay in the folder for processed files
+  of the storage, normally :file:`fileadmin/_processed_/`, until the original is
+  replaced or deleted. This matters when the web server blocks a folder with
+  originals. The copies cannot be told apart from other scaled images with
+  certainty.
+- **To remove them now:** remove all scaled images of the storage, with
+  :guilabel:`Remove Temporary Assets` in the :guilabel:`Maintenance` module or
+  with :bash:`vendor/bin/typo3 cleanup:localprocessedfiles --all` from
+  ``typo3/cms-lowlevel``. Run the command with ``--dry-run`` first. Clear all
+  caches afterwards, because cached pages still name the old files. TYPO3 makes
+  a scaled image again when it is needed (:ref:`adr-338`).
+- **Transparent images:** an image over 512 KiB that becomes a JPEG for the
+  model gets a white background. It often got a black one. The background stays
+  as TYPO3 makes it when ``GFX/processor_allowFrameSelection`` is off.
+- **Which image a model receives:** the manual and the setting
+  ``vision.maxImageEdge`` now describe it.
+
 .. _version-0-55-6:
 
 Version 0.55.6 (2026-12-24)

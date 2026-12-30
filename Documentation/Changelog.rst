@@ -29,29 +29,31 @@ before upgrading.
 
    Changelog/Index
 
-.. _version-0-55-7:
+.. _version-0-55-8:
 
-Version 0.55.7 (2026-12-29)
+Version 0.55.8 (2026-12-30)
 ===========================
 
-The scaled copy of an image that an editor action sends to a model is not kept
-any more.
+Two access rules of a configuration are stricter. Check both after the update
+when users who are no administrators work with AI tasks or configurations.
 
-- **Copies of earlier versions:** they stay in the folder for processed files
-  of the storage, normally :file:`fileadmin/_processed_/`, until the original is
-  replaced or deleted. This matters when the web server blocks a folder with
-  originals. The copies cannot be told apart from other scaled images with
-  certainty.
-- **To remove them now:** remove all scaled images of the storage, with
-  :guilabel:`Remove Temporary Assets` in the :guilabel:`Maintenance` module or
-  with :bash:`vendor/bin/typo3 cleanup:localprocessedfiles --all` from
-  ``typo3/cms-lowlevel``. Run the command with ``--dry-run`` first. Clear all
-  caches afterwards, because cached pages still name the old files. TYPO3 makes
-  a scaled image again when it is needed (:ref:`adr-338`).
-- **Transparent images:** an image over 512 KiB that becomes a JPEG for the
-  model gets a white background. It often got a black one. The background stays
-  as TYPO3 makes it when ``GFX/processor_allowFrameSelection`` is off.
-- **Which image a model receives:** the manual and the setting
-  ``vision.maxImageEdge`` now describe it.
+- **Allowed groups:** the allowed groups of a configuration also decide who
+  sees and runs its tasks in the :guilabel:`AI Tasks` module. When an editor
+  misses a task, add the group of the editor under
+  :guilabel:`Allowed Backend Groups` of the configuration, or give the task a
+  configuration without groups.
+- **Governance fields:** a backend group needs a grant under
+  :guilabel:`Allowed fields` to change the daily limits, the allowed groups,
+  tool groups and guardrails, the excluded tools, the data class of the system
+  prompt, the second approver, the draft workspace and the assignment scope of
+  a configuration. The same holds for the data class of a prompt snippet
+  (:ref:`adr-169`).
+- **Copies:** a copy of a configuration, a prompt snippet or a task is refused
+  when it would lose a value in a field that the user may not set. The one
+  exception is the mark that lets a snippet stand in the system message of a
+  caller: the copy is created without it.
+- **Administrators** are not affected by these three changes.
+- **Installation:** the README, the manual and the description of the extension
+  say that nr_llm needs a Composer-based TYPO3 installation.
 
 Details in the repository :file:`CHANGELOG.md`.
