@@ -8,6 +8,42 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.55.8] - 2026-12-30
+
+### Upgrading from 0.55
+
+- **A backend group needs an exclude-field grant for the governance fields of a
+  configuration.** `tables_modify` on `tx_nrllm_configuration` no longer conveys
+  the daily limits, the allowed groups, tool groups and guardrails, the excluded
+  tools, the data class of the system prompt, the second approver, the draft
+  workspace and the assignment scope. The same holds for the data class of
+  `tx_nrllm_promptsnippet`. Administrators are not affected. Tick the fields
+  under "Allowed fields" in the groups that must change them (ADR-169,
+  section 4).
+- **A copy that would lose a value is refused.** This holds for a configuration,
+  a prompt snippet and a task with a value in a field that the user may not set,
+  for example a daily limit, the rule judge or the privacy level of a task.
+  Exception: a snippet copy is created without the mark that lets it stand in
+  the system message of a caller.
+- **The allowed groups of a configuration also decide who sees and runs its
+  tasks.** An editor outside these groups no longer finds such a task in the AI
+  Tasks module. When a task is missing after the update, add the group of the
+  editor under "Allowed Backend Groups" of the configuration, or give the task a
+  configuration without groups. Administrators are not affected.
+
+### Changed
+
+- The README, the manual and the description of the extension say that nr_llm needs a Composer-based TYPO3 installation. The TER package contains no PHP libraries.
+
+### Fixed
+
+- The README commands that verify a release work again. They named files that the
+  releases no longer contain, and this repository as signer instead of the shared
+  release workflow.
+- The allowed groups of a configuration also decide who sees and runs a task
+  that uses this configuration, in the AI Tasks module and in its AJAX
+  endpoints. The Editor Action Center already worked this way.
+
 ## [0.55.7] - 2026-12-29
 
 ### Fixed
@@ -5707,7 +5743,8 @@ setting now either works or is gone. Three breaking changes — see below.
 
 Initial public release. See git history for prior commits.
 
-[Unreleased]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.7...HEAD
+[Unreleased]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.8...HEAD
+[0.55.8]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.7...v0.55.8
 [0.55.7]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.6...v0.55.7
 [0.55.6]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.5...v0.55.6
 [0.55.5]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.4...v0.55.5
