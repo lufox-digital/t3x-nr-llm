@@ -26,7 +26,7 @@ VisionService
       :param string|array $imageUrl: URL, base64 image data URI,
          or an array of these for sequential per-image requests
       :param VisionOptions|null $options: Vision options
-         (defaults: maxTokens=100, temperature=0.5)
+         (default: maxTokens=100)
       :returns: string|array Alt text or array of alt
          texts for batch input
 
@@ -40,7 +40,7 @@ VisionService
       :param string|array $imageUrl: URL, base64 image data URI,
          or an array of these for sequential per-image requests
       :param VisionOptions|null $options: Vision options
-         (defaults: maxTokens=50, temperature=0.7)
+         (default: maxTokens=50)
       :returns: string|array Title or array of titles
          for batch input
 
@@ -55,7 +55,7 @@ VisionService
       :param string|array $imageUrl: URL, base64 image data URI,
          or an array of these for sequential per-image requests
       :param VisionOptions|null $options: Vision options
-         (defaults: maxTokens=500, temperature=0.7)
+         (default: maxTokens=500)
       :returns: string|array Description or array of
          descriptions for batch input
 

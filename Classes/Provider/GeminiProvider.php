@@ -437,6 +437,10 @@ final class GeminiProvider extends AbstractProvider implements
             ],
         ];
 
+        if (isset($options['temperature'])) {
+            $payload['generationConfig']['temperature'] = $this->getFloat($options, 'temperature');
+        }
+
         $systemPrompt = $this->getNullableString($options, 'system_prompt');
         if ($systemPrompt !== null) {
             $payload['systemInstruction'] = [

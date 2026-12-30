@@ -540,6 +540,10 @@ final class OpenRouterProvider extends AbstractProvider implements
             'max_tokens' => $this->getInt($options, 'max_tokens', 4096),
         ];
 
+        if (isset($options['temperature'])) {
+            $payload['temperature'] = $this->getFloat($options, 'temperature');
+        }
+
         // OpenRouter-specific: automatic fallback for vision
         if ($this->autoFallback) {
             $payload['route'] = 'fallback';

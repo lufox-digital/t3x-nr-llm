@@ -1994,6 +1994,47 @@ class ClaudeProviderTest extends AbstractUnitTestCase
     }
 
     #[Test]
+    public function analyzeImageSendsTheTemperatureTheCallerSet(): void
+    {
+        $this->assertPayloadTemperature($this->captureVisionPayload(['temperature' => 0.2]), 0.2);
+    }
+
+    #[Test]
+    public function analyzeImageClampsTheTemperatureToAnthropicMaximum(): void
+    {
+        $this->assertPayloadTemperature($this->captureVisionPayload(['temperature' => 1.8]), 1.0);
+    }
+
+    #[Test]
+    public function analyzeImageSendsNoTemperatureWhenTheCallerSetNone(): void
+    {
+        self::assertArrayNotHasKey('temperature', $this->captureVisionPayload([]));
+    }
+
+    #[Test]
+    public function analyzeImageSendsNoTemperatureToAModelThatRefusesIt(): void
+    {
+        $payload = $this->captureVisionPayload(['model' => 'claude-sonnet-5-5', 'temperature' => 0.2]);
+
+        self::assertSame('claude-sonnet-5-5', $payload['model']);
+        self::assertArrayNotHasKey('temperature', $payload);
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     *
+     * @return array<string, mixed>
+     */
+    private function captureVisionPayload(array $options): array
+    {
+        return $this->captureRequestPayload(
+            static function (ClaudeProvider $s) use ($options): void {
+                $s->analyzeImage([VisionContent::fromArray(['type' => 'text', 'text' => 'Describe'])], $options);
+            },
+        );
+    }
+
+    #[Test]
     public function analyzeImageConvertsBase64DataUrlToImageBlock(): void
     {
         $content = [

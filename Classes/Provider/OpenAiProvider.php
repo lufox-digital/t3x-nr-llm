@@ -908,6 +908,12 @@ class OpenAiProvider extends AbstractProvider implements
             $payload['reasoning_effort'] = $effort->value;
         }
 
+        // buildSamplingParams() falls back to 0.7; a vision call sends only a
+        // temperature the caller set.
+        if (isset($options['temperature'])) {
+            $payload = array_merge($payload, $this->buildSamplingParams($model, ['temperature' => $options['temperature']]));
+        }
+
         $response = $this->sendRequest(self::ENDPOINT_CHAT_COMPLETIONS, $payload, timeout: $this->resolveRequestTimeout($options));
 
         $choices = $this->getList($response, 'choices');

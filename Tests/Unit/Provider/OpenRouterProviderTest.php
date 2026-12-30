@@ -2550,6 +2550,25 @@ class OpenRouterProviderTest extends AbstractUnitTestCase
         );
     }
 
+    /**
+     * The request without a temperature is pinned by
+     * {@see self::analyzeImageBuildsExactRequest()}.
+     */
+    #[Test]
+    public function analyzeImageSendsTheTemperatureTheCallerSet(): void
+    {
+        $captured = [];
+        $provider = $this->createCapturingProvider([], $this->chatResponse(), $captured);
+
+        $provider->analyzeImage(
+            [VisionContent::fromArray(['type' => 'text', 'text' => 'Hi'])],
+            ['model' => 'vision/model', 'temperature' => 0.2],
+        );
+
+        self::assertArrayHasKey(1, $captured);
+        self::assertSame(0.2, $this->decodeCapturedBody($captured[1]['body'])['temperature'] ?? null);
+    }
+
     #[Test]
     public function analyzeImagePrependsSystemPromptMessage(): void
     {
