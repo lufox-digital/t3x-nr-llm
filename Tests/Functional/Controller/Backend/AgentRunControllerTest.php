@@ -489,7 +489,7 @@ final class AgentRunControllerTest extends AbstractFunctionalTestCase
         $body = (string) $controller->listAction()->getBody();
 
         self::assertStringContainsString('Refused: the record already has what this call would write.', $body);
-        self::assertStringNotContainsString('you hold no permission on the record it describes', $body);
+        self::assertStringNotContainsString('you hold no permission on a record it describes', $body);
     }
 
     #[Test]
@@ -510,7 +510,7 @@ final class AgentRunControllerTest extends AbstractFunctionalTestCase
         $body = (string) $controller->listAction()->getBody();
 
         self::assertStringNotContainsString('Old text', $body);
-        self::assertStringContainsString('you hold no permission on the record it describes', $body);
+        self::assertStringContainsString('you hold no permission on a record it describes', $body);
         self::assertStringContainsString('No preview — you are deciding without one', $body);
         // The decision itself is untouched: the card still offers the form.
         self::assertStringContainsString('name="approve"', $body);

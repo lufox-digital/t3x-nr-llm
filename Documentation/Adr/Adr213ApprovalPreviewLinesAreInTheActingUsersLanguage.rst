@@ -11,6 +11,8 @@ ADR-213: Approval preview lines are in the acting user's language
 
 :Status: Accepted
 :Date: 2026-10-06
+:Amended: 2026-12-30 by :ref:`ADR-340 <adr-340>` (``delete_record`` reads
+    redirects for its card)
 :Authors: Netresearch DTT GmbH
 
 Context
@@ -164,9 +166,8 @@ which only a read tool's preview can meet, gets the English source text.
 **No new reads.** The consequence lines show what the tools already read for
 their plan: translations, subpages, the number of records stored on a page,
 the number of references, recoverability. A line the tool cannot know is not
-shown. In particular ``delete_record`` does not say anything about redirects:
-it does not look at them, and whether core creates one on a delete is not
-something this decision verifies.
+shown. One line is an exception: ``delete_record`` reads the redirects that
+lose their target (:ref:`ADR-340 <adr-340>`).
 
 Considered alternatives
 =======================

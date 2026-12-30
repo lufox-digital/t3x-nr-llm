@@ -127,7 +127,7 @@ final class PreviewReadDegradationTest extends TestCase
         self::assertSame('broken', $views[0]->pendingCalls[0]->name);
         self::assertSame(
             [
-                'The preview is not shown: you hold no permission on the record it describes.',
+                'The preview is not shown: you hold no permission on a record it describes.',
             ],
             $views[0]->pendingCalls[0]->previewLines,
         );

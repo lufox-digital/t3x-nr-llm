@@ -13,6 +13,8 @@ use Netresearch\NrLlm\Domain\Enum\ToolEffect;
 use Netresearch\NrLlm\Domain\ValueObject\AiActorContext;
 use Netresearch\NrLlm\Service\Tool\ApprovalPreviewTranslator;
 use Netresearch\NrLlm\Service\Tool\Builtin\DeleteRecordTool;
+use Netresearch\NrLlm\Service\Tool\PageRedirectReader;
+use Netresearch\NrLlm\Service\Tool\TableReadAccessService;
 use Netresearch\NrLlm\Service\Tool\ToolExecutionContext;
 use Netresearch\NrLlm\Service\Tool\ToolPreviewInterface;
 use Netresearch\NrLlm\Tests\Unit\AbstractUnitTestCase;
@@ -21,8 +23,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\LinkHandling\LinkService;
 use TYPO3\CMS\Core\Localization\LanguageService;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
+use TYPO3\CMS\Core\Site\SiteFinder;
 
 /**
  * Argument validation of `delete_record` (ADR-198).
@@ -57,6 +61,12 @@ final class DeleteRecordToolTest extends AbstractUnitTestCase
         $this->tool = new DeleteRecordTool(
             self::createStub(ConnectionPool::class),
             new ApprovalPreviewTranslator(self::createStub(LanguageServiceFactory::class)),
+            new PageRedirectReader(
+                self::createStub(ConnectionPool::class),
+                self::createStub(LinkService::class),
+                self::createStub(SiteFinder::class),
+                new TableReadAccessService(),
+            ),
         );
     }
 

@@ -13,6 +13,7 @@ use Netresearch\NrLlm\Domain\Enum\WriteCompleteness;
 use Netresearch\NrLlm\Domain\Enum\WriteKind;
 use Netresearch\NrLlm\Service\Tool\ApprovalPreviewTranslator;
 use Netresearch\NrLlm\Service\Tool\Builtin\DeleteRecordTool;
+use Netresearch\NrLlm\Service\Tool\PageRedirectReader;
 use Netresearch\NrLlm\Service\Tool\ToolExecutionContext;
 use Netresearch\NrLlm\Tests\Fixtures\DataHandler\InterferesWithAnUpdateHook;
 use Netresearch\NrLlm\Tests\Fixtures\DataHandler\RegistersTheInterferingHookTrait;
@@ -135,7 +136,11 @@ final class DeleteRecordToolTest extends AbstractFunctionalTestCase
 
         $GLOBALS['LANG'] = $this->getService(LanguageServiceFactory::class)->create('default');
 
-        $this->tool = new DeleteRecordTool($this->connectionPool, new ApprovalPreviewTranslator($this->getService(LanguageServiceFactory::class)));
+        $this->tool = new DeleteRecordTool(
+            $this->connectionPool,
+            new ApprovalPreviewTranslator($this->getService(LanguageServiceFactory::class)),
+            $this->getService(PageRedirectReader::class),
+        );
     }
 
     protected function tearDown(): void
@@ -624,6 +629,24 @@ final class DeleteRecordToolTest extends AbstractFunctionalTestCase
         self::assertContains('Records stored on the page: none', $this->previewIn('en', $arguments));
         self::assertContains('Unterseiten: keine', $this->previewIn('de', $arguments));
         self::assertContains('Auf der Seite gespeicherte Datensätze: keine', $this->previewIn('de', $arguments));
+    }
+
+    /**
+     * This class loads no EXT:redirects, so the table the redirect line reads
+     * does not exist: the card is complete without it (ADR-340).
+     */
+    #[Test]
+    public function thePreviewOfAPageNeedsNoRedirectsExtension(): void
+    {
+        $tca = $GLOBALS['TCA'];
+        self::assertIsArray($tca);
+        self::assertArrayNotHasKey('sys_redirect', $tca);
+
+        $lines = $this->previewIn('en', ['table' => 'pages', 'uid' => self::PAGE_CLOSED]);
+
+        self::assertSame('Delete page', $lines[0]);
+        self::assertContains('Recoverable: yes, from the recycler', $lines);
+        self::assertStringNotContainsString('redirect', implode("\n", $lines));
     }
 
     #[Test]
