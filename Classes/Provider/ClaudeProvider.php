@@ -549,7 +549,8 @@ final class ClaudeProvider extends AbstractProvider implements
             }
         }
 
-        $usage = $this->getArray($response, 'usage');
+        $usage      = $this->getArray($response, 'usage');
+        $stopReason = $this->getNullableString($response, 'stop_reason');
 
         return new VisionResponse(
             description: $description,
@@ -559,6 +560,7 @@ final class ClaudeProvider extends AbstractProvider implements
                 completionTokens: $this->getTokenCount($usage, 'output_tokens'),
             ),
             provider: $this->getIdentifier(),
+            finishReason: $stopReason === null ? null : $this->mapStopReason($stopReason),
         );
     }
 

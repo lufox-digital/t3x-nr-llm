@@ -923,6 +923,7 @@ class OpenAiProvider extends AbstractProvider implements
                 completionTokens: $this->getTokenCount($usage, 'completion_tokens'),
             ),
             provider: $this->getIdentifier(),
+            finishReason: $this->getNullableString($choice, 'finish_reason'),
         );
     }
 

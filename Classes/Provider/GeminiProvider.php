@@ -457,6 +457,7 @@ final class GeminiProvider extends AbstractProvider implements
         $firstPart     = $this->asArray($responseParts[0] ?? []);
         $description   = $this->getString($firstPart, 'text');
         $usage         = $this->getArray($response, 'usageMetadata');
+        $finishReason  = $this->getNullableString($candidate, 'finishReason');
 
         return new VisionResponse(
             description: $description,
@@ -466,6 +467,7 @@ final class GeminiProvider extends AbstractProvider implements
                 completionTokens: $this->getTokenCount($usage, 'candidatesTokenCount'),
             ),
             provider: $this->getIdentifier(),
+            finishReason: $finishReason === null ? null : $this->mapFinishReason($finishReason),
         );
     }
 

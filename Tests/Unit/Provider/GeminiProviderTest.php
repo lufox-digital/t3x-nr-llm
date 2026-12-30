@@ -513,6 +513,39 @@ class GeminiProviderTest extends AbstractUnitTestCase
         self::assertEquals([0.1, 0.2, 0.3, 0.4, 0.5], $result->embeddings[0]);
     }
 
+    /**
+     * @param array<string, string> $reported
+     */
+    #[Test]
+    #[DataProvider('visionFinishReasonProvider')]
+    public function analyzeImageReportsTheFinishReason(array $reported, ?string $expected): void
+    {
+        ['subject' => $subject, 'httpClient' => $httpClientMock] = $this->createSubjectWithMockHttpClient();
+
+        $httpClientMock
+            ->expects(self::once())
+            ->method('sendRequest')
+            ->willReturn($this->createJsonResponseMock([
+                'candidates'    => [['content' => ['parts' => [['text' => 'A cat']], 'role' => 'model'], ...$reported]],
+                'usageMetadata' => ['promptTokenCount' => 1, 'candidatesTokenCount' => 1],
+            ]));
+
+        $result = $subject->analyzeImage([VisionContent::fromArray(['type' => 'text', 'text' => 'Describe'])]);
+
+        self::assertSame($expected, $result->finishReason);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, ?string}>
+     */
+    public static function visionFinishReasonProvider(): iterable
+    {
+        yield 'cut at the token limit' => [['finishReason' => 'MAX_TOKENS'], 'length'];
+        yield 'blocked by the safety filter' => [['finishReason' => 'SAFETY'], 'content_filter'];
+        yield 'complete' => [['finishReason' => 'STOP'], 'stop'];
+        yield 'not reported' => [[], null];
+    }
+
     #[Test]
     public function analyzeImageReturnsVisionResponse(): void
     {

@@ -642,6 +642,37 @@ class ClaudeProviderTest extends AbstractUnitTestCase
         self::assertEquals('This is a cat', $result->description);
     }
 
+    /**
+     * @param array<string, string> $reported
+     */
+    #[Test]
+    #[DataProvider('visionFinishReasonProvider')]
+    public function analyzeImageReportsTheFinishReason(array $reported, ?string $expected): void
+    {
+        $this->httpClientStub
+            ->method('sendRequest')
+            ->willReturn($this->createJsonResponseMock([
+                'model'   => 'claude-sonnet-4-5-20250929',
+                'content' => [['type' => 'text', 'text' => 'A cat']],
+                'usage'   => ['input_tokens' => 1, 'output_tokens' => 1],
+                ...$reported,
+            ]));
+
+        $result = $this->subject->analyzeImage([VisionContent::fromArray(['type' => 'text', 'text' => 'Describe'])]);
+
+        self::assertSame($expected, $result->finishReason);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, ?string}>
+     */
+    public static function visionFinishReasonProvider(): iterable
+    {
+        yield 'cut at the token limit' => [['stop_reason' => 'max_tokens'], 'length'];
+        yield 'complete' => [['stop_reason' => 'end_turn'], 'stop'];
+        yield 'not reported' => [[], null];
+    }
+
     #[Test]
     public function analyzeImageHandlesBase64DataUrl(): void
     {
