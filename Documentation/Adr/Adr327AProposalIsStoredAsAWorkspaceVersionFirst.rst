@@ -18,28 +18,24 @@ ADR-327: A proposal is stored as a workspace version before approval
 Short version
 =============
 
-An approver is to see the page with the proposed change before the change goes
-live. Two ways do that:
+An approver sees the page with the proposed change before the change goes live.
+The proposal is stored as a workspace version first, the card links to a preview
+of that version, and the approval publishes exactly that version without running
+the tool again. The product owner chose this on 2026-11-24.
 
-- **Store first.** The proposal becomes a workspace version, and the approval
-  publishes that version. The product owner chose this on 2026-11-24.
-- **Render only.** The proposal stays where it is today, in the sealed state of
-  the waiting run. One frontend request shows the page with the proposed values
-  laid over the stored row. The approval writes as it does today.
+The first stage covers field changes by ``update_content_element`` and
+``update_page_metadata`` in live chats. It is off until an administrator names a
+workspace for proposals. Four steps make it work from the card to the published
+page, a fifth offers the setting (:ref:`build plan <adr-327-plan>`).
 
-For the first stage, field changes by ``update_content_element`` and
-``update_page_metadata`` in live chats, rendering can meet the same four
-acceptance criteria, two of them with a small addition, and it gives an attacker
-less (:ref:`comparison <adr-327-comparison>`). **This record therefore
-recommends rendering for the first stage and asks the product owner to decide
-again before anything is built.** The design and the build plan for storing are
-complete below, so either answer can be built.
+Showing the proposal without storing it was examined and is rejected: it wrote
+the proposed page title into a cache that visitors read
+(:ref:`alternatives <adr-327-alternatives>`).
 
-Nothing of either way is built. What this record says about TYPO3 and this
-extension has its file, line and tag or commit in
-``specs/evidence/adr-327-proposal-preview.md``, marked *read* or *measured*.
-TYPO3 was read at 13.4.42 and 14.3.12 and measured at 13.4.42, 14.3.12 and
-14.3.14 on 2026-12-31.
+Nothing of this is built. What this record says about TYPO3 and this extension
+has its file, line and version in
+``specs/evidence/adr-327-proposal-preview.md``, marked *read* or *measured*. The
+measurements ran on TYPO3 13.4.42 and 14.3.14 with a throw-away prototype.
 
 .. _adr-327-context:
 
@@ -49,10 +45,7 @@ Context
 **An approval runs the tool today.** :php:`ToolLoopService` suspends the run
 before any call of the turn is executed (:ref:`ADR-134 <adr-134>`,
 :ref:`ADR-141 <adr-141>`). On resume it makes the preview lines again, compares
-them (:ref:`ADR-184 <adr-184>`) and executes the calls. A staged change cannot
-take that path: the second preview would show the proposed value as the current
-one. An approval of a staged change publishes recorded rows and does not run the
-tool.
+them (:ref:`ADR-184 <adr-184>`) and executes the calls.
 
 **A workspace holds one version per record.**
 :php:`DataHandler::process_datamap()` changes an existing version in place.
@@ -60,301 +53,174 @@ Measured: two runs that change two fields of one element end in one version with
 both changes.
 
 **A workspace preview shows the whole workspace.** Measured: with two proposals
-on one page, the preview shows both, and publishing one makes only that one
-live. The approver then did not see what went live.
+on one page the preview shows both, and publishing one makes only that one live.
 
 **Publishing writes the whole row.** :php:`DataHandlerHook::version_swap()`
 writes the version over the live row, apart from a few kept fields. Measured: a
-live edit of another field, made after staging, is overwritten.
+live edit of another field, made after storing, is overwritten.
 
-**Publishing has its own rights.** :php:`WorkspacePublishGate::isGranted()` asks
+**Core decides who may publish.** :php:`WorkspacePublishGate::isGranted()` asks
 for an administrator, an owner of the workspace, or a member with access to
-live. Measured: a member without access to live can stage and cannot publish.
+live. A workspace can also allow publishing only from its publish stage.
+Measured: with that option, the publication of the whole workspace, as the
+Workspaces module and ``workspace:autopublish`` ask for it, leaves a new version
+alone, even for an administrator. A member with access to live can move the
+version to that stage and publish it.
+
+**Core separates the caches by workspace.** The root line cache has the
+workspace in its key, and a workspace preview fills neither the page cache nor,
+on 14.3, ``stdWrap.cache``. Measured with database caches, empty and filled. The
+exception is ``stdWrap.cache`` on 13.4.42.
 
 **The proposal workspace is not the approver's workspace.** A frontend link
 shows the workspace the backend user works in, so in a live chat it shows live.
-The chat's ``ChangePresenter::previewUrl()`` answers with an empty string when
-the two differ. Core's preview link needs no login and opens the whole workspace
-for 48 hours by default.
+Core's own preview link needs no login and opens the whole workspace, for 48
+hours by default.
 
 **A waiting run ends in more ways than a decision.** An ordinary chat leaves the
 run waiting when its user writes on. ``nrllm:privacy:purge`` deletes waiting
-runs after the retention window, 30 days by default, without an exit that could
-discard a version.
-
-**Five records state what storing contradicts.** :ref:`ADR-134 <adr-134>` and
-:ref:`ADR-136 <adr-136>`: a declared write suspends before it runs.
-:ref:`ADR-133 <adr-133>` and :ref:`ADR-172 <adr-172>`: the approver gate and
-the second approver stand between a proposal and a write. :ref:`ADR-198
-<adr-198>` keeps publishing out of its writers. Rendering contradicts none.
+runs after the retention window, 30 days by default.
 
 .. _adr-327-settled:
 
 Settled by the product owner on 2026-11-24
 ==========================================
 
-- In a chat inside a workspace, the approval keeps the version there.
-  Publishing is a separate act.
+- In a chat inside a workspace, the approval keeps the version there. Publishing
+  is a separate act.
 - A live chat stores the proposal in a workspace of its own that an
   administrator names. The approval publishes exactly the stored version and
   does not run the tool again.
 - New elements stay hidden until a later stage decides.
-- The first stage covers ``update_content_element`` and
-  ``update_page_metadata`` in live chats.
+- The first stage covers ``update_content_element`` and ``update_page_metadata``
+  in live chats.
 
-.. _adr-327-comparison:
+.. _adr-327-design:
 
-Storing and rendering compared
-==============================
+Design
+======
 
-A throw-away prototype of both ways ran as functional tests on the three core
-versions, with EXT:fluid_styled_content and EXT:seo. The prototype is not part
-of this repository.
+"Today's path" means: the card shows text, and the approval runs the tool.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 24 38 38
+**When a proposal is stored.** The run works in live and is not background work,
+the turn holds exactly one call that needs approval, and that call is one of the
+two tools. The named workspace exists and publishes only from its publish stage.
+The run's user is a member and may publish from it. The workspace holds no
+version on that page. All tables lie on one database connection. In every other
+case the call takes today's path, and the card says why it has no preview.
 
-   * - Acceptance criterion
-     - Store first
-     - Render only
-   * - The card leads to a preview with the new state; the live page keeps the
-       old one
-     - Can be met with an address of our own. Core's link shows live, or shows
-       the whole workspace.
-     - Can be met. Measured with the prototype for heading, text, page title,
-       description and menu. A visitor's page stayed the same with real page and
-       fragment caches.
-   * - After the approval exactly the shown state is live
-     - Can be met only while no other proposal is on the page.
-     - Can be met with one addition: write, read back and compare in one
-       transaction, and roll back on a difference. Measured: twelve values gave
-       the same page in the preview and live; a value that a hook changed was
-       rolled back.
-   * - Nothing is left after a refusal or a cancelled run
-     - Can be met for the version, if every exit discards. The text stays in
-       ``sys_history`` (measured).
-     - Met, because nothing is stored. No row of the six tables compared changes
-       (measured).
-   * - A record changed live in the meantime: nothing is published, and the
-       reason is given
-     - Can be met by a digest of the live row.
-     - Can be met with one addition. The card binds the shown fields today; a
-       digest of the whole record joins the stored preview
-       (:php:`PreviewPlanInterface`), which the resume compares already.
+**Storing.** When the run suspends, the same tool runs once in the proposal
+workspace. If it reports a value that did not take, or if more than the one
+version came into being, the versions are discarded and the call takes today's
+path. Otherwise the run row keeps one new column: record, version, and a keyed
+digest of each. The column is written before the version and completed after it,
+so a crash between the two is found. It holds no text.
 
-Rendering has the lower risk because nothing happens before the approval: no
-hook, no history entry, no occupied version, no row another person can publish,
-nothing to clean up after a crash. It also works for an editor without the right
-to publish and without EXT:workspaces.
+**Preview.** An address of our own shows the page in the proposal workspace, for
+one request. :php:`BackendUserAuthentication::setTemporaryWorkspace()` lets only
+members in; everybody else gets the live page (measured). The address names the
+run and shows the workspace only while that run holds a stored version.
 
-What rendering costs:
+**Approval.** The run is claimed, gated and audited as today. Where today's code
+calls the tool, it publishes instead: inside one transaction it compares both
+digests, moves the version to the publish stage, publishes it as the run's user,
+reads the whole live row back and compares it with the version. A difference
+rolls everything back. The write fence, the audit step and the provenance event
+of :ref:`ADR-187 <adr-187>` stay where they are.
 
-- It shows what core's record functions deliver. An extension that reads
-  ``tt_content`` with a query of its own shows the old text (measured). Storing
-  has the same gap unless that code asks for the workspace version.
-- It does not cover new elements, moves or relations. A later stage may still
-  need storing.
-- The preview is computed with :php:`DataHandler::checkValue()`, without the
-  hooks of the installation. A hook that changes the value makes the approval
-  fail with a reason instead of publishing something else. What such a hook did
-  outside the database stays done.
-- The write needs one transaction over all its tables. An installation that maps
-  tables to another connection gets no preview and keeps today's path.
+**When a digest differs.** Nothing is published, and the card comes back with
+the reason. If the live row changed, the version is discarded and the proposal
+is stored anew. If a person changed the version, it stays, and the call takes
+today's path.
+
+**Discarding.** The version is discarded when the approver refuses, and whenever
+the run settles, as the run's user (measured for a member). The service that
+settles runs does this in one place. A refusal stands even when discarding
+fails. ``nrllm:agent:reap-stale`` discards what a crash left: a stored version
+whose run does not wait. ``nrllm:privacy:purge`` discards before it deletes a
+waiting run. A version whose digest is not the stored one belongs to a person
+and is kept.
+
+**Caches.** After storing and after discarding a page, the cache entries tagged
+with that page are flushed. Core's own flush does not reach all of them.
+Measured: without it the preview's breadcrumb kept the old title after storing
+and could show a discarded title later. The live page is rendered again once.
 
 .. _adr-327-decisions:
 
 Open points and recommendations
 ===============================
 
-The first point decides which of the others apply.
-
-Store or render
----------------
-
-**Recommended: render only, for the first stage.** Cost: the decision of
-2026-11-24 is asked again, and a later stage for new elements needs its own
-answer. Alternative: store first, as designed in the rest of this record.
-
-What the preview may do in the browser
---------------------------------------
-
-**Recommended, for both ways: a page whose scripts do not run.** The response
-carries ``Content-Security-Policy: sandbox`` and ``Cache-Control: no-store``.
-Cost: sliders and other scripted parts stand still, and web fonts may be
-missing. Alternative: ``sandbox allow-scripts``, which runs scripts without the
-backend cookie (measured in Chromium 146). Never together with
-``allow-same-origin``: that gives the script the backend session back.
-
-Who opens the preview
----------------------
-
-**Recommended, for both ways: an address of our own that needs a backend
-session**, names the run, the call and the digest of the turn, and asks the same
-question as the card (:php:`ToolPreviewInterface::mayViewerReadPreview()`).
-Cost: no preview where the site has another host than the backend and no cookie
-domain covers both, because the session cookie is not sent there. Alternative: a
-signed address valid for a few minutes, which anybody who gets the link can
-open.
-
 A preview that shows only this proposal
 ---------------------------------------
 
-**Recommended when storing: one waiting proposal per page**, enforced by a
-unique key in the ledger. Another call for that page takes today's path, card
-first and write after. Cost: an ignored card blocks previews for its page until
-it ends. Alternative: lay only the ledger's rows over the page, which is the
-mechanism of rendering. One workspace per run was rejected: the administrator
-names one.
+**Recommended: one waiting proposal per page.** The check runs before storing
+and once more after it; if two runs collide, both take today's path. If the
+version on the page belongs to an older waiting run of the same user, that one
+is discarded, because a person who writes on instead of deciding wants the new
+proposal. The older card then asks again. Cost: a colleague's waiting card
+blocks previews for that page. Alternative: show one version only, which needs
+the overlay of the rejected way.
 
 Hooks that act before the approval
 ----------------------------------
 
-**Recommended when storing: a readiness check that lists every registered
-DataHandler hook, and stages nothing until an administrator has confirmed that
-list.** A changed list switches staging off. Cost: every extension update can
-switch it off. Alternative: name the hooks in the manual only. Core has no
-switch that keeps foreign hooks out of one write.
+**Recommended: name them in the manual, build nothing.** Core has no switch that
+keeps foreign hooks out of one write. The Configuration module of EXT:lowlevel
+lists the registered hooks, and the manual says to read that list before naming
+a workspace. Cost: the risk is the administrator's to judge. Alternative: a list
+the administrator confirms, which every extension update would switch off.
 
-Which runs are staged
+Publication by somebody else
+----------------------------
+
+**Recommended: require the workspace option that publishes only from the publish
+stage.** Cost: one more setting for the administrator; storing stays off without
+it. Alternative: a hook of our own that removes stored proposals from foreign
+command maps (measured, works). It would stop only people who may edit the live
+record anyway.
+
+What the preview may load
+-------------------------
+
+**Recommended: no scripts, and nothing from other hosts.** The header is
+``Content-Security-Policy: sandbox; default-src 'self' 'unsafe-inline' data:``,
+with ``Cache-Control: no-store``. It is set on every frontend response that
+shows the proposal workspace. Cost: sliders stand still, and web fonts and files
+from other hosts are missing. Alternative: a setting with further hosts, added
+when a site needs it.
+
+Who opens the preview
 ---------------------
 
-**Recommended when storing: only runs whose caller asks for it**, which is the
-chat, only in live, and only when the turn holds exactly one call that needs
-approval. Cost: A2A tasks, background runs and turns with several writes keep
-today's path. A chat inside a workspace writes its version after the approval,
-as today. Alternative: every live run, which also stages where no card with a
-preview exists.
-
-How long a stored proposal waits
---------------------------------
-
-**Recommended when storing: seven days, adjustable, then the run is cancelled
-and the version discarded.** The privacy purge does the same before it deletes a
-waiting run. Cost: a card older than that is gone. Alternative: no limit, which
-leaves unread model text in the database until somebody looks.
+**Recommended: only a backend session of a member.** Cost: a second approver has
+to be a member too, and there is no preview where the site has another host than
+the backend and no cookie domain covers both. Alternative: core's preview link,
+which anybody who gets it can open and which shows all waiting proposals.
 
 What counts as a live change
 ----------------------------
 
-**Recommended, for both ways: every column of the live row**, without the time
-of the last change, the sort order and the version columns, as a keyed digest
-(:ref:`ADR-298 <adr-298>`). On a difference nothing is written, the card comes
-back with the current values and names the reason (:ref:`ADR-184 <adr-184>`).
-Cost: an unrelated edit of the record also asks again. Alternative: only the
-fields of the call, which lets storing overwrite the unrelated edit.
+**Recommended: every column of the live row** except ``tstamp``,
+``SYS_LASTCHANGED``, the sort order and the version columns. Measured: a visitor
+changes ``SYS_LASTCHANGED`` by opening the page. Cost: an unrelated edit of the
+record also asks again. Alternative: only the fields of the call, which would
+overwrite the unrelated edit.
+
+How long a proposal waits
+-------------------------
+
+**Recommended: as long as its run, with no limit of its own.** Cost: up to 30
+days by default. Alternative: a shorter limit, added when it turns out to be
+needed.
 
 Traces after a refusal
 ----------------------
 
-**Recommended when storing: leave the history and the log as core wrote them**,
-and say so in the manual. Cost: refused text stays readable for people with
-access to the history. Alternative: delete the rows of the version, which
-removes the record of what the model wrote.
-
-Core versions
--------------
-
-**Recommended when storing: stage only on TYPO3 13.4.42, 14.3.14 or newer.**
-Older releases let a workspace member skip review stages
-(TYPO3-CORE-SA-2026-038). Cost: older installations keep today's path.
-Alternative: raise the requirement of the whole extension.
-
-New elements
-------------
-
-Settled: they stay hidden, and the first stage does not touch them.
-
-.. _adr-327-design:
-
-Design for storing
-==================
-
-**Ledger.** A table records per staged row the run, the call, the workspace, the
-table, the live uid, the version's uid, a keyed digest of the version and of the
-live row, the page, a state and the time. It holds no text. The entry is written
-before the staged write and completed after it. It outlives the run, because
-settling clears ``suspended_state`` and the purge deletes the run.
-
-**Staging.** The loop stages in :php:`ToolLoopService::approvalSuspension()`,
-after the preview lines were made in live. The acting user must be a member of
-the named workspace and allowed to publish from it, and the workspace must hold
-no version of the row. The workspace must exist, have no publishing date and not
-be limited to the publish stage. Otherwise the call takes today's path, and the
-card says so.
-
-**Approval.** The run is claimed and gated as today. For the whole turn, before
-anything is written, both digests are compared. One command map publishes the
-ledger's rows as the run's owner, inside a transaction that is rolled back
-unless the live row reads back as the staged version. The write fence, the audit
-step and the provenance event of :ref:`ADR-187 <adr-187>` apply to the
-publication.
-
-**Nobody else publishes.** A ``processCmdmap_beforeStart`` hook takes the
-publication of a ledger row out of every command map except the approval's own.
-Measured with the command map that the Workspaces module and
-``workspace:autopublish`` use. The hook must run after core's own, so this
-extension has to load after EXT:workspaces. The approval is recognised by an
-object the runtime holds, never by a value of a request.
-
-**Every exit discards.**
-
-.. list-table::
-   :header-rows: 1
-   :widths: 40 60
-
-   * - Exit from the wait
-     - What happens to the version
-   * - Approved, and a digest differs
-     - Live row changed: discarded, staged anew, asked again. Version changed by
-       a person: kept and reported, and the call takes today's path.
-   * - Denied, in the request or by the worker
-     - Discarded in that segment. The denial stands even when that fails.
-   * - Cancelled: chat, inbox, command, ended process
-     - Discarded by the cancelling request, else by the reaper.
-   * - Stopped by the four-eyes rule of a process
-     - As cancelled.
-   * - Suspension could not be stored
-     - Discarded at once, else by the reaper.
-   * - State unreadable, resume guard refuses, user or configuration gone
-     - Run failed: by the reaper. Run still waits: by the age limit.
-   * - Crash between ledger entry, version and suspension
-     - By the reaper: no waiting run, no version.
-   * - Crash between publication and settlement
-     - By the reaper: a row whose live digest is the staged one is closed, never
-       published again.
-   * - Privacy purge of a waiting run
-     - Cancelled and discarded before the run is deleted.
-   * - Live record deleted by a person
-     - Core discards the version. The reaper closes the entry.
-
-Discarding removes only a version whose digest is the staged one.
-
-.. _adr-327-render-design:
-
-Design for rendering
-====================
-
-**Address.** A frontend middleware after the backend user's authentication reads
-the run, the call and the digest of the turn from the address. The run must
-still wait for this turn, and the backend user must be allowed to read the card.
-
-**Values.** They come from :php:`StructuredPreviewInterface`, which authorises
-against the reader, and pass through :php:`DataHandler::checkValue()`.
-
-**Overlay.** Listeners on core's events put the values onto the one record:
-before and after the language overlay, when a content object starts, when the
-page is resolved, and when a menu is built. They act only while the middleware
-has set the overlay for the request.
-
-**Caches.** The middleware switches the frontend cache off for the request. On
-TYPO3 13.4.42 that is not enough: ``stdWrap.cache`` stores the fragment all the
-same, so a listener gives such an entry a key nobody reads.
-
-**Approval.** Both tools implement :php:`PreviewPlanInterface` with a digest of
-the whole record and of the computed values. The resume compares them already.
-The write runs in :php:`AssignmentScopeTransaction`, is read back and compared
-with the approved values, and is rolled back on a difference.
+**Recommended: leave the history and the log as core wrote them**, and say so in
+the manual. Cost: refused text stays readable for people with access to the
+history. Alternative: delete those rows, which removes the record of what the
+model wrote.
 
 .. _adr-327-attacker:
 
@@ -363,346 +229,268 @@ What an attacker gains, and what stops it
 
 The attacker controls text the model reads, a page, a file or an external
 address, and has no login. Or the attacker is an editor of another part of the
-site. The attacker wants the model to propose something. Each entry names the
-state today, what storing changes, the measure and the test that proves it, and
-what rendering changes instead.
+site. The attacker wants the model to propose something.
 
 Script in the preview
 ---------------------
 
 :Today: Nothing unapproved is rendered. The card shows text.
-:Storing: The approver opens the proposal as a page, in the browser that holds
-   the backend session. The rich text editor's rules and core's templates remove
-   or escape script; a template of the site that prints a field raw does not
-   (measured). A script on the same host can act as the approver, the approval
-   included.
-:Measure: ``Content-Security-Policy: sandbox`` on every frontend response that
-   shows the proposal workspace, core's preview links included.
-:Test: A functional test asserts the header for the preview, for a member who
-   works in that workspace and for a core preview link. A browser test with a
-   heading that holds a script, printed raw, asserts that no request reaches the
-   backend; without the header the same test must fail.
-:Rendering: The same gain and the same measure, on one address.
+:Change: The approver opens the proposal as a page, in the browser that holds
+   the backend session. Core's templates escape script; a template of the site
+   that prints a field raw does not (measured). Such a script could press the
+   approval.
+:Measure: ``sandbox`` in the header. Measured in Chromium: no script ran, and no
+   request carried the backend cookie.
+:Test: The header is there for the preview, for a member who works in that
+   workspace and for a core preview link. A browser test with a raw heading that
+   holds a script sees no request to the backend; without the header it fails.
+
+Contact to a foreign host
+-------------------------
+
+:Today: The card loads nothing the proposal names.
+:Change: An image with a foreign address passes core's rich text rules. The
+   approver's browser would contact that host when the preview opens.
+:Measure: ``default-src 'self'`` in the header. Measured in Chromium: no request
+   left for the other host; without the header one did.
+:Test: The same browser test, with an image on a second host.
 
 Hooks that act before a person has read anything
 ------------------------------------------------
 
 :Today: Hooks run after the approval.
-:Storing: Staging runs every DataHandler hook (measured). The hook of
-   thieleundklose/autotranslate 3.8.0 translates a changed record at once and
-   does not ask for the workspace (read), which costs money and hands the text
-   to a provider. Core's own webhook for page changes sent nothing for a
-   version, because the version's uid leads to no site (measured, with the
-   process's workspace aspect at live). Mail goes out when a workspace stage
-   changes, and staging changes none (read). Indexing extensions were not
-   examined.
-:Measure: The confirmed list of hooks. Our own listeners do nothing for a staged
-   row.
-:Test: A hook that is not on the confirmed list keeps the loop from staging; the
-   test counts attempts to write, not versions. A second test asserts that the
-   provenance event is not dispatched by staging.
-:Rendering: The gain does not exist. No write happens.
+:Change: Storing runs every DataHandler hook (measured). One extension for
+   automatic translation sends a changed text to its provider at once and does
+   not ask for the workspace (read). Core's webhook for page changes sent
+   nothing for a version (measured, with the process in live).
+:Measure: None in code. The manual names the risk. Our own listeners get no
+   event from storing.
+:Test: Storing dispatches no provenance event.
 
 Reading a proposal before the approval
 --------------------------------------
 
 :Today: The run's user and whoever may read the card.
-:Storing: Every member of the workspace and every administrator, in the module,
-   the page module and the history. The module leaves out pages the member may
-   not see. A core preview link does not: any member with access to the
-   Workspaces module can create one (read), it needs no login and shows all
-   waiting proposals (measured), so an editor of another part of the site who is
-   a member reads them all. A frontend query with core's default restrictions
-   shows the stored version to visitors (measured). On TYPO3 13.4.42 a workspace
-   preview fills ``stdWrap.cache``, and the next visitor gets the proposed text
+:Change: Members of the workspace and administrators. A member with the
+   Workspaces module can create a core preview link that needs no login and
+   shows all waiting proposals. A frontend query with core's default
+   restrictions shows the version to visitors (measured). On 13.4.42 a preview
+   fills ``stdWrap.cache``, and the next visitor gets the proposed text
    (measured).
-:Measure: Our card links to our own address and creates no core preview link.
-   The manual tells the administrator to add only approvers as members. A
-   listener keeps fragments of the proposal workspace out of ``stdWrap.cache``.
-:Test: With the page and fragment caches on a real backend, a visitor's page is
-   the same before and after a preview, on both core versions. A user who may
-   not read the card gets the live page.
-:Rendering: Only who may read the card. No row exists that a query could show.
-   The cache test is the same.
+:Measure: Core's membership decides. We create no core preview link. A listener
+   adds the workspace to the key of ``stdWrap.cache`` (measured, closes that
+   way).
+:Test: With the caches ``rootline``, ``pages`` and ``hash`` on a real backend,
+   empty and filled: after a preview no entry a visitor reads holds the proposed
+   text, and the visitor's page is unchanged. Again after a refusal. The test
+   first proves that it finds a text a visitor's page did store.
 
 Blocking the version of a record
 --------------------------------
 
 :Today: No proposal occupies anything.
-:Storing: A waiting proposal occupies the one version of its record in the
-   proposal workspace, and its page. People who edit live or in other workspaces
-   are not blocked. The assistant's ``delete_record`` refuses a record that has
-   a draft anywhere, so a waiting proposal blocks it for everybody (read).
-:Measure: The fallback to today's path, the age limit, and a count in
-   ``delete_record`` that leaves out rows of the ledger, whose versions are
-   discarded first.
-:Test: With a proposal waiting, a second run for the same record gets a card
-   without a preview and its approval writes live; ``delete_record`` succeeds
-   and leaves no version.
-:Rendering: The gain does not exist.
+:Change: A waiting proposal occupies its record and page in the proposal
+   workspace. Editing live and in other workspaces goes on. The assistant's
+   ``delete_record`` refuses a record that has a draft anywhere (read).
+:Measure: Today's path as fallback.
+:Test: With a proposal waiting, another user's run for the same record gets a
+   card without a preview, and its approval writes live.
 
 Many proposals from one run
 ---------------------------
 
 :Today: Many calls in one turn make one long card.
-:Storing: Each call would be one write, with its hooks and history entries. An
-   injected text could fill the workspace.
-:Measure: One staged call per turn. A run waits at its first card, so a run
-   holds at most one staged row. Ten open entries per user, then today's path.
-:Test: A turn with two writes stages nothing. The eleventh run of a user stages
-   nothing. Both count attempts to write.
-:Rendering: Nothing is written. The existing limit of the card applies.
+:Change: Each call would be one write with its hooks and history entries.
+:Measure: Only a turn with one call is stored, and a run waits at its first
+   card. So a run holds at most one version.
+:Test: A turn with two writes stores nothing. The test counts attempts to write.
 
 Publishing something else than was shown
 ----------------------------------------
 
-:Today: The tool runs again. The card binds the whole value of the fields it
-   shows, for these two tools. A value a hook changes is reported after it is
+:Today: The tool runs again. A value a hook changes is reported after it is
    live.
-:Storing: The version can be changed by a member, the live row by an editor, the
-   command map by core, which adds dependent records, and the page shows other
-   proposals.
-:Measure: Both digests, a command map that must equal the ledger's rows after
-   all hooks ran, read-back inside the transaction, and one proposal per page.
-:Test: One test per cause: a member edits the version, an editor edits another
-   field live, a hook adds a row, a hook changes the published value. Each
-   asserts that the live row is unchanged and that the answer names the cause.
-:Rendering: The record digest, and the read-back inside the transaction.
+:Change: A member can change the version, an editor the live row, a hook the
+   published row, and another proposal the rest of the page.
+:Measure: One proposal per page; both digests, compared inside the transaction;
+   the whole row read back; rollback on a difference. Measured on SQLite: a hook
+   that changed a column nobody proposed was rolled back, and the version was
+   still there.
+:Test: One test per cause. Each asserts that the live row is unchanged and that
+   the answer names the cause.
 
 Publication by somebody else than the approval
 ----------------------------------------------
 
 :Today: Not possible. Nothing is stored.
-:Storing: The Workspaces module, a publishing date and any code with a command
-   map can publish it, past the approver gate and the second approver.
-:Measure: The hook that takes ledger rows out of foreign command maps, and no
-   publishing date on the workspace.
-:Test: The module's command map, ``workspace:autopublish`` and an administrator
-   publish another row and not the ledger's row. With the hook removed, the test
-   must fail.
-:Rendering: The gain does not exist.
+:Change: The Workspaces module, a publishing date and any code with a command
+   map could publish it, past the approver gate and the second approver.
+:Measure: The publish stage of core, required before anything is stored.
+:Test: The module's command map and ``workspace:autopublish`` leave the version
+   alone. Without the workspace option nothing is stored.
 
 What stays after a refusal, a cancelled run or a crash
 ------------------------------------------------------
 
 :Today: The settled run. Its suspended state is cleared.
-:Storing: The version until it is discarded, and for good the entries in
-   ``sys_history`` and ``sys_log`` (measured: three history rows, one with the
-   text). A crash leaves the version until the reaper runs.
-:Measure: The table of exits, the reaper as a scheduled command, and a status
-   report that warns when it has not run for a day while entries are open.
-:Test: One test per row of the table of exits, each reading the version table
-   back. The crash cases stop the process between two steps by a throwing double
-   and then run the reaper.
-:Rendering: Nothing but the settled run.
+:Change: The version until it is discarded, and for good the entries in
+   ``sys_history`` and ``sys_log``.
+:Measure: Discarding in the one place that settles runs, the reaper, and the
+   privacy purge.
+:Test: Refusal, cancellation, a failed run and the purge, each reading the
+   version table back. A crash between storing and suspending, then the reaper.
 
 .. _adr-327-not-stopped:
 
 What is not stopped
 -------------------
 
-In both ways:
-
-- An approver who reads harmful text and approves it.
-- A script the site prints raw, once it is live. The sandbox covers the preview.
-- A live edit in the moment between the comparison and the write, as in
-  :ref:`ADR-184 <adr-184>`.
-- A cache of an extension that ignores core's instruction not to cache.
-
-Only when storing:
-
-- What a confirmed hook does with unread text.
-- Members of the proposal workspace who read proposals, or pass on a core
-  preview link that shows them all.
-- A frontend query without a workspace restriction that shows the version to
-  visitors.
+- An approver who reads harmful text and approves it. A script the site prints
+  raw runs once it is live.
+- What a hook of the installation does with unread text.
+- A member of the workspace who passes on a core preview link, or who moves a
+  version to the publish stage and publishes it. That member may edit live.
+- A frontend query without a workspace restriction, which shows the version to
+  visitors, and a cache of an extension that leaves the workspace out of its
+  key.
+- A published value that a hook changed, on MySQL and MariaDB, when a hook also
+  flushes a database cache. That ends the transaction, and the rollback fails.
+  The answer then says that the change is live and differs.
+- A live edit in the moment between the comparison and the write.
+- Changes outside the row: file references, child records, categories, the
+  visibility of the page. They do not ask again.
+- Fields with no visible effect on the page, such as the description for search
+  engines. The card's text shows them.
 - The history and log entries of a refused proposal.
-- Code that writes the tables without the DataHandler.
+- ``delete_record`` while a proposal waits: it refuses.
 
 .. _adr-327-plan:
 
 Build plan
 ==========
 
-Each step is one pull request with its tests. Sizes are estimated changed lines,
-tests included, and not measured. "Touches" names the sensitive areas: access,
-approval flow, database. No step starts before the product owner has decided,
-and before a specification under ``specs/`` names the suite for each
+Each step is one pull request with its tests. Lines are estimated, tests
+included, and not measured. "Touches" names the sensitive areas. Step 1 also
+brings the specification under ``specs/`` that names the suite for each
 requirement.
 
-.. _adr-327-plan-render:
-
-Plan for rendering
-------------------
-
-The switch ``tools.proposalPreview`` is off by default. Step 1 works without it.
+The switch is ``tools.proposalWorkspace``, the uid of the workspace, 0 by
+default. The code reads it from step 2 on; the settings form offers it with step
+5, so no release offers half of the path.
 
 .. list-table::
    :header-rows: 1
-   :widths: 6 54 14 26
+   :widths: 6 56 12 26
 
    * - Step
      - Content and proof
      - Lines
      - Touches
    * - 1
-     - Digest of record and values in the preview plan of both tools; write,
-       read back, compare, roll back. Functional tests: another field edited
-       live, a hook that changes the value.
-     - 500
-     - approval flow, database
-   * - 2
-     - Overlay for one request with its listeners and the guard for
-       ``stdWrap.cache``. No address yet. Functional tests on both core versions
-       with real cache backends.
+     - Store and discard one proposal: the column, the service with its
+       conditions, the cache flush, reaper and privacy purge. No caller. Tests
+       as a member who is no administrator, one per condition.
      - 700
-     - none
+     - access, database
+   * - 2
+     - Store when the run suspends, publish on approval, discard on refusal and
+       settlement. Digests, transaction, read-back. One test per exit and per
+       cause of a difference.
+     - 750
+     - access, approval flow, database
    * - 3
-     - Address, session and read check, digest of the turn, sandbox header.
-       Functional tests for each refusal; browser test for the script.
-     - 500
+     - Preview address with the member check, the header for the whole
+       workspace, the key of ``stdWrap.cache``. Test of the three caches on both
+       core versions; browser test for script and foreign host.
+     - 400
      - access
    * - 4
-     - Link on the card in nr_mcp_agent, only where the address answers.
-     - 250
+     - Link on the card, and the reason where there is no preview
+       (nr_mcp_agent).
+     - 200
      - approval flow (display)
    * - 5
-     - Acceptance test over all four criteria in a browser, manual, and this
-       record rewritten and accepted.
-     - 350
-     - none
-
-.. _adr-327-plan-store:
-
-Plan for storing
-----------------
-
-The switch is ``tools.proposalWorkspace``, the uid of the workspace. It is 0,
-which means off, until an administrator names one. Steps 1 to 8 read it; it
-appears in the settings with step 9, so no release offers half of the path.
-
-.. list-table::
-   :header-rows: 1
-   :widths: 6 54 14 26
-
-   * - Step
-     - Content and proof
-     - Lines
-     - Touches
-   * - 1
-     - Setting and readiness check: workspace, core version, publishing date,
-       stage limit, confirmed hooks. Functional test per reason to refuse.
-     - 450
-     - access
-   * - 2
-     - Ledger table and repository with its unique keys. Functional tests for
-       two writers that compete for one page.
-     - 500
-     - database
-   * - 3
-     - Service that stages and discards one row. No caller. Functional tests as
-       a non-administrator on both core versions, discard failing halfway
-       included.
-     - 700
-     - access, database
-   * - 4
-     - Hook that keeps ledger rows out of foreign command maps; count in
-       ``delete_record``. Tests: module, autopublish, administrator.
-     - 400
-     - access, database
-   * - 5
-     - Reaper command, age limit, privacy purge, status report. One test per
-       exit without a request.
-     - 550
-     - approval flow, database
-   * - 6
-     - Staging in the approval scan, asked for by the caller; every exit with a
-       request discards. One test per exit.
-     - 800
-     - approval flow, database
-   * - 7
-     - Approval publishes the ledger's rows: digests, transaction, fence, audit
-       step, provenance. One test per cause of a difference.
-     - 900
-     - access, approval flow, database
-   * - 8
-     - Address for the preview, sandbox header for the whole workspace, guard
-       for ``stdWrap.cache``. Functional and browser tests.
-     - 600
-     - access
-   * - 9
-     - Setting offered; the chat asks for staging and links to the preview
-       (nr_mcp_agent).
+     - Setting offered, manual, acceptance test over all four criteria in a
+       browser. This record accepted, ADR-133, ADR-134, ADR-136, ADR-172 and
+       ADR-198 amended.
      - 350
      - approval flow
-   * - 10
-     - Acceptance test over all four criteria in a browser, manual, this record
-       accepted, and the amendments of ADR-133, ADR-134, ADR-136, ADR-172 and
-       ADR-198 written.
-     - 450
-     - none
+
+**Smallest usable set: steps 1 to 4.** After them a person sees the proposal in
+the preview and publishes exactly that version, and a refusal leaves no version.
+None of the four can be left out. Step 5 lets an administrator switch it on.
+
+Cards that wait when the update is installed have an empty column and take
+today's path. Installations that name no workspace change nothing.
 
 Later stages, each with its own measurement: the other field writers, new
 elements, then relations, moves, deletions and translations. Tables without
-versions, such as ``sys_redirect``, files and remote tools never take part in
-storing.
+versions, such as ``sys_redirect``, files and remote tools never take part.
 
 .. _adr-327-unmeasured:
 
 Not measured
 ============
 
-- A real site package. The prototype used core's own content rendering.
-- Translations in the overlay, and a run started in a draft workspace.
-- MySQL, MariaDB and PostgreSQL. The prototype ran on SQLite; the rollback on
-  MySQL and MariaDB has the limits :php:`AssignmentScopeTransaction` describes.
-- autotranslate while staging. Its code was read. Core's page webhook with the
-  workspace aspect set to the proposal workspace.
-- How a page looks inside the sandbox.
+- MySQL, MariaDB and PostgreSQL. The prototype ran on SQLite. The failing
+  rollback is described by :php:`AssignmentScopeTransaction` and was not tried.
+- A real site package, and how its pages look with this header.
+- Records with translations, and whether storing makes further versions of them.
+- The extension for automatic translation while storing. Its code was read.
+- Two runs that store on one page at the same moment.
 
 .. _adr-327-consequences:
 
 Consequences
 ============
 
-With either way:
-
 ● An approver sees the proposal on the page before deciding.
 
-● The approval is bound to the whole record and to the value that is stored.
+● The approval is bound to the whole record and to the stored value.
 
-✕ Two paths exist side by side for good, because not every write can be
-previewed.
+● Later stages can show new elements, which core previews from a workspace.
 
-When storing:
+◐ Core decides who sees and who publishes. We add no rights of our own.
 
-✕✕ A write happens before a person has seen it. Live content does not change,
-but rows, hooks and history do.
-
-✕✕ Every way a run can end has to discard, and a missed one leaves unread text
-in the database.
+✕ Two paths exist side by side for good, because not every write is stored.
 
 ✕ An editor without the right to publish keeps today's path.
 
-When rendering:
-
-◐ The records on approval stay as they are. Nothing is written before a
-decision.
-
-✕ The preview follows core's rendering events. A core release that changes them
-breaks the preview, not the write.
+✕✕ A write happens before a person has seen it. Live content does not change,
+but rows, hooks and history do. This changes what :ref:`ADR-134 <adr-134>` and
+:ref:`ADR-136 <adr-136>` promise, and step 5 amends them.
 
 .. _adr-327-alternatives:
 
 Alternatives considered
 =======================
 
+**Show the proposal without storing it.** One request lays the proposed values
+over the live rows; the approval runs the tool as today. Rejected.
+
+- *It reached visitors.* Measured on both versions with a full page request: the
+  root line cache took the proposed page title under the key visitors use, and
+  the next visitor saw it in the breadcrumb. The entry lives 30 days by default.
+  A guard for this cache could be built, but core does not know that such a
+  request is a preview, so every cache of core and of extensions needs one.
+- *It runs the tool on the approval*, which the decision of 2026-11-24 excludes.
+- *It ends at field changes.* It cannot show new elements.
+
+In its favour: it writes nothing before the approval, so no hook acts early,
+nothing has to be discarded, and an editor without the right to publish gets a
+preview. Twelve tested values looked the same in the preview and live. Its
+additions for comparing and reading back are the same as for storing.
+
+**A chat that requires a draft workspace.** The configuration of
+:ref:`ADR-293 <adr-293>` and core's workspace preview exist today and cover new
+elements. The card comes before the version, so the approver of a live chat
+still sees no preview before deciding.
+
 **Links only.** The card links to the page as it is. That exists and does not
 show the proposal.
 
-**Write inside a transaction, render, roll back.** Every query would see the
-proposal. Rejected: hooks run before the approval, and on MySQL and MariaDB a
-cache flush through ``TRUNCATE`` commits the write.
+**Write inside a transaction, render, roll back.** Rejected: hooks run before
+the approval, and on MySQL and MariaDB a cache flush can commit the write.
 
 **Let the approver publish in the Workspaces module.** It gives up the binding
 between the card and what becomes live, and the second approver.
