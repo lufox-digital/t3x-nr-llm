@@ -13,6 +13,7 @@ No production observation was rerun during this repair.
 | Organization controller | [netresearch/.github source 115b705334754122bcd03e55163a70ba8831a24b](https://github.com/netresearch/.github/tree/115b705334754122bcd03e55163a70ba8831a24b) | Owning implementation and source suites named in the feature spec |
 | External expression oracle | [script snapshot](oracle-123.mjs.snapshot), SHA256 `7c959e54a35bd29f290a75d00ed235623ad1bf29f50627ec58f735e89313694a`; [123-case result](oracle-123-result.json); [signed consumer binding](oracle-binding.json) | Offline extracted-expression checks using `@actions/expressions@0.3.61`; zero API calls/native events |
 | Exact oracle inputs | Consumer [bd403d9a0e147491ec70e17be9ae55424a27e505](https://github.com/netresearch/t3x-nr-llm/commit/bd403d9a0e147491ec70e17be9ae55424a27e505), [intent](oracle-caller-intent.yml), [evaluate](oracle-caller-evaluate.yml) | Exact blobs rather than moving caller text |
+| Proposal preview (ADR-327) | [Pinned sources and prototype results](adr-327-proposal-preview.md), TYPO3 13.4.42, 14.3.12 and 14.3.14 | Read and measured before the build; storing and discarding are built, the preview is not |
 | Genuine selected-bot observation | Not established by this bundle | Inconclusive unless the separately required natural-readiness and terminal receipts exist; never infer it from installation or offline tests |
 
 The historical script is retained as inert text (`oracle-123.mjs.snapshot`), not as

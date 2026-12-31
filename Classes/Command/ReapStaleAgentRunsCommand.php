@@ -9,11 +9,13 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Command;
 
+use Netresearch\NrLlm\Domain\Enum\AgentRunStatus;
 use Netresearch\NrLlm\Domain\Enum\AgentRunTerminationReason;
 use Netresearch\NrLlm\Service\Agent\AgentRuntime;
 use Netresearch\NrLlm\Service\Agent\Queue\AgentRunQueuedMessage;
 use Netresearch\NrLlm\Service\Tool\AgentRunHandle;
 use Netresearch\NrLlm\Service\Tool\AgentRunPersister;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -58,6 +60,9 @@ final class ReapStaleAgentRunsCommand extends Command
     public function __construct(
         private readonly AgentRunPersister $persister,
         private readonly ?MessageBusInterface $messageBus = null,
+        // Optional and trailing so a positional construction keeps working;
+        // the container always injects it.
+        private readonly ?ProposalStore $proposals = null,
     ) {
         parent::__construct();
     }
@@ -76,6 +81,14 @@ final class ReapStaleAgentRunsCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
+
+        // What a run that ended left in the proposal workspace (ADR-327). A run
+        // that waits, is queued or is running keeps its proposal. Needs no
+        // message bus.
+        [$discarded, $stayed] = $this->proposals?->discardOfRuns(AgentRunStatus::terminalValues()) ?? [0, 0];
+        if ($discarded + $stayed > 0) {
+            $io->writeln(sprintf('Stored proposals of ended runs: %d discarded, %d could not be discarded.', $discarded, $stayed));
+        }
 
         if (!$this->messageBus instanceof MessageBusInterface) {
             $io->error('No message bus is available; queued runs cannot be reclaimed.');

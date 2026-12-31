@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Command;
 
+use Netresearch\NrLlm\Domain\Enum\AgentRunStatus;
 use Netresearch\NrLlm\Domain\Enum\PrivacyDataCategory;
 use Netresearch\NrLlm\Service\Agent\A2a\File\A2aFileStore;
 use Netresearch\NrLlm\Service\Evaluation\EvaluationResultRepositoryInterface;
@@ -19,6 +20,7 @@ use Netresearch\NrLlm\Service\Session\AiSessionRepositoryInterface;
 use Netresearch\NrLlm\Service\Skill\SkillAuditRepositoryInterface;
 use Netresearch\NrLlm\Service\Telemetry\TelemetryRepositoryInterface;
 use Netresearch\NrLlm\Service\Tool\AgentRunRepositoryInterface;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore;
 use Netresearch\NrLlm\Service\Tool\ToolAuditRepositoryInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -65,6 +67,7 @@ final class PurgePrivacyDataCommand extends Command
         // Optional and trailing so a positional construction keeps working;
         // the container always injects it.
         private readonly ?ToolAuditRepositoryInterface $toolAudit = null,
+        private readonly ?ProposalStore $proposals = null,
     ) {
         parent::__construct();
     }
@@ -112,11 +115,19 @@ final class PurgePrivacyDataCommand extends Command
         [$days, $cutoff] = $window(PrivacyDataCategory::CONVERSATION);
         $purged[]        = sprintf('Conversation sessions (%d d): %d', $days, $this->sessions->purgeInactiveSince($cutoff));
 
+        // The repository keeps a run whose proposal is still noted, because the
+        // note is the only pointer to its versions (ADR-327).
         [$days, $cutoff] = $window(PrivacyDataCategory::AGENT_RUN);
+        [, $kept]        = $this->proposals?->discardOfRuns(AgentRunStatus::terminalValues(), $cutoff) ?? [0, 0];
         $purged[]        = sprintf('Finished agent runs (%d d): %d', $days, $this->agentRuns->purgeOlderThan($cutoff));
 
-        [$days, $cutoff] = $window(PrivacyDataCategory::APPROVAL);
-        $purged[]        = sprintf('Unfinished agent runs (%d d): %d', $days, $this->agentRuns->purgeUnfinishedOlderThan($cutoff));
+        [$days, $cutoff]    = $window(PrivacyDataCategory::APPROVAL);
+        [, $keptUnfinished] = $this->proposals?->discardOfRuns(AgentRunStatus::nonTerminalValues(), $cutoff) ?? [0, 0];
+        $purged[]           = sprintf('Unfinished agent runs (%d d): %d', $days, $this->agentRuns->purgeUnfinishedOlderThan($cutoff));
+
+        if ($kept + $keptUnfinished > 0) {
+            $io->warning(sprintf('%d agent run(s) kept: their stored proposal could not be discarded.', $kept + $keptUnfinished));
+        }
 
         [$days, $cutoff] = $window(PrivacyDataCategory::GOVERNANCE);
         $purged[]        = sprintf('Governance events (%d d): %d', $days, $this->governanceEvents->purgeOlderThan($cutoff));

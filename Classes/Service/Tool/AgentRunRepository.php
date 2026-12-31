@@ -18,6 +18,7 @@ use Netresearch\NrLlm\Domain\ValueObject\AgentRunEvent;
 use Netresearch\NrLlm\Domain\ValueObject\RunStep;
 use Netresearch\NrLlm\Exception\InvalidArgumentException;
 use Netresearch\NrLlm\Service\Agent\Timeline\ApprovedCallFailure;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore;
 use Netresearch\NrLlm\Utility\SafeCastTrait;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
@@ -1324,6 +1325,7 @@ final readonly class AgentRunRepository implements AgentRunRepositoryInterface, 
         $runConnection   = $this->connectionPool->getConnectionForTable(self::TABLE_RUN);
         $eventConnection = $this->connectionPool->getConnectionForTable(self::TABLE_EVENT);
         $deleted         = 0;
+        $hasProposals    = ProposalStore::hasColumn($runConnection);
 
         // Select AND delete in bounded chunks. Materialising every matching uid
         // up front would exhaust memory on exactly the long-neglected install
@@ -1333,10 +1335,18 @@ final readonly class AgentRunRepository implements AgentRunRepositoryInterface, 
         // and the loop terminates when a short (or empty) chunk comes back.
         do {
             $selectBuilder = $runConnection->createQueryBuilder();
-            $rows          = $selectBuilder
+            if ($hasProposals) {
+                // The only pointer to the versions a run stored (ADR-327).
+                $selectBuilder->andWhere($selectBuilder->expr()->or(
+                    $selectBuilder->expr()->eq('proposal', $selectBuilder->createNamedParameter('')),
+                    $selectBuilder->expr()->isNull('proposal'),
+                ));
+            }
+
+            $rows = $selectBuilder
                 ->select('uid')
                 ->from(self::TABLE_RUN)
-                ->where(
+                ->andWhere(
                     $selectBuilder->expr()->lt('crdate', $selectBuilder->createNamedParameter($timestamp, Connection::PARAM_INT)),
                     $selectBuilder->expr()->in('status', $selectBuilder->createNamedParameter($statuses, Connection::PARAM_STR_ARRAY)),
                 )

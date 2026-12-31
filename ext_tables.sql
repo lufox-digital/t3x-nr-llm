@@ -1245,6 +1245,11 @@ CREATE TABLE tx_nrllm_agentrun (
     -- what became of that answer (ADR-237)
     outcome varchar(20) DEFAULT '' NOT NULL,
 
+    -- The versions of a waiting proposal in the proposal workspace (ADR-327):
+    -- where they are and keyed digests, never a text. '' or NULL = none stored.
+    -- What is noted here is discarded before the run is deleted.
+    proposal text,
+
     -- Standard TYPO3 fields
     tstamp int(11) unsigned DEFAULT '0' NOT NULL,
     crdate int(11) unsigned DEFAULT '0' NOT NULL,
