@@ -148,8 +148,16 @@ final readonly class ProposalStore implements ProposalStoreInterface
 
     public function discard(int $runUid, bool $asAdministrator = false): bool
     {
+        return $this->attempt($runUid, $asAdministrator, false);
+    }
+
+    /**
+     * @param bool $justStored the versions were made by this very call, so nobody has edited them
+     */
+    private function attempt(int $runUid, bool $asAdministrator, bool $justStored): bool
+    {
         try {
-            return $this->discardNoted($runUid, $asAdministrator);
+            return $this->discardNoted($runUid, $asAdministrator, $justStored);
         } catch (Throwable $failure) {
             $this->logger->error('Discarding a proposal failed.', ['run' => $runUid, 'exceptionClass' => $failure::class]);
 
@@ -157,7 +165,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
         }
     }
 
-    private function discardNoted(int $runUid, bool $asAdministrator): bool
+    private function discardNoted(int $runUid, bool $asAdministrator, bool $justStored): bool
     {
         $connection = $this->connectionPool->getConnectionForTable(self::RUNS);
         if (!self::hasColumn($connection)) {
@@ -178,6 +186,12 @@ final readonly class ProposalStore implements ProposalStoreInterface
         }
 
         $versions = $proposal->versions === [] ? $this->ofACutOffStore($proposal, $runUid) : $this->proposals->stillThere($proposal);
+        if ($proposal->versions === [] && $versions !== [] && !$justStored) {
+            $this->logger->warning('A store was cut off before it noted its versions. Nobody can say whether a person edited them since, so they stay.', ['run' => $runUid, 'workspace' => $proposal->workspace, 'versions' => $versions]);
+
+            return false;
+        }
+
         if ($proposal->versions !== [] && $versions !== []) {
             if (!$this->proposals->isComparable($proposal, $this->proposals->under($proposal->versions, 1))) {
                 $this->logger->warning('The versions of a proposal cannot be compared any more and stay, for example because the encryption key changed.', ['run' => $runUid, 'workspace' => $proposal->workspace]);
@@ -278,7 +292,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
         $proposal = StoredProposal::fromJson(self::toStr($note));
 
         return $proposal instanceof StoredProposal
-            ? sprintf('run %d: workspace %d, record %s:%d, versions %s', $runUid, $proposal->workspace, $proposal->table, $proposal->uid, implode(', ', array_map(static fn (array $version): string => $version[0] . ':' . $version[1], $proposal->versions)) ?: 'not known')
+            ? sprintf('run %d: workspace %d, record %s:%d, versions %s', $runUid, $proposal->workspace, $proposal->table, $proposal->uid, implode(', ', array_map(static fn (array $version): string => $version[0] . ':' . $version[1], $proposal->versions !== [] ? $proposal->versions : $this->ofACutOffStore($proposal, $runUid))))
             : sprintf('run %d: its note cannot be read, so its versions are not known', $runUid);
     }
 
@@ -473,7 +487,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
             $this->logger->error('A proposal could not be rolled back.', ['run' => $runUid, 'exceptionClass' => $failure::class]);
         }
 
-        $this->discard($runUid);
+        $this->attempt($runUid, false, true);
     }
 
     private function owner(int $userUid, int $workspace): ?BackendUserAuthentication

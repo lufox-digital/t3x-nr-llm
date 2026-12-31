@@ -309,6 +309,16 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
         // Versions under a note that does not name them.
         self::assertNull($this->storeFor('tt_content', self::IMAGE_AND_TRANSLATION));
         $this->change('tx_nrllm_agentrun', ['proposal' => (new StoredProposal(1, 'tt_content', self::IMAGE_AND_TRANSLATION, 2))->toJson()], ['uid' => self::RUN]);
+        $versions = $this->versions();
+        $this->reap();
+        self::assertSame($versions, $this->versions());
+        self::assertNotSame('', $this->column());
+
+        // As soon as a person removed them, the note goes.
+        foreach (['tt_content', 'sys_file_reference'] as $table) {
+            $this->pool->getConnectionForTable($table)->delete($table, ['t3ver_wsid' => 1]);
+        }
+
         $this->reap();
         $this->assertNothingLeft();
 
@@ -333,29 +343,29 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
     }
 
     /**
-     * A hook committed and the process died: the note names the record only.
+     * A hook committed and the process died: the note names the record only, and
+     * no digest says whether a person edited the versions since. They stay with
+     * the note, and the log names the run.
      */
     #[Test]
     #[DataProvider('discardersOfACutOffStore')]
-    public function aCutOffStoreIsDiscardedAndAPersonsVersionsOnThePageStay(bool $byTheCommand, bool $partly = false): void
+    public function theVersionsOfACutOffStoreStay(bool $byTheCommand, bool $edited): void
     {
-        $this->change('tx_nrllm_agentrun', ['proposal' => (new StoredProposal(1, 'tt_content', self::IMAGE_AND_TRANSLATION, 2))->toJson()], ['uid' => self::RUN]);
+        $note = (new StoredProposal(1, 'tt_content', self::IMAGE_AND_TRANSLATION, 2))->toJson();
+        $this->change('tx_nrllm_agentrun', ['proposal' => $note], ['uid' => self::RUN]);
         $this->writeInTheWorkspace(self::IMAGE_AND_TRANSLATION);
-        self::assertSame($this->sorted(['tt_content:32', 'tt_content:42', 'sys_file_reference:52', 'sys_file_reference:53']), $this->sorted(array_values($this->versions())));
-        if ($partly) {
-            // An earlier discard got as far as the element.
-            $this->pool->getConnectionForTable('tt_content')->delete('tt_content', ['t3ver_wsid' => 1, 't3ver_oid' => self::IMAGE_AND_TRANSLATION]);
+        if ($edited) {
+            $this->change('tt_content', ['subheader' => 'By a member'], ['t3ver_oid' => self::IMAGE_AND_TRANSLATION]);
         }
 
-        $ofTheRun = $this->versions();
-        $this->writeInTheWorkspace(self::IMAGE);
-        $ofAPerson = array_diff_key($this->versions(), $ofTheRun);
-        self::assertSame(['sys_file_reference:51', 'tt_content:31'], $this->sorted(array_values($ofAPerson)));
+        $versions = $this->versions();
+        self::assertCount(4, $versions);
 
-        $byTheCommand ? $this->reap() : self::assertTrue($this->store->discard(self::RUN));
+        $byTheCommand ? $this->reap() : self::assertFalse($this->store->discard(self::RUN));
 
-        self::assertSame($ofAPerson, $this->versions());
-        self::assertSame('', $this->column());
+        self::assertSame($versions, $this->versions());
+        self::assertSame($note, $this->column());
+        self::assertSame($edited ? 'By a member' : 'Sub', $this->value('tt_content', 'subheader', ['t3ver_oid' => self::IMAGE_AND_TRANSLATION]));
         if (!$byTheCommand) {
             self::assertCount(1, $this->logged);
             self::assertStringContainsString('[run] => ' . self::RUN, $this->logged[0]);
@@ -363,13 +373,30 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
     }
 
     /**
-     * @return iterable<string, array{0: bool, 1?: bool}>
+     * What a person has on the same page is none of the store.
+     */
+    #[Test]
+    public function aCutOffStoreThatLeftNothingLetsGoOfItsNote(): void
+    {
+        $this->change('tx_nrllm_agentrun', ['proposal' => (new StoredProposal(1, 'tt_content', self::IMAGE_AND_TRANSLATION, 2))->toJson()], ['uid' => self::RUN]);
+        $this->writeInTheWorkspace(self::IMAGE);
+        $ofAPerson = $this->versions();
+
+        self::assertTrue($this->store->discard(self::RUN));
+
+        self::assertSame($ofAPerson, $this->versions());
+        self::assertSame('', $this->column());
+    }
+
+    /**
+     * @return iterable<string, array{bool, bool}>
      */
     public static function discardersOfACutOffStore(): iterable
     {
-        yield 'the run itself' => [false];
-        yield 'the clean-up command' => [true];
-        yield 'the run itself, a second time' => [false, true];
+        yield 'the run itself' => [false, false];
+        yield 'the run itself, a person edited a version' => [false, true];
+        yield 'the clean-up command' => [true, false];
+        yield 'the clean-up command, a person edited a version' => [true, true];
     }
 
     /**
@@ -606,13 +633,13 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
     public function noTextOfARunOutlivesTheDeadline(string $status, Closure $arrange, bool $readable, string $named): void
     {
         self::assertNull($this->storeFor('tt_content', self::IMAGE));
-        $note   = $this->column();
         $system = $this->configure('TYPO3_CONF_VARS', [])['SYS'];
         self::assertIsArray($system);
         $this->fillWithTexts();
         $this->change('tx_nrllm_agentrun', ['status' => $status], ['uid' => self::RUN]);
         $this->insertRun(8, $status);
         $arrange($this);
+        $note     = $this->column();
         $versions = $this->versions();
         self::assertCount(2, $versions);
         self::assertContains('tx_nrllm_agentrun', $this->tablesWithTheText());
@@ -647,6 +674,13 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
         ProposalPublishHook::$discarding = null;
         $this->configure('TYPO3_CONF_VARS', ['SYS' => ['encryptionKey' => $system['encryptionKey']]]);
         $this->change('sys_workspace', ['deleted' => 0], ['uid' => 1]);
+        if (StoredProposal::fromJson($note)?->versions === []) {
+            // Only a person can say that these may go.
+            foreach (['tt_content', 'sys_file_reference'] as $table) {
+                $this->pool->getConnectionForTable($table)->delete($table, ['t3ver_wsid' => 1]);
+            }
+        }
+
         $this->purge();
         self::assertSame([], $this->versions());
         self::assertSame(0, $this->runs());
@@ -666,6 +700,7 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
             yield $name . ', the encryption key changed' => [$status, static function (self $test): void {
                 $test->configure('TYPO3_CONF_VARS', ['SYS' => ['encryptionKey' => 'another key']]);
             }, true, 'run 7: workspace 1, '];
+            yield $name . ', the store was cut off' => [$status, static fn (self $test) => $test->change('tx_nrllm_agentrun', ['proposal' => (new StoredProposal(1, 'tt_content', self::IMAGE, 2))->toJson()], ['uid' => self::RUN]), true, 'run 7: workspace 1, '];
             yield $name . ', the note is not readable' => [$status, static fn (self $test) => $test->change('tx_nrllm_agentrun', ['proposal' => self::SECRET], ['uid' => self::RUN]), false, 'run 7: its note cannot be read'];
         }
     }
