@@ -831,6 +831,19 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
     }
 
     /**
+     * The end of the run has nothing left to discard after the refusal did.
+     */
+    #[Test]
+    public function aRefusalDiscardsOnce(): void
+    {
+        $run                = $this->waiting(self::TEXT);
+        $this->store->calls = [];
+
+        self::assertSame(AgentRunOutcome::COMPLETED, $this->decide($run, false)->outcome);
+        self::assertSame(['discard'], $this->store->calls);
+    }
+
+    /**
      * Publishing that fails is the result of the call. Nothing is live, and
      * the end of the run discards.
      */
