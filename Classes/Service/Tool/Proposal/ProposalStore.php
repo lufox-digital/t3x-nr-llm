@@ -186,9 +186,7 @@ final readonly class ProposalStore
             return false;
         }
 
-        // Cut off before the versions were noted: the page was empty then, so
-        // what it holds now is of this run.
-        $versions = $proposal->versions === [] ? $this->versionsOnPage($proposal->workspace, $proposal->page) : $this->stillThere($proposal);
+        $versions = $proposal->versions === [] ? $this->ofACutOffStore($proposal, $runUid) : $this->stillThere($proposal);
         if (array_filter($versions, fn (array $version): bool => isset($version[3]) && $this->digest($version[0], $version[1]) !== $version[3]) !== []) {
             $this->logger->notice('The versions of a proposal were changed by a person and stay.', ['run' => $runUid]);
             $versions = [];
@@ -490,6 +488,52 @@ final readonly class ProposalStore
             static fn (array $version): array => [$version[0], $version[1], $version[2]],
             array_values($this->versionsIn($workspace, static fn (string $table, int $uid, int $pid): bool => $table === 'pages' ? $isPage($uid) : $pid === $page)),
         );
+    }
+
+    /**
+     * What a store can have made that was cut off before it noted its
+     * versions: of the record, of its translations and of the file references
+     * of both. Whatever else the page holds is of a person and stays.
+     *
+     * @return list<array{string, int, int}>
+     */
+    private function ofACutOffStore(StoredProposal $proposal, int $runUid): array
+    {
+        $records  = [$proposal->uid, ...$this->translationsOf($proposal)];
+        $onPage   = $this->versionsOnPage($proposal->workspace, $proposal->page);
+        $versions = array_values(array_filter($onPage, static fn (array $version): bool => $version[0] === $proposal->table && in_array($version[2], $records, true)));
+        // A reference that is new in the workspace can point at the version.
+        $owners = [...$records, ...array_column($versions, 1)];
+        foreach ($onPage as $version) {
+            $uid       = $version[2] ?: $version[1];
+            $reference = $version[0] === self::REFERENCES ? ($this->rows(self::REFERENCES, [$uid])[$uid] ?? []) : [];
+            if (self::toStr($reference['tablenames'] ?? '') === $proposal->table && in_array(self::toInt($reference['uid_foreign'] ?? 0), $owners, true)) {
+                $versions[] = $version;
+            }
+        }
+
+        if (count($versions) < count($onPage)) {
+            $this->logger->notice('The page of a proposal that was cut off holds versions of somebody else; they stay.', ['run' => $runUid]);
+        }
+
+        return $versions;
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function translationsOf(StoredProposal $proposal): array
+    {
+        $pointer = $this->translationPointer($proposal->table);
+        if ($pointer === '') {
+            return [];
+        }
+
+        $query = $this->connectionPool->getQueryBuilderForTable($proposal->table);
+        $query->getRestrictions()->removeAll();
+        $query->select('uid')->from($proposal->table)->where($query->expr()->eq($pointer, $query->createNamedParameter($proposal->uid, Connection::PARAM_INT)));
+
+        return array_map(self::toInt(...), $query->executeQuery()->fetchFirstColumn());
     }
 
     /**

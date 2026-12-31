@@ -358,6 +358,46 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
     }
 
     /**
+     * A hook committed and the process died: the note names the record only.
+     */
+    #[Test]
+    #[DataProvider('discardersOfACutOffStore')]
+    public function aCutOffStoreIsDiscardedAndAPersonsVersionsOnThePageStay(bool $byTheCommand, bool $partly = false): void
+    {
+        $this->change('tx_nrllm_agentrun', ['proposal' => (new StoredProposal(1, 'tt_content', self::IMAGE_AND_TRANSLATION, 2))->toJson()], ['uid' => self::RUN]);
+        $this->writeInTheWorkspace(self::IMAGE_AND_TRANSLATION);
+        self::assertSame($this->sorted(['tt_content:32', 'tt_content:42', 'sys_file_reference:52', 'sys_file_reference:53']), $this->sorted(array_values($this->versions())));
+        if ($partly) {
+            // An earlier discard got as far as the element.
+            $this->pool->getConnectionForTable('tt_content')->delete('tt_content', ['t3ver_wsid' => 1, 't3ver_oid' => self::IMAGE_AND_TRANSLATION]);
+        }
+
+        $ofTheRun = $this->versions();
+        $this->writeInTheWorkspace(self::IMAGE);
+        $ofAPerson = array_diff_key($this->versions(), $ofTheRun);
+        self::assertSame(['sys_file_reference:51', 'tt_content:31'], $this->sorted(array_values($ofAPerson)));
+
+        $byTheCommand ? $this->reap() : self::assertTrue($this->store->discard(self::RUN));
+
+        self::assertSame($ofAPerson, $this->versions());
+        self::assertSame('', $this->column());
+        if (!$byTheCommand) {
+            self::assertCount(1, $this->logged);
+            self::assertStringContainsString('[run] => ' . self::RUN, $this->logged[0]);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{0: bool, 1?: bool}>
+     */
+    public static function discardersOfACutOffStore(): iterable
+    {
+        yield 'the run itself' => [false];
+        yield 'the clean-up command' => [true];
+        yield 'the run itself, a second time' => [false, true];
+    }
+
+    /**
      * @return iterable<string, array{string, int}>
      */
     public static function runsThatKeepTheirProposal(): iterable
@@ -585,6 +625,17 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
                 return false;
             }
         };
+    }
+
+    /**
+     * A write in the proposal workspace past the store.
+     */
+    private function writeInTheWorkspace(int $element): void
+    {
+        $user = (new ActingBackendUserResolver())->resolve(AiActorContext::backendUser(self::EDITOR, workspaceId: self::WORKSPACE));
+        self::assertNotNull($user);
+        $result = $this->getService(ToolRegistry::class)->get('update_content_element')?->execute(['uid' => $element, 'fields' => ['header' => self::SECRET]], ToolExecutionContext::fromBackendUser($user));
+        self::assertFalse($result?->isError);
     }
 
     private function insertRun(int $uid, string $status): void

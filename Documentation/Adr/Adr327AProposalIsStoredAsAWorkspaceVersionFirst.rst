@@ -140,8 +140,10 @@ and then every version of the proposal, each with a keyed digest, and one digest
 of the live rows under them. Nothing is stored either when another proposal
 appeared on the page at the same moment. A value that did not take or an
 unexpected version rolls everything back. The column holds no text. On MySQL and
-MariaDB a hook can commit in the middle; the clean-up then finds the record that
-the column already names.
+MariaDB a hook can commit in the middle; the clean-up then discards what the
+store can have made of the record the column already names: its versions, those
+of its translations and those of the file references of both. Versions of
+anything else on the page stay, and a notice names the run.
 
 **Preview.** An address of our own shows the page in the proposal workspace, for
 one request. :php:`BackendUserAuthentication::setTemporaryWorkspace()` lets only

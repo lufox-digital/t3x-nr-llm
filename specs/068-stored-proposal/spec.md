@@ -28,6 +28,8 @@ already discard.
 - **R4 Discard.** The filled column decides, never a setting. The run's user discards. In
   the clean-up command and the purge, core's command line administrator does it when that
   user cannot. Versions a person changed are kept and the column is cleared.
+  After a store that was cut off, only versions of the record, of its translations and
+  of the file references of both are discarded.
 - **R5 Clean-up.** `nrllm:agent:reap` discards for ended runs. It leaves runs alone that
   wait, are queued or are running.
 - **R6 Purge.** `nrllm:privacy:purge` discards before it deletes a run, finished or not,
@@ -55,7 +57,7 @@ release notes. ADR-327 holds the plan.
 | R1 the set | `ProposalStoreTest`: a text element, an element with an image, with a translation, with both, and a page, stored and discarded by a member who is no administrator, reading every versioned table |
 | R2 conditions | `ProposalStoreTest`: one case per reason |
 | R3 all or nothing | `ProposalStoreTest`: a tool that throws after its write, a commit in the middle, a proposal stored at the same moment |
-| R4 discard | `ProposalStoreTest`: a user who left, was disabled or lost the right; a changed version; an unreadable column |
+| R4 discard | `ProposalStoreTest`: a user who left, was disabled or lost the right; a changed version; an unreadable column; a cut-off store beside a person's version |
 | R5 clean-up | `ProposalStoreTest`: each state a crash can leave; a waiting run, a queued run, a run with a valid lease |
 | R6 purge | `ProposalStoreTest`: a finished and a waiting run, discarded and not discardable |
 | R7 before the update | `ProposalStoreTest`: the column is dropped |
