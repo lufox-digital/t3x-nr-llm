@@ -67,6 +67,10 @@ An update that adds a column to a table does not stop a waiting proposal. The
 approval publishes exactly what was shown. If somebody used the new column in
 the record since, the approver sees the card again.
 
+One edit is not noticed: if a person changes the stored version itself, and only
+by setting a new column to an empty value or to 0, this edit is lost when the
+proposal is discarded. It is never published without being shown.
+
 After a change of the encryption key, a waiting proposal cannot be compared with
 what was shown. The approver sees the card again, without a preview. The versions
 stay in the workspace until somebody removes them there.
