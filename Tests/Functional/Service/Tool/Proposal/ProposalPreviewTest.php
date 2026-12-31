@@ -735,10 +735,6 @@ final class ProposalPreviewTest extends AbstractFunctionalTestCase
         ));
     }
 
-    /**
-     * A proposed page title beside the proposal: it reaches the menu and the
-     * cache of the root line.
-     */
     private function insertPreviewLink(): void
     {
         $this->pool->getConnectionForTable('sys_preview')->insert('sys_preview', ['keyword' => str_repeat('ab', 16), 'tstamp' => time(), 'endtime' => time() + 3600, 'config' => json_encode(['fullWorkspace' => self::WORKSPACE], JSON_THROW_ON_ERROR)]);
@@ -754,6 +750,10 @@ final class ProposalPreviewTest extends AbstractFunctionalTestCase
         $this->emptyTheCaches();
     }
 
+    /**
+     * A proposed page title beside the proposal: it reaches the menu and the
+     * cache of the root line.
+     */
     private function storePageTitle(): void
     {
         $user = (new ActingBackendUserResolver())->resolve(AiActorContext::backendUser(self::EDITOR, workspaceId: self::WORKSPACE));
