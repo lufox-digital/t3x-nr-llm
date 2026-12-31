@@ -14,6 +14,17 @@ workspace, so the approver sees the page with the change before it goes live
 (:ref:`ADR-327 <adr-327>`). It is off as long as no workspace is named, and no
 chat asks for it yet.
 
+.. _administration-proposal-preview-extensions:
+
+Other extensions see the text before the approval
+=================================================
+
+Other extensions that react to a saved record, for example an automatic
+translation, get the proposed text already when it is stored, before anybody has
+approved it. An extension of this kind can send the text to an external service
+at that moment. Read the list of registered hooks in the Configuration module of
+EXT:lowlevel before you name a workspace.
+
 .. _administration-proposal-preview-mails:
 
 Mails of the workspace

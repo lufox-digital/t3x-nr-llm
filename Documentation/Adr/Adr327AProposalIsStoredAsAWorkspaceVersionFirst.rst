@@ -235,12 +235,13 @@ Alternative: show one version only, which needs the overlay of the rejected way.
 Hooks that act before the approval
 ----------------------------------
 
-**Recommended: say it plainly, build nothing.** The manual and the release notes
-of the version that offers the setting say: storing runs the hooks of all
-installed extensions before a person has read the text. Core has no switch that
-keeps foreign hooks out of one write. The Configuration module of EXT:lowlevel
-lists the registered hooks, and the manual says to read that list before naming
-a workspace. Cost: the risk is the administrator's to judge. Alternative: a list
+**Recommended: say it plainly, build nothing.** The manual, the text of the
+setting and the release notes of the version that offers it say: other
+extensions that react to a saved record, for example an automatic translation,
+see the text already when it is stored, before the approval. Core has no switch
+that keeps foreign hooks out of one write. The Configuration module of
+EXT:lowlevel lists the registered hooks, and the manual says to read that list
+before naming a workspace. Cost: the risk is the administrator's to judge. Alternative: a list
 the administrator confirms, which every extension update would switch off.
 
 Publication by somebody else

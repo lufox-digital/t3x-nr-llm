@@ -139,6 +139,24 @@ final class ProposalSideEffectsTest extends AbstractFunctionalTestCase
         }];
     }
 
+    /**
+     * Storing runs the tool, so every extension that reacts to a saved record
+     * has the text before anybody has read it.
+     */
+    #[Test]
+    public function anExtensionThatReactsToASavedRecordSeesTheTextBeforeTheApproval(): void
+    {
+        $seen                       = [];
+        ProposalPublishHook::$saved = static function (string $table, array $fields) use (&$seen): void {
+            $seen[] = $table . ': ' . (is_string($fields['header'] ?? null) ? $fields['header'] : '');
+        };
+
+        $this->storeProposal();
+
+        self::assertContains('tt_content: ' . self::SECRET, $seen);
+        self::assertNotSame(self::SECRET, $this->value('tt_content', 'header', ['uid' => self::TEXT]));
+    }
+
     private function sentMails(): string
     {
         return is_file($this->mails) ? (string) file_get_contents($this->mails) : '';
