@@ -122,6 +122,12 @@ takes today's path, and the card says why it has no preview.
   (:ref:`ADR-295 <adr-295>`).
 - The turn holds exactly one call that needs approval, and that call is one of
   the two tools.
+- The call would run if it was approved now. Storing runs the tool before a
+  person decided, so the gates between an approval and the execution are asked
+  first, through the same methods: the offered tools, the tool policy, the
+  invocation rules with a complete history, the pinned instructions, a process
+  that was ended, and the claim and the fence of the segment. A refusal, a gate
+  that throws and a card without a preview of the call store nothing.
 - The named workspace exists and publishes only from its publish stage.
 - The run's user is a member and may publish from it. In a workspace with stages
   of its own, only an owner or an administrator can move a version to the
@@ -203,9 +209,10 @@ A preview that shows only this proposal
 and once more after it; if two runs collide, both take today's path. If the
 version on the page belongs to an older waiting run of the same user, that one
 is discarded, because a person who writes on instead of deciding wants the new
-proposal. Approving the older card then shows it again instead of writing. Cost:
-a colleague's waiting card blocks previews for that page. Alternative: show one
-version only, which needs the overlay of the rejected way.
+proposal. Approving the older card then shows it again instead of writing, if
+the call could still run; otherwise the run ends or refuses the call as without
+a proposal. Cost: a colleague's waiting card blocks previews for that page.
+Alternative: show one version only, which needs the overlay of the rejected way.
 
 Hooks that act before the approval
 ----------------------------------

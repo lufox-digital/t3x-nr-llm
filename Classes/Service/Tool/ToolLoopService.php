@@ -15,6 +15,7 @@ use Netresearch\NrLlm\Domain\Enum\AgentRunTerminationReason;
 use Netresearch\NrLlm\Domain\Enum\ApprovalDenialReason;
 use Netresearch\NrLlm\Domain\Enum\ChangeCoverage;
 use Netresearch\NrLlm\Domain\Enum\GovernanceDecision;
+use Netresearch\NrLlm\Domain\Enum\ProposalRefusal;
 use Netresearch\NrLlm\Domain\Enum\SkillInclusion;
 use Netresearch\NrLlm\Domain\Enum\WriteCompleteness;
 use Netresearch\NrLlm\Domain\Enum\WriteKind;
@@ -911,7 +912,7 @@ final readonly class ToolLoopService implements ToolLoopServiceInterface, Depend
                         $skillUsage,
                     );
 
-                    throw ToolApprovalRequiredException::fromState($this->approvalSuspension(
+                    throw $this->approvalPause($this->approvalSuspension(
                         $messages,
                         [$proposal],
                         $iterations,
@@ -928,7 +929,7 @@ final readonly class ToolLoopService implements ToolLoopServiceInterface, Depend
                         $maxIterations,
                         $cost,
                         $configuration,
-                    ));
+                    ), $allowedNames, new ToolInvocationEnvironment($configuration, $skillAllowList, $context, $runTrace));
                 }
 
                 // Human-in-the-loop (ADR-084/134): if any call in this turn needs
@@ -975,7 +976,7 @@ final readonly class ToolLoopService implements ToolLoopServiceInterface, Depend
                             continue;
                         }
 
-                        throw ToolApprovalRequiredException::fromState($this->approvalSuspension(
+                        throw $this->approvalPause($this->approvalSuspension(
                             $messages,
                             $resp->toolCalls ?? [],
                             $iterations,
@@ -992,7 +993,7 @@ final readonly class ToolLoopService implements ToolLoopServiceInterface, Depend
                             $maxIterations,
                             $cost,
                             $configuration,
-                        ));
+                        ), $allowedNames, new ToolInvocationEnvironment($configuration, $skillAllowList, $context, $runTrace));
                     }
                 }
 
@@ -2334,7 +2335,14 @@ final readonly class ToolLoopService implements ToolLoopServiceInterface, Depend
                 ->previewComparator()
                 ->compare($state, $pendingCalls, $resume->offered, $context, fn (ToolCall $call): bool => $this->refusedBeforeApproval($call, $context));
             if ($restale instanceof SuspendedRunState) {
-                throw ToolApprovalRequiredException::fromState($restale);
+                throw $this->approvalPause($restale, $resume->offered, $environment);
+            }
+
+            // ADR-327: a newer proposal took the place of the stored one, so
+            // the card is shown again. Not for a call the gates refuse by now:
+            // it goes on to the refusal below.
+            if ($state->proposalRefusal === ProposalRefusal::REPLACED->value && $this->anyWouldRun($pendingCalls, $resume->offered, $environment, $invocationHistory)) {
+                throw $this->approvalPause($state->withoutProposal(), $resume->offered, $environment);
             }
         }
 
@@ -4119,41 +4127,15 @@ final readonly class ToolLoopService implements ToolLoopServiceInterface, Depend
         ToolInvocationHistory &$history,
         ?ToolInvocationTarget &$target,
     ): ?ToolResult {
-        $tool = $this->registry->get($call->name);
-        if (!$tool instanceof ToolInterface || !in_array($call->name, $allowedNames, true) || !in_array(
-            $call->name,
-            $this->toolPolicy->filterOfferable(
-                [$call->name],
-                $environment->configuration,
-                $environment->execution->actingBackendUser(),
-                $environment->skillAllowList,
-            ),
-            true,
-        )) {
+        if (!$this->isPermitted($call, $allowedNames, $environment)) {
             $history = $this->recorded($history, $call, 'denied', null);
-            $message = $tool instanceof ToolInterface ? 'Error: tool "%s" not permitted' : self::UNKNOWN_TOOL;
+            $message = $this->registry->get($call->name) instanceof ToolInterface ? 'Error: tool "%s" not permitted' : self::UNKNOWN_TOOL;
 
             return ToolResult::error(sprintf($message, $call->name));
         }
 
-        $policy = $this->invocationPolicy ?? new ToolInvocationPolicy();
-        $target = null;
-        try {
-            $target   = $policy->resolveTarget($call, $environment->execution);
-            $decision = $policy->decide(
-                new ToolInvocationContext(
-                    $call->name,
-                    $call->arguments,
-                    $target,
-                    $environment->configuration,
-                    $environment->execution,
-                    $history,
-                ),
-            );
-        } catch (Throwable) {
-            $decision = new ToolInvocationDecision(false, 'policy_failed', 'invocation');
-        }
-
+        $target   = null;
+        $decision = $this->invocationDecision($call, $environment, $history, $target);
         if (!$decision->allowed) {
             $history = $this->recorded($history, $call, 'denied', $target);
             // What the scope of the assignment refused, for the run's changes
@@ -4188,6 +4170,105 @@ final readonly class ToolLoopService implements ToolLoopServiceInterface, Depend
         }
 
         return null;
+    }
+
+    /**
+     * The first gate of {@see self::admitInvocation()}: the offered set and
+     * the tool policy as it answers now. Records nothing.
+     *
+     * @param list<string> $allowedNames
+     */
+    private function isPermitted(ToolCall $call, array $allowedNames, ToolInvocationEnvironment $environment): bool
+    {
+        return $this->registry->get($call->name) instanceof ToolInterface
+            && in_array($call->name, $allowedNames, true)
+            && in_array(
+                $call->name,
+                $this->toolPolicy->filterOfferable(
+                    [$call->name],
+                    $environment->configuration,
+                    $environment->execution->actingBackendUser(),
+                    $environment->skillAllowList,
+                ),
+                true,
+            );
+    }
+
+    /**
+     * The second gate of {@see self::admitInvocation()}: the installation's
+     * invocation rules. Records nothing; a rule or a target that throws is a
+     * refusal.
+     */
+    private function invocationDecision(ToolCall $call, ToolInvocationEnvironment $environment, ToolInvocationHistory $history, ?ToolInvocationTarget &$target): ToolInvocationDecision
+    {
+        $policy = $this->invocationPolicy ?? new ToolInvocationPolicy();
+        $target = null;
+        try {
+            $target = $policy->resolveTarget($call, $environment->execution);
+
+            return $policy->decide(
+                new ToolInvocationContext(
+                    $call->name,
+                    $call->arguments,
+                    $target,
+                    $environment->configuration,
+                    $environment->execution,
+                    $history,
+                ),
+            );
+        } catch (Throwable) {
+            return new ToolInvocationDecision(false, 'policy_failed', 'invocation');
+        }
+    }
+
+    /**
+     * Whether one of the calls that need an approval passes the gates of
+     * {@see self::admitInvocation()} now.
+     *
+     * @param list<ToolCall> $calls
+     * @param list<string>   $allowedNames
+     */
+    private function anyWouldRun(array $calls, array $allowedNames, ToolInvocationEnvironment $environment, ToolInvocationHistory $history): bool
+    {
+        foreach ($calls as $call) {
+            $target = null;
+            if (ToolApprovalRule::requiresApproval($this->registry->get($call->name))
+                && $this->isPermitted($call, $allowedNames, $environment)
+                && $this->invocationDecision($call, $environment, $history, $target)->allowed) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The pause for an approval. Whoever stores the pending change before the
+     * decision (ADR-327) asks through it whether the call would run now: the
+     * gates between an approval and the execution, in their order and through
+     * their own methods, without a record of the question. A run bound to an
+     * assignment and a history with a hole in it answer no.
+     *
+     * @param list<string> $allowedNames
+     */
+    private function approvalPause(SuspendedRunState $state, array $allowedNames, ToolInvocationEnvironment $environment): ToolApprovalRequiredException
+    {
+        return ToolApprovalRequiredException::fromState($state, function (int $index) use ($state, $allowedNames, $environment): bool {
+            $call    = $state->toolCalls()[$index] ?? null;
+            $history = $state->invocationHistory;
+            if (!$call instanceof ToolCall || $history?->complete !== true || EffectiveAssignmentScope::of($environment->configuration, $environment->execution->actor) instanceof AssignmentScope) {
+                return false;
+            }
+
+            $this->assertPinsHeld($state);
+            if (!$this->anyWouldRun([$call], $allowedNames, $environment, $history)) {
+                return false;
+            }
+
+            $environment->trace?->beforeToolExecution($call->name);
+
+            return true;
+        });
     }
 
     /**

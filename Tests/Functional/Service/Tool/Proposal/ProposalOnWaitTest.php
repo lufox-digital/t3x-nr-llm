@@ -17,10 +17,12 @@ use Netresearch\NrLlm\Domain\Enum\AgentRunTerminationReason;
 use Netresearch\NrLlm\Domain\Enum\PrivacyLevel;
 use Netresearch\NrLlm\Domain\Enum\ProposalRefusal;
 use Netresearch\NrLlm\Domain\Enum\ServiceAccountScope;
+use Netresearch\NrLlm\Domain\Enum\SkillTrustLevel;
 use Netresearch\NrLlm\Domain\Enum\ToolDataClass;
 use Netresearch\NrLlm\Domain\Enum\TrustZone;
 use Netresearch\NrLlm\Domain\Model\CompletionResponse;
 use Netresearch\NrLlm\Domain\Model\LlmConfiguration;
+use Netresearch\NrLlm\Domain\Model\Skill;
 use Netresearch\NrLlm\Domain\Model\Task;
 use Netresearch\NrLlm\Domain\Model\UsageStatistics;
 use Netresearch\NrLlm\Domain\Repository\LlmConfigurationRepository;
@@ -30,10 +32,12 @@ use Netresearch\NrLlm\Domain\ValueObject\AssignmentScope;
 use Netresearch\NrLlm\Domain\ValueObject\ChatMessage;
 use Netresearch\NrLlm\Domain\ValueObject\EditorAction;
 use Netresearch\NrLlm\Domain\ValueObject\ScopedPage;
+use Netresearch\NrLlm\Domain\ValueObject\SkillPin;
 use Netresearch\NrLlm\Domain\ValueObject\SkillToolAllowList;
 use Netresearch\NrLlm\Domain\ValueObject\StoredProposal;
 use Netresearch\NrLlm\Domain\ValueObject\SuspendedRunState;
 use Netresearch\NrLlm\Domain\ValueObject\ToolCall;
+use Netresearch\NrLlm\Domain\ValueObject\ToolInvocationDecision;
 use Netresearch\NrLlm\Domain\ValueObject\ToolPolicyDecision;
 use Netresearch\NrLlm\Exception\RuntimeException;
 use Netresearch\NrLlm\Service\Agent\A2a\Protocol\A2aMessage;
@@ -55,9 +59,14 @@ use Netresearch\NrLlm\Service\Agent\Process\ProcessPinProbe;
 use Netresearch\NrLlm\Service\Agent\ResumeCoordinator;
 use Netresearch\NrLlm\Service\Agent\RunResumeGuardInterface;
 use Netresearch\NrLlm\Service\Agent\TaskRunRequestFactory;
+use Netresearch\NrLlm\Service\Governance\GovernanceEventRepositoryInterface;
 use Netresearch\NrLlm\Service\LlmConfigurationServiceInterface;
 use Netresearch\NrLlm\Service\LlmServiceManagerInterface;
+use Netresearch\NrLlm\Service\Skill\SkillComposerFactory;
+use Netresearch\NrLlm\Service\Skill\SkillPinCheck;
+use Netresearch\NrLlm\Service\Skill\SkillVersionDigest;
 use Netresearch\NrLlm\Service\Tool\ActingBackendUserResolver;
+use Netresearch\NrLlm\Service\Tool\AgentRunHandle;
 use Netresearch\NrLlm\Service\Tool\AgentRunPersister;
 use Netresearch\NrLlm\Service\Tool\AgentStateCodec;
 use Netresearch\NrLlm\Service\Tool\ApprovalPreviewTranslator;
@@ -70,6 +79,7 @@ use Netresearch\NrLlm\Service\Tool\Proposal\RunProposals;
 use Netresearch\NrLlm\Service\Tool\ToolAvailabilityServiceInterface;
 use Netresearch\NrLlm\Service\Tool\ToolCallPolicyInterface;
 use Netresearch\NrLlm\Service\Tool\ToolEffectResolver;
+use Netresearch\NrLlm\Service\Tool\ToolInvocationPolicyInterface;
 use Netresearch\NrLlm\Service\Tool\ToolLoopService;
 use Netresearch\NrLlm\Service\Tool\ToolRegistry;
 use Netresearch\NrLlm\Service\Tool\Vision\VisionActionBuilder;
@@ -77,6 +87,9 @@ use Netresearch\NrLlm\Service\Tool\WorkerWriteEnvironment;
 use Netresearch\NrLlm\Tests\Fixture\AgentRunRepositoryFactory;
 use Netresearch\NrLlm\Tests\Fixture\FixedPrivacyPolicy;
 use Netresearch\NrLlm\Tests\Functional\AbstractFunctionalTestCase;
+use Netresearch\NrLlm\Tests\Unit\Service\Skill\Fixture\FixedSkillRecordLookup;
+use Netresearch\NrLlm\Tests\Unit\Service\Skill\Fixture\FixedSkillSourceLookup;
+use Netresearch\NrLlm\Tests\Unit\Service\Skill\Fixture\InMemorySkillApprovalRepository;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -126,6 +139,8 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
 
     private ResumeCoordinator $coordinator;
 
+    private RunProposals $proposals;
+
     /** @var list<CompletionResponse> */
     private array $responses = [];
 
@@ -134,6 +149,19 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
     private bool $processRun = false;
 
     private ?string $resumeRefusal = null;
+
+    /** Whether the installation has taken the tools away. */
+    private bool $withdrawn = false;
+
+    /** @var (Closure(): ToolInvocationDecision)|null what the installation's invocation rules answer */
+    private ?Closure $rule = null;
+
+    /** @var (Closure(): void)|null what happens while the model answers */
+    private ?Closure $beforeAnswer = null;
+
+    private int $governed = 0;
+
+    private InMemorySkillApprovalRepository $approvals;
 
     protected function setUp(): void
     {
@@ -159,6 +187,7 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
         $this->configuration = new LlmConfiguration();
         $this->configuration->_setProperty('uid', 1);
         $this->configuration->setIsActive(true);
+        $this->approvals = new InMemorySkillApprovalRepository();
         $this->wireRuntime();
     }
 
@@ -303,6 +332,149 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
     }
 
     /**
+     * Storing runs the call before anybody decided, so every gate that a
+     * decided call passes is asked first, and nothing of it is recorded.
+     *
+     * @param Closure(self): void $arrange
+     */
+    #[Test]
+    #[DataProvider('gates')]
+    public function aCallThatAResumeWouldRefuseIsNeverStored(Closure $arrange): void
+    {
+        $arrange($this);
+        $run = $this->waiting(self::IMAGE);
+
+        self::assertSame(ProposalRefusal::CALL_REFUSED->value, $this->stateOf($run)->proposalRefusal);
+        self::assertSame([], $this->store->calls);
+        self::assertSame(0, $this->governed, 'the question was recorded as a refused call');
+        self::assertSame([], $this->versions());
+    }
+
+    /**
+     * @return iterable<string, array{Closure(self): void}>
+     */
+    public static function gates(): iterable
+    {
+        yield 'the tool is taken away' => [static function (self $test): void {
+            $test->beforeAnswer = static function () use ($test): void {
+                $test->withdrawn = true;
+            };
+        }];
+        yield 'an invocation rule refuses' => [static function (self $test): void {
+            $test->rule = static fn (): ToolInvocationDecision => ToolInvocationDecision::deny('not_now');
+        }];
+        yield 'an invocation rule breaks' => [static function (self $test): void {
+            $test->rule = static fn (): never => throw new RuntimeException('broken', 1799990003);
+        }];
+        yield 'the configuration requires an assignment' => [static function (self $test): void {
+            $test->configuration->setRequireAssignmentScope(true);
+        }];
+        yield 'the segment lost its claim' => [static function (self $test): void {
+            $test->rule = static function () use ($test): ToolInvocationDecision {
+                $test->change('tx_nrllm_agentrun', ['claimed_by' => 'another worker'], ['status' => 'running']);
+
+                return ToolInvocationDecision::allow();
+            };
+        }];
+    }
+
+    /**
+     * What the run knows is part of the gate: a history with a hole in it and
+     * an instruction that was withdrawn while the model answered.
+     *
+     * @param Closure(self): array<string, mixed> $stored what the stored state holds
+     */
+    #[Test]
+    #[DataProvider('statesThatDoNotStore')]
+    public function aResumedRunWhoseStateFailsAGateStoresNothing(Closure $stored): void
+    {
+        $this->nameTheWorkspace(0);
+        $run = $this->waiting(self::TEXT);
+        $this->nameTheWorkspace(self::WORKSPACE);
+        $this->changeState($run, ['storesProposal' => true, 'proposalRefusal' => ProposalRefusal::WORKSPACE->value] + $stored($this));
+
+        $this->responses = [$this->proposal(self::IMAGE)];
+        self::assertSame(AgentRunOutcome::AWAITING_APPROVAL, $this->decide($run, false)->outcome);
+        self::assertSame(ProposalRefusal::CALL_REFUSED->value, $this->stateOf($this->reread($run))->proposalRefusal);
+        self::assertSame([], $this->store->calls);
+    }
+
+    /**
+     * @return iterable<string, array{Closure(self): array<string, mixed>}>
+     */
+    public static function statesThatDoNotStore(): iterable
+    {
+        yield 'the history is incomplete' => [static fn (): array => ['invocationHistory' => ['entries' => [], 'complete' => false]]];
+        yield 'an instruction is withdrawn' => [static function (self $test): array {
+            $pin                = $test->approvedPin();
+            $test->beforeAnswer = static function () use ($test, $pin): void {
+                $test->approvals->revoke($pin->skillUid, $pin->versionDigest, 1);
+            };
+
+            return ['skillPins' => [$pin->toArray()]];
+        }];
+    }
+
+    /**
+     * @param array<string, mixed>      $changes to the state of a turn that is stored
+     * @param (Closure(int): bool)|null $gate
+     */
+    #[Test]
+    #[DataProvider('marksOfARefusedCall')]
+    public function aCallTheRunMarkedIsNotStored(array $changes, ?Closure $gate, ?ProposalRefusal $refusal): void
+    {
+        $preview = ['index' => 0, 'tool' => 'update_content_element', 'lines' => ['x'], 'failed' => false];
+        $state   = SuspendedRunState::fromArray($changes + [
+            'pendingCalls'      => [self::change30()->toArray()],
+            'callPreviews'      => [$preview],
+            'initiatingActor'   => $this->actor()->toArray(),
+            'initiatingRunUuid' => 'run',
+        ]);
+        $this->pool->getConnectionForTable('tx_nrllm_agentrun')->insert('tx_nrllm_agentrun', ['uid' => 7, 'uuid' => 'run', 'status' => 'running', 'be_user' => self::EDITOR]);
+        $handle                 = new AgentRunHandle(7, 'run');
+        $handle->storesProposal = true;
+
+        self::assertSame($refusal->value ?? '', $this->proposals->stateToWaitWith($handle, $state, true, $gate)->proposalRefusal);
+        self::assertCount($refusal instanceof ProposalRefusal ? 0 : 1, $this->store->calls);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, (Closure(int): bool)|null, ?ProposalRefusal}>
+     */
+    public static function marksOfARefusedCall(): iterable
+    {
+        $open    = static fn (int $index): bool => true;
+        $preview = ['index' => 0, 'tool' => 'update_content_element', 'lines' => ['x'], 'failed' => false];
+
+        yield 'nothing speaks against it' => [[], $open, null];
+        yield 'the run was not offered the tool' => [['unofferedCallIndexes' => [0]], $open, ProposalRefusal::CALL_REFUSED];
+        yield 'a rule refused it on the card' => [['callPreviews' => [['refused' => true] + $preview]], $open, ProposalRefusal::CALL_REFUSED];
+        yield 'its tool refused it on the card' => [['callPreviews' => [['refusedByTool' => true] + $preview]], $open, ProposalRefusal::CALL_REFUSED];
+        yield 'its preview failed' => [['callPreviews' => [['failed' => true] + $preview]], $open, ProposalRefusal::CALL_REFUSED];
+        yield 'it has no preview' => [['callPreviews' => []], $open, ProposalRefusal::CALL_REFUSED];
+        yield 'nobody can ask the gates' => [[], null, ProposalRefusal::CALL_REFUSED];
+        yield 'the gates say no' => [[], static fn (int $index): bool => false, ProposalRefusal::CALL_REFUSED];
+        yield 'the gates break' => [[], static fn (int $index): never => throw new RuntimeException('broken', 1799990004), ProposalRefusal::CALL_REFUSED];
+    }
+
+    /**
+     * Storing is a write of this segment, fenced like every other: a run that
+     * is reaped in the middle is not started again.
+     */
+    #[Test]
+    public function storingIsFencedAndTheWaitingRunIsNot(): void
+    {
+        $fence                     = '';
+        $this->store->afterStoring = function (int $uid) use (&$fence): void {
+            $fence = $this->value('tx_nrllm_agentrun', 'pending_effect', ['uid' => $uid]);
+        };
+        $run = $this->waiting(self::TEXT);
+
+        self::assertNotSame('', $fence);
+        self::assertSame('', $run->pendingEffect);
+    }
+
+    /**
      * One waiting proposal per page. The older card asks again instead of
      * writing, because the proposal behind it is gone.
      */
@@ -336,6 +508,43 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
 
         self::assertSame(AgentRunOutcome::AWAITING_APPROVAL, $this->decide($older, true)->outcome);
         self::assertSame(AgentRunOutcome::COMPLETED, $this->decide($older, true)->outcome);
+    }
+
+    /**
+     * A replaced proposal is no way around the checks of a resume: what ends
+     * or refuses a run today does so before its card is shown again.
+     *
+     * @param Closure(self, AgentRun): void $arrange
+     */
+    #[Test]
+    #[DataProvider('reasonsNotToAskAgain')]
+    public function aReplacedProposalAsksAgainOnlyWhenTheCallCouldStillRun(Closure $arrange, AgentRunOutcome $outcome): void
+    {
+        $older = $this->waiting(self::TEXT);
+        $this->waiting(self::IMAGE);
+        $arrange($this, $older);
+
+        self::assertSame($outcome, $this->decide($older, true)->outcome);
+        self::assertNotSame(AgentRunStatus::WAITING_FOR_APPROVAL, $this->reread($older)->statusEnum());
+        self::assertSame('Old 30', $this->header(self::TEXT));
+    }
+
+    /**
+     * @return iterable<string, array{Closure(self, AgentRun): void, AgentRunOutcome}>
+     */
+    public static function reasonsNotToAskAgain(): iterable
+    {
+        yield 'its process pin is lost' => [static function (self $test, AgentRun $older): void {
+            $pin = $test->approvedPin();
+            $test->changeState($older, ['skillPins' => [$pin->toArray()]]);
+            $test->approvals->revoke($pin->skillUid, $pin->versionDigest, 1);
+        }, AgentRunOutcome::FAILED];
+        yield 'its tool is taken away' => [static function (self $test): void {
+            $test->withdrawn = true;
+        }, AgentRunOutcome::COMPLETED];
+        yield 'an invocation rule refuses by now' => [static function (self $test): void {
+            $test->rule = static fn (): ToolInvocationDecision => ToolInvocationDecision::deny('not_now');
+        }, AgentRunOutcome::COMPLETED];
     }
 
     #[Test]
@@ -667,6 +876,30 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
         return SuspendedRunState::fromArray($state);
     }
 
+    /**
+     * @param array<string, mixed> $changes
+     */
+    private function changeState(AgentRun $run, array $changes): void
+    {
+        $state = json_encode($changes + $this->stateOf($run)->toArray(), JSON_THROW_ON_ERROR);
+        $this->change('tx_nrllm_agentrun', ['suspended_state' => $this->getService(AgentStateCodec::class)->encode($state, AgentStateCodec::PURPOSE_SUSPENDED_STATE)], ['uid' => $run->uid]);
+    }
+
+    private function approvedPin(): SkillPin
+    {
+        $skill = new Skill();
+        $skill->_setProperty('uid', 5);
+        $skill->setSource(7);
+        $skill->setIdentifier('tour');
+        $skill->setBody('Look at the page.');
+        $skill->setBodyChecksum(hash('sha256', 'Look at the page.'));
+        $digest = SkillVersionDigest::of($skill);
+        $skill->setVersionDigest($digest);
+        $this->approvals->add(5, 7, $digest, SkillVersionDigest::fieldsOf($skill), 'verified', 1);
+
+        return new SkillPin(5, 7, $digest);
+    }
+
     private function header(int $element): string
     {
         return $this->value('tt_content', 'header', ['uid' => $element]);
@@ -769,7 +1002,7 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
     {
         $policy = self::createStub(ToolCallPolicyInterface::class);
         $policy->method('skillAllowListForRun')->willReturn(new SkillToolAllowList(null));
-        $policy->method('filterOfferable')->willReturnCallback(static fn (?array $names): array => array_values($names ?? []));
+        $policy->method('filterOfferable')->willReturnCallback(fn (?array $names): array => $this->withdrawn ? [] : array_values($names ?? []));
         $policy->method('decide')->willReturnCallback(static fn (string $name): ToolPolicyDecision => new ToolPolicyDecision($name, true, ToolDataClass::PUBLIC_CONTENT, TrustZone::LOCAL, ToolDataClass::PUBLIC_CONTENT));
 
         return $policy;
@@ -778,7 +1011,14 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
     private function wireRuntime(): void
     {
         $manager = self::createStub(LlmServiceManagerInterface::class);
-        $manager->method('chatWithToolsForConfiguration')->willReturnCallback(fn (): CompletionResponse => array_shift($this->responses) ?? new CompletionResponse('done', 'fake', UsageStatistics::fromTokens(0, 0)));
+        $manager->method('chatWithToolsForConfiguration')->willReturnCallback(function (): CompletionResponse {
+            if ($this->beforeAnswer instanceof Closure) {
+                ($this->beforeAnswer)();
+            }
+
+            return array_shift($this->responses) ?? new CompletionResponse('done', 'fake', UsageStatistics::fromTokens(0, 0));
+        });
+        $manager->method('chatWithConfiguration')->willReturn(new CompletionResponse('done', 'fake', UsageStatistics::fromTokens(0, 0)));
         $configurations = self::createStub(LlmConfigurationRepository::class);
         $configurations->method('findByUid')->willReturn($this->configuration);
         $probe = self::createStub(ProcessPinProbe::class);
@@ -794,19 +1034,28 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
         $guard = self::createStub(RunResumeGuardInterface::class);
         $guard->method('refusal')->willReturnCallback(fn (): ?string => $this->resumeRefusal);
 
-        $translator = $this->getService(ApprovalPreviewTranslator::class);
-        $registry   = new ToolRegistry([new AskChoiceTool(), new UpdateContentElementTool($this->pool, $translator), new UpdatePageMetadataTool($this->pool, $translator)]);
-        $effects    = new ToolEffectResolver($registry);
-        $policy     = $this->policy();
-        $loop       = new ToolLoopService($manager, $registry, $policy, eventDispatcher: $events, writeEnvironment: new WorkerWriteEnvironment($this->getService(LanguageServiceFactory::class)));
-        $executor   = new AgentRunExecutor(
+        $rules = self::createStub(ToolInvocationPolicyInterface::class);
+        $rules->method('decide')->willReturnCallback(fn (): ToolInvocationDecision => $this->rule instanceof Closure ? ($this->rule)() : ToolInvocationDecision::allow());
+        $governance = self::createStub(GovernanceEventRepositoryInterface::class);
+        $governance->method('record')->willReturnCallback(function (): void {
+            ++$this->governed;
+        });
+        $pins = new SkillPinCheck($this->approvals, new FixedSkillSourceLookup([7 => SkillTrustLevel::VERIFIED]), new FixedSkillRecordLookup([5]), new SkillComposerFactory($this->getService(ExtensionConfiguration::class)));
+
+        $translator      = $this->getService(ApprovalPreviewTranslator::class);
+        $registry        = new ToolRegistry([new AskChoiceTool(), new UpdateContentElementTool($this->pool, $translator), new UpdatePageMetadataTool($this->pool, $translator)]);
+        $effects         = new ToolEffectResolver($registry);
+        $policy          = $this->policy();
+        $loop            = new ToolLoopService($manager, $registry, $policy, governanceEvents: $governance, eventDispatcher: $events, skillPinCheck: $pins, invocationPolicy: $rules, writeEnvironment: new WorkerWriteEnvironment($this->getService(LanguageServiceFactory::class)));
+        $this->proposals = new RunProposals($this->store, $registry, $this->getService(ExtensionConfiguration::class), new NullLogger());
+        $executor        = new AgentRunExecutor(
             $loop,
             $this->persister,
             new NullLogger(),
             new ActingBackendUserResolver(),
             $effects,
             resumeGuards: [$guard],
-            proposals: new RunProposals($this->store, $registry, $this->getService(ExtensionConfiguration::class), new NullLogger()),
+            proposals: $this->proposals,
         );
         $this->coordinator = new ResumeCoordinator($this->persister, $configurations, $loop, $executor, toolEffectResolver: $effects, processPinProbe: $probe);
         $this->runtime     = new AgentRuntime($loop, $this->persister, $configurations, new NullLogger(), $bus, toolEffectResolver: $effects, runExecutor: $executor, resumeCoordinator: $this->coordinator);

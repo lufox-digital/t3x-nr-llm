@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Service\Tool\Proposal;
 
+use Closure;
 use Netresearch\NrLlm\Domain\Enum\ProposalRefusal;
 use Netresearch\NrLlm\Domain\ValueObject\AiActorContext;
 use Netresearch\NrLlm\Domain\ValueObject\AssignmentScope;
@@ -26,8 +27,9 @@ use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 /**
  * Decides whether the proposal of a run that is about to wait is stored
  * (ADR-327): the caller asks for it, an administrator named a workspace, the
- * run works in live and no assignment binds it, and the turn holds one call
- * that waits for the approval. Otherwise the run waits without a preview.
+ * run works in live and no assignment binds it, the turn holds one call that
+ * waits for the approval, and that call would run if it was approved now.
+ * Otherwise the run waits without a preview.
  *
  * @internal not part of the @api surface; may change without notice (ADR-127)
  */
@@ -46,8 +48,11 @@ final readonly class RunProposals
      * The state the run waits with. It keeps why there is no preview, and as
      * long as no workspace is named it is the state as it came. A question to
      * the user proposes nothing.
+     *
+     * @param (Closure(int): bool)|null $gate whether the pending call at an index would run now, asked of the gates
+     *                                        a decided call passes; without it nothing is stored
      */
-    public function stateToWaitWith(AgentRunHandle $run, SuspendedRunState $state, bool $forApproval): SuspendedRunState
+    public function stateToWaitWith(AgentRunHandle $run, SuspendedRunState $state, bool $forApproval, ?Closure $gate): SuspendedRunState
     {
         $workspace = $run->storesProposal ? $this->workspace() : 0;
         if ($workspace <= 0) {
@@ -58,7 +63,7 @@ final readonly class RunProposals
             return $state->withProposal();
         }
 
-        $refusal = $this->store($run, $state, $workspace);
+        $refusal = $this->store($run, $state, $workspace, $gate);
         if (!$refusal instanceof ProposalRefusal) {
             $run->holdsProposal = true;
         }
@@ -66,7 +71,14 @@ final readonly class RunProposals
         return $state->withProposal($refusal->value ?? '');
     }
 
-    private function store(AgentRunHandle $run, SuspendedRunState $state, int $workspace): ?ProposalRefusal
+    /**
+     * Storing runs the call before anybody decided, so it needs what a decided
+     * call needs: a tool the run was offered, a card that shows what the call
+     * does, and the gates.
+     *
+     * @param (Closure(int): bool)|null $gate
+     */
+    private function store(AgentRunHandle $run, SuspendedRunState $state, int $workspace, ?Closure $gate): ?ProposalRefusal
     {
         $actor = $state->initiatingActor;
         if (!$actor instanceof AiActorContext || $actor->workspaceId !== 0) {
@@ -82,8 +94,24 @@ final readonly class RunProposals
             return ProposalRefusal::SEVERAL_CALLS;
         }
 
-        $call = current($waiting);
+        $index = array_key_first($waiting);
+        $shown = array_filter($state->callPreviews, static fn (array $preview): bool => $preview['index'] === $index && !$preview['failed'] && !($preview['refused'] ?? false) && !($preview['refusedByTool'] ?? false));
+        if ($shown === [] || in_array($index, $state->unofferedCallIndexes, true)) {
+            return ProposalRefusal::CALL_REFUSED;
+        }
+
+        $call = $waiting[$index];
         $tool = $this->tools->get($call->name);
+
+        try {
+            if (!$gate instanceof Closure || !$gate($index)) {
+                return ProposalRefusal::CALL_REFUSED;
+            }
+        } catch (Throwable $refused) {
+            $this->logger->notice('A gate stopped a proposal from being stored.', ['run' => $run->uuid, 'exceptionClass' => $refused::class]);
+
+            return ProposalRefusal::CALL_REFUSED;
+        }
 
         try {
             return $tool instanceof ToolInterface ? $this->store->store($run->runUid, $call, $tool, $actor, $workspace) : ProposalRefusal::TOOL;

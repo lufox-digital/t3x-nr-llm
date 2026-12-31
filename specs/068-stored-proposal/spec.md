@@ -48,7 +48,8 @@ does not offer it. Until the third increment an approval runs the tool as before
   nothing.
 - **R12 One waiting proposal per page.** An older one of the same user that still waits is
   discarded when nothing else is on the page. An approval of its card shows the card
-  again; a refusal stands.
+  again, after the checks of a resume and only for a call they let through; a refusal
+  stands.
 - **R13 Every end discards:** refusal, by the user, by a second approver or through the
   decision queue; cancellation; failure; a lost lease; the user writing on; and the
   retention. A run that ends while its proposal is being stored leaves nothing.
@@ -57,6 +58,11 @@ does not offer it. Until the third increment an approval runs the tool as before
 - **R15 The reason for no preview** is kept in the state of the waiting run as a code,
   without a text of the proposal.
 - **R16 No announcement.** Storing sends no write event, so no provenance and no AI label.
+- **R17 Only what a decided call may do.** Before storing, the call passes the gates that
+  lie between an approval and the execution, through the same methods and without a
+  record. A call the run was not offered, one whose card shows a refusal or no preview, a
+  gate that throws and an incomplete history store nothing. The store is fenced like any
+  write.
 
 ## Later increments
 
@@ -88,4 +94,5 @@ release notes. ADR-327 holds the plan.
 | R14 order | `ProposalOnWaitTest`: the live text when the discard begins; a discard that fails |
 | R15 reason | `ProposalOnWaitTest`: the stored state of each case of R11 |
 | R16 no announcement | `ProposalOnWaitTest`: events after storing and after the approval |
+| R17 the gates | `ProposalOnWaitTest`: one case per gate and per mark of the state, counting calls of the store and governance records; the fence during and after storing |
 | Final checks | `make gate`; GitHub matrix |

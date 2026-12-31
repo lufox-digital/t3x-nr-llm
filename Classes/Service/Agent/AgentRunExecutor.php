@@ -984,8 +984,14 @@ final readonly class AgentRunExecutor
         // Before the run waits, so nobody decides on a proposal that is still
         // being written (ADR-327).
         $state = $handle instanceof AgentRunHandle && $this->proposals instanceof RunProposals
-            ? $this->proposals->stateToWaitWith($handle, $pause->state, $forApproval)
+            ? $this->proposals->stateToWaitWith($handle, $pause->state, $forApproval, $pause instanceof ToolApprovalRequiredException ? $pause->gate : null)
             : $pause->state;
+        if ($forApproval && $state->storesProposal && $handle instanceof AgentRunHandle && $ownerGuard !== null) {
+            // The gate fenced the store like any write (ADR-111); what waits
+            // is not in flight.
+            $this->persister->markPendingEffect($handle, $ownerGuard, '', time() + AgentRuntime::LEASE_SECONDS);
+        }
+
         $stored = $handle instanceof AgentRunHandle && ($forApproval
             ? $this->persister->suspend($handle, $state)
             : $this->persister->suspendForInput($handle, $state));

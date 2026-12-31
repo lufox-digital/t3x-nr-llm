@@ -49,6 +49,11 @@ enum ProposalRefusal: string
     case ASSIGNMENT_SCOPE = 'assignment_scope';
     // More than one call of the turn waits for the approval.
     case SEVERAL_CALLS = 'several_calls';
+    // The run was not offered the tool, the card shows no preview of the call,
+    // or a gate a decided call passes refuses it.
+    case CALL_REFUSED = 'call_refused';
+    // A newer proposal took the place of the stored one.
+    case REPLACED = 'replaced';
     // Storing failed; the log names the exception class.
     case FAILED = 'failed';
 }
