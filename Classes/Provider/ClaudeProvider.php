@@ -283,8 +283,8 @@ final class ClaudeProvider extends AbstractProvider implements
     }
 
     /**
-     * Build the Anthropic sampling parameters shared by the chat, tool and
-     * streaming payloads.
+     * Build the Anthropic sampling parameters shared by the chat, tool,
+     * streaming and vision payloads.
      *
      * Anthropic accepts `temperature` in [0.0, 1.0] and rejects anything above
      * 1.0 with an HTTP 400. The configuration layer clamps temperature to the
@@ -537,6 +537,8 @@ final class ClaudeProvider extends AbstractProvider implements
         if ($systemPrompt !== null) {
             $payload['system'] = $systemPrompt;
         }
+
+        $payload = array_merge($payload, $this->buildSamplingParams(array_intersect_key($options, ['temperature' => true]), $model));
 
         $response = $this->sendRequest('messages', $payload, timeout: $this->resolveRequestTimeout($options));
 

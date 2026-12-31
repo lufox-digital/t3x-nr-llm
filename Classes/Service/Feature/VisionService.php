@@ -61,10 +61,6 @@ final readonly class VisionService implements VisionServiceInterface
             $options = $options->withMaxTokens(100);
         }
 
-        if ($options->getTemperature() === null) {
-            $options = $options->withTemperature(0.5);
-        }
-
         if (is_array($imageUrl)) {
             return $this->processBatch($imageUrl, self::PROMPT_ALT_TEXT, $options);
         }
@@ -90,10 +86,6 @@ final readonly class VisionService implements VisionServiceInterface
             $options = $options->withMaxTokens(50);
         }
 
-        if ($options->getTemperature() === null) {
-            $options = $options->withTemperature(0.7);
-        }
-
         if (is_array($imageUrl)) {
             return $this->processBatch($imageUrl, self::PROMPT_SEO_TITLE, $options);
         }
@@ -116,10 +108,6 @@ final readonly class VisionService implements VisionServiceInterface
         $options ??= new VisionOptions();
         if ($options->getMaxTokens() === null) {
             $options = $options->withMaxTokens(500);
-        }
-
-        if ($options->getTemperature() === null) {
-            $options = $options->withTemperature(0.7);
         }
 
         if (is_array($imageUrl)) {

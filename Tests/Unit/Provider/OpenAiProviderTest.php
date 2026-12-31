@@ -1890,6 +1890,39 @@ class OpenAiProviderTest extends AbstractUnitTestCase
     }
 
     #[Test]
+    public function analyzeImageSendsTheTemperatureTheCallerSet(): void
+    {
+        $payload = $this->captureVisionPayload(
+            [VisionContent::fromArray(['type' => 'text', 'text' => 'Describe'])],
+            ['model' => 'gpt-4o', 'temperature' => 0.2],
+        );
+
+        self::assertSame(0.2, $payload['temperature'] ?? null);
+    }
+
+    #[Test]
+    public function analyzeImageSendsNoTemperatureWhenTheCallerSetNone(): void
+    {
+        $payload = $this->captureVisionPayload(
+            [VisionContent::fromArray(['type' => 'text', 'text' => 'Describe'])],
+            ['model' => 'gpt-4o'],
+        );
+
+        self::assertArrayNotHasKey('temperature', $payload);
+    }
+
+    #[Test]
+    public function analyzeImageSendsNoTemperatureToAReasoningModel(): void
+    {
+        $payload = $this->captureVisionPayload(
+            [VisionContent::fromArray(['type' => 'text', 'text' => 'Describe'])],
+            ['model' => 'gpt-5.2', 'temperature' => 0.2],
+        );
+
+        self::assertArrayNotHasKey('temperature', $payload);
+    }
+
+    #[Test]
     public function aReasoningModelGetsRoomForItsThinkingBelowAnyLimit(): void
     {
         // A language detection asks for 10 tokens; gpt-6-luna returned nothing at

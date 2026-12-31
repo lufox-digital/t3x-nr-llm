@@ -2622,6 +2622,39 @@ class GeminiProviderTest extends AbstractUnitTestCase
         );
     }
 
+    /**
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $expected
+     */
+    #[Test]
+    #[DataProvider('visionGenerationConfigProvider')]
+    public function analyzeImageSendsATemperatureOnlyWhenTheCallerSetOne(array $options, array $expected): void
+    {
+        $capturedMethod = null;
+        $capturedUri    = null;
+        $capturedBody   = null;
+
+        $subject = $this->createCapturingSubject(
+            $this->okCandidateResponse(),
+            $capturedMethod,
+            $capturedUri,
+            $capturedBody,
+        );
+
+        $subject->analyzeImage([VisionContent::fromArray(['type' => 'text', 'text' => 'Describe'])], $options);
+
+        self::assertSame($expected, $this->decodeCapturedBody($capturedBody)['generationConfig']);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, array<string, mixed>}>
+     */
+    public static function visionGenerationConfigProvider(): iterable
+    {
+        yield 'set' => [['temperature' => 0.2], ['maxOutputTokens' => 4096, 'temperature' => 0.2]];
+        yield 'not set' => [[], ['maxOutputTokens' => 4096]];
+    }
+
     #[Test]
     public function chatCompletionSendsSystemInstructionAndRemainingMessages(): void
     {

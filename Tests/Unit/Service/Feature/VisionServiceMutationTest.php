@@ -74,7 +74,7 @@ class VisionServiceMutationTest extends AbstractUnitTestCase
     }
 
     #[Test]
-    public function generateAltTextSetsDefaultTemperatureOf05WhenNull(): void
+    public function generateAltTextSetsNoTemperatureWhenNull(): void
     {
         $llmManagerMock = $this->createMock(LlmServiceManagerInterface::class);
         $llmManagerMock
@@ -82,7 +82,7 @@ class VisionServiceMutationTest extends AbstractUnitTestCase
             ->method('vision')
             ->with(
                 self::anything(),
-                self::callback(fn (VisionOptions $opts): bool => $opts->getTemperature() === 0.5),
+                self::callback(fn (VisionOptions $opts): bool => $opts->getTemperature() === null),
             )
             ->willReturn($this->createMockVisionResponse('Alt text'));
 
@@ -144,7 +144,7 @@ class VisionServiceMutationTest extends AbstractUnitTestCase
     }
 
     #[Test]
-    public function generateTitleSetsDefaultTemperatureOf07WhenNull(): void
+    public function generateTitleSetsNoTemperatureWhenNull(): void
     {
         $llmManagerMock = $this->createMock(LlmServiceManagerInterface::class);
         $llmManagerMock
@@ -152,7 +152,7 @@ class VisionServiceMutationTest extends AbstractUnitTestCase
             ->method('vision')
             ->with(
                 self::anything(),
-                self::callback(fn (VisionOptions $opts): bool => $opts->getTemperature() === 0.7),
+                self::callback(fn (VisionOptions $opts): bool => $opts->getTemperature() === null),
             )
             ->willReturn($this->createMockVisionResponse('Title'));
 
@@ -178,7 +178,7 @@ class VisionServiceMutationTest extends AbstractUnitTestCase
     }
 
     #[Test]
-    public function generateDescriptionSetsDefaultTemperatureOf07WhenNull(): void
+    public function generateDescriptionSetsNoTemperatureWhenNull(): void
     {
         $llmManagerMock = $this->createMock(LlmServiceManagerInterface::class);
         $llmManagerMock
@@ -186,7 +186,7 @@ class VisionServiceMutationTest extends AbstractUnitTestCase
             ->method('vision')
             ->with(
                 self::anything(),
-                self::callback(fn (VisionOptions $opts): bool => $opts->getTemperature() === 0.7),
+                self::callback(fn (VisionOptions $opts): bool => $opts->getTemperature() === null),
             )
             ->willReturn($this->createMockVisionResponse('Description'));
 

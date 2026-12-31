@@ -196,6 +196,31 @@ default to ``null``. ``withDetailLevel()`` asks for the supported image-detail
 mode; it does not make unsupported image input available on another adapter.
 Budget attribution uses the shared controls. See :ref:`api-vision-service`.
 
+What an adapter does with ``detailLevel`` and ``temperature``:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Adapter
+     - ``detailLevel``
+     - ``temperature``
+   * - OpenAI, Azure OpenAI and the OpenAI-compatible adapter types
+     - sent
+     - sent, except to reasoning models
+   * - OpenRouter
+     - sent
+     - sent
+   * - Claude
+     - ignored
+     - sent with 1.0 as the highest value, except to models that refuse it
+   * - Gemini
+     - ignored
+     - sent
+
+Without a ``temperature`` in the options the request holds none, and the
+provider uses its own default. The factories set one: ``altText()`` and
+``quick()`` 0.5, ``detailed()`` and ``comprehensive()`` 0.7.
+
 TranslationOptions
 ==================
 
