@@ -295,6 +295,54 @@ final class VisionResponseTest extends AbstractUnitTestCase
     }
 
     // ========================================
+    // Finish reason
+    // ========================================
+
+    #[Test]
+    #[DataProvider('finishReasonProvider')]
+    public function finishReasonHelpersReadTheReportedReason(
+        ?string $finishReason,
+        bool $complete,
+        bool $truncated,
+        bool $filtered,
+    ): void {
+        $response = new VisionResponse(
+            description: 'test',
+            model: 'gpt-4o',
+            usage: $this->defaultUsage,
+            finishReason: $finishReason,
+        );
+
+        self::assertSame($complete, $response->isComplete());
+        self::assertSame($truncated, $response->wasTruncated());
+        self::assertSame($filtered, $response->wasFiltered());
+    }
+
+    /**
+     * @return iterable<string, array{?string, bool, bool, bool}>
+     */
+    public static function finishReasonProvider(): iterable
+    {
+        yield 'complete' => ['stop', true, false, false];
+        yield 'cut at the token limit' => ['length', false, true, false];
+        yield 'filtered' => ['content_filter', false, false, true];
+        yield 'tool calls' => ['tool_calls', false, false, false];
+        yield 'not reported' => [null, false, false, false];
+    }
+
+    #[Test]
+    public function constructorFinishReasonDefaultsToNull(): void
+    {
+        $response = new VisionResponse(
+            description: 'Description',
+            model: 'gpt-4o',
+            usage: $this->defaultUsage,
+        );
+
+        self::assertNull($response->finishReason);
+    }
+
+    // ========================================
     // Immutability
     // ========================================
 

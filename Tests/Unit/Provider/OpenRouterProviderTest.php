@@ -766,6 +766,36 @@ class OpenRouterProviderTest extends AbstractUnitTestCase
         self::assertEquals('This is an image of a cat', $result->description);
     }
 
+    /**
+     * @param array<string, string> $reported
+     */
+    #[Test]
+    #[DataProvider('visionFinishReasonProvider')]
+    public function analyzeImageReportsTheFinishReason(array $reported, ?string $expected): void
+    {
+        $this->httpClientMock
+            ->method('sendRequest')
+            ->willReturn($this->createJsonResponseMock([
+                'model'   => 'vision-model',
+                'choices' => [['message' => ['content' => 'A cat'], ...$reported]],
+                'usage'   => ['prompt_tokens' => 1, 'completion_tokens' => 1, 'total_tokens' => 2],
+            ]));
+
+        $result = $this->subject->analyzeImage([VisionContent::fromArray(['type' => 'text', 'text' => 'Describe'])]);
+
+        self::assertSame($expected, $result->finishReason);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, string>, ?string}>
+     */
+    public static function visionFinishReasonProvider(): iterable
+    {
+        yield 'cut at the token limit' => [['finish_reason' => 'length'], 'length'];
+        yield 'complete' => [['finish_reason' => 'stop'], 'stop'];
+        yield 'not reported' => [[], null];
+    }
+
     #[Test]
     public function analyzeImageWithSystemPrompt(): void
     {

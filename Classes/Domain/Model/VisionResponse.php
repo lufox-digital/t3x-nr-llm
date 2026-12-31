@@ -19,6 +19,8 @@ final readonly class VisionResponse
     /**
      * @param array<int, array<string, mixed>>|null $detectedObjects
      * @param array<string, mixed>|null             $metadata
+     * @param string|null                           $finishReason    same values as in CompletionResponse;
+     *                                                               `null` when the provider reported none
      */
     public function __construct(
         public string $description,
@@ -28,6 +30,7 @@ final readonly class VisionResponse
         public ?float $confidence = null,
         public ?array $detectedObjects = null,
         public ?array $metadata = null,
+        public ?string $finishReason = null,
     ) {}
 
     /**
@@ -52,5 +55,30 @@ final readonly class VisionResponse
     public function meetsConfidence(float $threshold): bool
     {
         return $this->confidence !== null && $this->confidence >= $threshold;
+    }
+
+    /**
+     * Check if the analysis was truncated due to length.
+     */
+    public function wasTruncated(): bool
+    {
+        return $this->finishReason === 'length';
+    }
+
+    /**
+     * Check if content was filtered.
+     */
+    public function wasFiltered(): bool
+    {
+        return $this->finishReason === 'content_filter';
+    }
+
+    /**
+     * Check if the analysis finished normally. False as well when the
+     * provider reported no finish reason.
+     */
+    public function isComplete(): bool
+    {
+        return $this->finishReason === 'stop';
     }
 }

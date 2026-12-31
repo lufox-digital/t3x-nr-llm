@@ -182,6 +182,7 @@ final readonly class GuardrailMiddleware implements ProviderMiddlewareInterface
             confidence: $vision->confidence,
             detectedObjects: $vision->detectedObjects,
             metadata: $vision->metadata,
+            finishReason: $vision->finishReason,
         );
     }
 

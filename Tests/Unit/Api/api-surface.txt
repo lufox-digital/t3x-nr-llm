@@ -898,13 +898,17 @@ Netresearch\NrLlm\Domain\Model\UsageStatistics (final class)
   property readonly totalTokens: int
 
 Netresearch\NrLlm\Domain\Model\VisionResponse (final class)
-  constructor(string $description, string $model, Netresearch\NrLlm\Domain\Model\UsageStatistics $usage, string $provider = …, ?float $confidence = …, ?array $detectedObjects = …, ?array $metadata = …)
+  constructor(string $description, string $model, Netresearch\NrLlm\Domain\Model\UsageStatistics $usage, string $provider = …, ?float $confidence = …, ?array $detectedObjects = …, ?array $metadata = …, ?string $finishReason = …)
   method getDescription(): string
   method getText(): string
+  method isComplete(): bool
   method meetsConfidence(float $threshold): bool
+  method wasFiltered(): bool
+  method wasTruncated(): bool
   property readonly confidence: ?float
   property readonly description: string
   property readonly detectedObjects: ?array
+  property readonly finishReason: ?string
   property readonly metadata: ?array
   property readonly model: string
   property readonly provider: string

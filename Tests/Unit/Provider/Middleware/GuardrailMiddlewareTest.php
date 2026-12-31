@@ -168,7 +168,7 @@ final class GuardrailMiddlewareTest extends TestCase
     public function visionResponseDescriptionIsScreenedAndRedactedPreservingOtherFields(): void
     {
         $middleware = new GuardrailMiddleware([$this->guardrail(GuardrailResult::redact('[redacted]', 'secret'))]);
-        $vision     = new VisionResponse('the key is sk-secret', 'vision-model', UsageStatistics::fromTokens(1, 1), 'openai', 0.9, [['label' => 'cat']], ['k' => 'v']);
+        $vision     = new VisionResponse('the key is sk-secret', 'vision-model', UsageStatistics::fromTokens(1, 1), 'openai', 0.9, [['label' => 'cat']], ['k' => 'v'], 'length');
 
         $result = $this->screen($middleware, static fn (): VisionResponse => $vision);
 
@@ -180,6 +180,7 @@ final class GuardrailMiddlewareTest extends TestCase
         self::assertSame(0.9, $result->confidence);
         self::assertSame([['label' => 'cat']], $result->detectedObjects);
         self::assertSame(['k' => 'v'], $result->metadata);
+        self::assertSame('length', $result->finishReason);
     }
 
     #[Test]

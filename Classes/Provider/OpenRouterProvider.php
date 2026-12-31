@@ -565,6 +565,7 @@ final class OpenRouterProvider extends AbstractProvider implements
                 'actual_provider' => $this->getString($response, 'provider', 'unknown'),
                 'cost'            => $response['total_cost'] ?? null,
             ],
+            finishReason: $this->getNullableString($choice, 'finish_reason'),
         );
     }
 

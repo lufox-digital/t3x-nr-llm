@@ -125,6 +125,12 @@ VisionResponse
 
       Provider-specific metadata.
 
+   .. php:attr:: finishReason
+      :type: string|null
+
+      Why generation stopped: 'stop', 'length', 'content_filter', 'tool_calls'.
+      ``null`` means that the provider reported no reason.
+
    .. php:method:: getText(): string
 
       Get the analysis text. Alias for ``description`` property.
@@ -139,6 +145,19 @@ VisionResponse
 
       :param float $threshold: Minimum confidence value
       :returns: bool True if confidence is not null and meets threshold
+
+   .. php:method:: isComplete(): bool
+
+      Check if the analysis finished normally. False as well when the provider
+      reported no reason.
+
+   .. php:method:: wasTruncated(): bool
+
+      Check if the analysis hit the max_tokens limit.
+
+   .. php:method:: wasFiltered(): bool
+
+      Check if content was filtered.
 
 EmbeddingResponse
 =================
