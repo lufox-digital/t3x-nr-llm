@@ -9,15 +9,15 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Tests\Unit\Service\Tool\Scope;
 
+use Closure;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
-use Netresearch\NrLlm\Exception\AssignmentScopeNotEnforceableException;
 use Netresearch\NrLlm\Service\Tool\Scope\AssignmentScopeTransaction;
 use PDO;
 use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Throwable;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -32,52 +32,91 @@ final class AssignmentScopeTransactionTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string, bool, int}>
+     * The call is to be taken back, so an open transaction is rolled back and
+     * never committed, on every version of PHP.
      */
-    public static function transactionsThatCannotBeRolledBack(): iterable
+    #[Test]
+    public function aTransactionThatIsStillOpenIsRolledBack(): void
     {
-        yield 'SQLite with a flag that stayed set' => ['sqlite', true, 1];
-        yield 'SQLite without one' => ['sqlite', false, 0];
-        // There a BEGIN would commit the writes that are to be taken back.
-        yield 'MySQL or MariaDB' => ['mysql', true, 0];
-        yield 'PostgreSQL' => ['pgsql', true, 0];
+        $native      = $this->database();
+        $transaction = $this->begin($this->connection(
+            $native,
+            rollBack: static fn (): never => throw new RuntimeException('no rollback', 1799990402),
+            rollbackSavepoint: static fn (): never => throw new RuntimeException('no savepoint', 1799990401),
+        ));
+        $native->exec('INSERT INTO written VALUES (1)');
+
+        $this->assertThrows(1799990243, $transaction->rollBack(...));
+
+        self::assertFalse($native->inTransaction());
+        self::assertSame(0, $this->rowsOf($native));
+    }
+
+    #[Test]
+    public function aSavepointThatEndsTheTransactionIsReportedAsItsOwnFailure(): void
+    {
+        $native     = $this->database();
+        $connection = $this->connection($native, createSavepoint: static function () use ($native): never {
+            $native->exec('ROLLBACK');
+
+            throw new RuntimeException('the disk is full', 1799990403);
+        });
+
+        $this->assertThrows(1799990403, fn (): AssignmentScopeTransaction => $this->begin($connection));
+
+        self::assertFalse($connection->isTransactionActive());
+        self::assertTrue($native->beginTransaction(), 'the next transaction begins');
     }
 
     /**
-     * No real server rolls neither the savepoint nor the transaction back and
-     * still reports it as open, so the connection is a double.
+     * SQLite keeps the transaction open when a commit fails.
      */
     #[Test]
-    #[DataProvider('transactionsThatCannotBeRolledBack')]
-    public function onlySqliteGetsAnEmptyTransactionAfterAFailedRollback(string $driver, bool $reportsATransaction, int $begins): void
+    public function aCommitThatFailsIsTakenBackAndTheNextTransactionBegins(): void
     {
-        $native = $this->createMock(PDO::class);
-        $native->method('getAttribute')->with(PDO::ATTR_DRIVER_NAME)->willReturn($driver);
-        $native->method('inTransaction')->willReturn($reportsATransaction);
-        $native->expects(self::exactly($begins))->method('exec')->with('BEGIN')->willReturn(0);
-        $native->expects(self::exactly($begins))->method('rollBack')->willReturn(true);
+        $native = $this->database();
+        $native->exec('PRAGMA foreign_keys = ON');
+        $native->exec('CREATE TABLE parent (uid INTEGER PRIMARY KEY)');
+        $native->exec('CREATE TABLE child (parent INTEGER REFERENCES parent (uid) DEFERRABLE INITIALLY DEFERRED)');
+        $transaction = $this->begin($this->connection($native));
+        $native->exec('INSERT INTO written VALUES (1)');
+        $native->exec('INSERT INTO child VALUES (7)');
 
-        $this->failToRollBack($native);
+        try {
+            $transaction->commit();
+            self::fail('The commit did not fail.');
+        } catch (Throwable $failure) {
+            self::assertStringContainsString('FOREIGN KEY constraint failed', $failure->getMessage());
+        }
+
+        self::assertSame(0, $this->rowsOf($native));
+        self::assertTrue($native->beginTransaction(), 'the next transaction begins');
     }
 
-    /**
-     * SQLite refuses a BEGIN inside an open transaction, so its writes are
-     * neither committed nor rolled back here, on every version of PHP.
-     */
     #[Test]
-    public function aTransactionOfSqliteThatIsStillOpenIsLeftAsItIs(): void
+    public function aTransactionThatSomebodyElseOpenedStaysOpen(): void
     {
-        $native = new PDO('sqlite::memory:');
-        $native->exec('CREATE TABLE written (uid INTEGER)');
+        $native = $this->database();
         $native->beginTransaction();
         $native->exec('INSERT INTO written VALUES (1)');
 
-        $this->failToRollBack($native);
+        try {
+            $this->begin($this->connection($native));
+            self::fail('A second transaction began.');
+        } catch (Throwable $failure) {
+            self::assertStringContainsString('active transaction', $failure->getMessage());
+        }
 
         self::assertTrue($native->inTransaction());
         self::assertSame(1, $this->rowsOf($native));
-        $native->rollBack();
-        self::assertSame(0, $this->rowsOf($native), 'the write was not committed');
+    }
+
+    private function database(): PDO
+    {
+        $native = new PDO('sqlite::memory:');
+        $native->exec('CREATE TABLE written (uid INTEGER)');
+
+        return $native;
     }
 
     private function rowsOf(PDO $native): int
@@ -89,27 +128,62 @@ final class AssignmentScopeTransactionTest extends TestCase
     }
 
     /**
-     * Rolls a call back on a connection that refuses both rollbacks.
+     * A connection that counts its transaction as DBAL does: the count is back at
+     * zero after a commit or a rollback, also when it failed.
+     *
+     * @param (Closure(): void)|null $rollBack
+     * @param (Closure(): void)|null $createSavepoint
+     * @param (Closure(): void)|null $rollbackSavepoint
      */
-    private function failToRollBack(PDO $native): void
+    private function connection(PDO $native, ?Closure $rollBack = null, ?Closure $createSavepoint = null, ?Closure $rollbackSavepoint = null): Connection
     {
+        $active     = false;
         $connection = self::createStub(Connection::class);
         $connection->method('getDatabasePlatform')->willReturn(new SQLitePlatform());
-        $connection->method('isTransactionActive')->willReturn(false);
         $connection->method('getNativeConnection')->willReturn($native);
-        $connection->method('rollbackSavepoint')->willThrowException(new RuntimeException('no savepoint', 1799990401));
-        $connection->method('rollBack')->willThrowException(new RuntimeException('no rollback', 1799990402));
+        $connection->method('isTransactionActive')->willReturnCallback(static function () use (&$active): bool {
+            return $active;
+        });
+        $connection->method('beginTransaction')->willReturnCallback(static function () use (&$active, $native): void {
+            $active = true;
+            $native->beginTransaction();
+        });
+        $connection->method('commit')->willReturnCallback(static function () use (&$active, $native): void {
+            $active = false;
+            $native->commit();
+        });
+        $connection->method('rollBack')->willReturnCallback(static function () use (&$active, $native, $rollBack): void {
+            $active = false;
+            $rollBack instanceof Closure ? $rollBack() : $native->rollBack();
+        });
+        $connection->method('createSavepoint')->willReturnCallback($createSavepoint ?? static function (): void {});
+        $connection->method('rollbackSavepoint')->willReturnCallback($rollbackSavepoint ?? static function (): void {});
 
+        return $connection;
+    }
+
+    private function begin(Connection $connection): AssignmentScopeTransaction
+    {
         $pool = self::createStub(ConnectionPool::class);
         $pool->method('getConnectionByName')->willReturn($connection);
         GeneralUtility::addInstance(ConnectionPool::class, $pool);
 
-        $transaction = AssignmentScopeTransaction::begin();
+        return AssignmentScopeTransaction::begin();
+    }
+
+    /**
+     * @param Closure(): mixed $call
+     */
+    private function assertThrows(int $code, Closure $call): void
+    {
         try {
-            $transaction->rollBack();
-            self::fail('The lost rollback was not reported.');
-        } catch (AssignmentScopeNotEnforceableException $lost) {
-            self::assertSame(1799990243, $lost->getCode());
+            $call();
+        } catch (Throwable $thrown) {
+            self::assertSame($code, $thrown->getCode(), $thrown->getMessage());
+
+            return;
         }
+
+        self::fail('Nothing was thrown.');
     }
 }

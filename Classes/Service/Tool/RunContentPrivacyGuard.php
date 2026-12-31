@@ -20,6 +20,8 @@ use Netresearch\NrLlm\Service\Privacy\PrivacyPolicyInterface;
 use Netresearch\NrLlm\Service\Privacy\RunPrivacyLevelResolver;
 use Netresearch\NrLlm\Service\Privacy\RunProviderPrivacyInterface;
 use Netresearch\NrLlm\Service\Privacy\RunStepPrivacyFilter;
+use Netresearch\NrLlm\Utility\LostTransaction;
+use Throwable;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 
@@ -162,6 +164,25 @@ final readonly class RunContentPrivacyGuard implements RunProviderPrivacyInterfa
         ?string $provider,
         Closure $write,
     ): void {
+        $connection = $this->connectionPool->getConnectionForTable(self::RUN);
+        $outermost  = !$connection->isTransactionActive();
+        LostTransaction::forget($connection);
+        try {
+            $this->writeUnderPolicy($runUid, $provider, $write);
+        } catch (Throwable $failure) {
+            if ($outermost) {
+                LostTransaction::end($connection);
+            }
+
+            throw $failure;
+        }
+    }
+
+    /**
+     * @param Closure(PrivacyLevel, PrivacyLevel): void $write
+     */
+    private function writeUnderPolicy(int $runUid, ?string $provider, Closure $write): void
+    {
         $connection = $this->connectionPool->getConnectionForTable(self::RUN);
         if ($connection !== $this->connectionPool->getConnectionForTable(self::EVENT)) {
             throw new RuntimeException(

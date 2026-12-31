@@ -11,7 +11,7 @@ namespace Netresearch\NrLlm\Service\Tool\Scope;
 
 use Closure;
 use Netresearch\NrLlm\Exception\AssignmentScopeNotEnforceableException;
-use PDO;
+use Netresearch\NrLlm\Utility\LostTransaction;
 use Throwable;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
@@ -140,6 +140,7 @@ final class AssignmentScopeTransaction
 
         $owned = !$connection->isTransactionActive();
         if ($owned) {
+            LostTransaction::forget($connection);
             $connection->beginTransaction();
         }
 
@@ -150,7 +151,7 @@ final class AssignmentScopeTransaction
             $connection->createSavepoint($name);
         } catch (Throwable $failure) {
             if ($owned) {
-                $connection->rollBack();
+                LostTransaction::end($connection);
             }
 
             throw $failure;
@@ -160,10 +161,14 @@ final class AssignmentScopeTransaction
             $connection->insert('sys_registry', ['entry_namespace' => self::MARKER_NAMESPACE, 'entry_key' => $marker, 'entry_value' => null]);
         } catch (Throwable $failure) {
             if ($owned) {
-                $connection->rollBack();
+                LostTransaction::end($connection);
             } else {
-                $connection->rollbackSavepoint($name);
-                $connection->releaseSavepoint($name);
+                try {
+                    $connection->rollbackSavepoint($name);
+                    $connection->releaseSavepoint($name);
+                } catch (Throwable) {
+                    // Gone with the transaction of the caller; the failure says why.
+                }
             }
 
             throw $failure;
@@ -244,8 +249,16 @@ final class AssignmentScopeTransaction
             throw $failure;
         }
 
-        if ($this->owned) {
+        if (!$this->owned) {
+            return;
+        }
+
+        try {
             $this->connection->commit();
+        } catch (Throwable $failure) {
+            LostTransaction::end($this->connection);
+
+            throw $failure;
         }
     }
 
@@ -266,13 +279,19 @@ final class AssignmentScopeTransaction
             throw new AssignmentScopeNotEnforceableException('The changes of a scoped call could not be rolled back: the transaction was ended by the database.', 1799990243, $lost);
         }
 
-        if ($this->owned) {
-            $this->connection->rollBack();
+        if (!$this->owned) {
+            $this->connection->releaseSavepoint($this->savepoint);
 
             return;
         }
 
-        $this->connection->releaseSavepoint($this->savepoint);
+        try {
+            $this->connection->rollBack();
+        } catch (Throwable $failure) {
+            LostTransaction::end($this->connection);
+
+            throw $failure;
+        }
     }
 
     /**
@@ -301,36 +320,8 @@ final class AssignmentScopeTransaction
 
     private function resetOwned(): void
     {
-        if (!$this->owned) {
-            return;
-        }
-
-        try {
-            $this->connection->rollBack();
-        } catch (Throwable) {
-            // Nothing is left to roll back; DBAL's count is what mattered.
-            $this->clearStaleTransactionFlag();
-        }
-    }
-
-    /**
-     * PDO for SQLite asks the database for an open transaction from PHP 8.4 on.
-     * Before that it keeps a flag of its own, which stays set when the database
-     * ended the transaction, and refuses the next one of this connection. Only
-     * a rollback that succeeds clears it, so it gets an empty transaction to
-     * roll back. SQLite only: it refuses a BEGIN inside an open transaction,
-     * where MySQL and MariaDB would commit the writes that are to be taken back.
-     */
-    private function clearStaleTransactionFlag(): void
-    {
-        try {
-            $native = $this->connection->getNativeConnection();
-            if ($native instanceof PDO && $native->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' && $native->inTransaction()) {
-                $native->exec('BEGIN');
-                $native->rollBack();
-            }
-        } catch (Throwable) {
-            // The connection is lost or still in a transaction; the next call says so.
+        if ($this->owned) {
+            LostTransaction::end($this->connection);
         }
     }
 }

@@ -6,3 +6,7 @@
   history of the record and the system log show the change. If a later transaction
   of the same process failed too, what the process wrote after that was lost when
   it ended. MySQL and MariaDB are not affected.
+- **A tool call that cannot begin or commit on SQLite reports the cause.** With a
+  full disk it reported "no transaction is active" instead, on every version of
+  PHP. After a commit that failed, the transaction stayed open and the next call
+  was refused; it is taken back now.
