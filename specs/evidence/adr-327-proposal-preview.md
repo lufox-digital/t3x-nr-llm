@@ -127,6 +127,12 @@ after.
   version stayed.
 - measured: `header` staged, then `subheader` edited live, then published: the live
   `subheader` had the old value again.
+- measured: a version holds empty columns in the form the field type asks for, so
+  publishing also turned `NULL` into an empty string and an `fe_group` of `0` into an
+  empty one, in columns nobody proposed.
+- measured: storing numbered the order of the live file references anew (256 became
+  1), and publishing brought the old number back.
+- measured: publishing moves the history entries of the version to the live record.
 - read: the right to publish [WorkspacePublishGate.php:37 at 13.4.42](https://github.com/TYPO3/typo3/blob/v13.4.42/typo3/sysext/workspaces/Classes/Authorization/WorkspacePublishGate.php#L37), [:37 at 14.3.12](https://github.com/TYPO3/typo3/blob/v14.3.12/typo3/sysext/workspaces/Classes/Authorization/WorkspacePublishGate.php#L37); the publish stage
   [DataHandlerHook.php:386 at 13.4.42](https://github.com/TYPO3/typo3/blob/v13.4.42/typo3/sysext/workspaces/Classes/Hook/DataHandlerHook.php#L386), [:320 at 14.3.12](https://github.com/TYPO3/typo3/blob/v14.3.12/typo3/sysext/workspaces/Classes/Hook/DataHandlerHook.php#L320).
 - measured, as a non-administrator: a member with access to live staged and

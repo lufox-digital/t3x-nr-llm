@@ -13,7 +13,6 @@ use Closure;
 use Netresearch\NrLlm\Domain\Enum\AgentRunOutcome;
 use Netresearch\NrLlm\Domain\Enum\AgentRunStatus;
 use Netresearch\NrLlm\Domain\Enum\AgentRunTerminationReason;
-use Netresearch\NrLlm\Domain\Enum\ProposalRefusal;
 use Netresearch\NrLlm\Domain\Enum\ServiceAccountScope;
 use Netresearch\NrLlm\Domain\Enum\ToolDenialReason;
 use Netresearch\NrLlm\Domain\Enum\ToolEffect;
@@ -403,19 +402,18 @@ final readonly class ResumeCoordinator
     }
 
     /**
-     * Carry out a decision, in the request or in the worker. The stored
-     * proposal goes first, whatever was decided (ADR-327), so no version waits
-     * beside a change that is live. When it was already gone, a newer proposal
-     * took its place: the loop is told, and shows the card again instead of
-     * writing once its own checks let the run go on.
+     * Carry out a decision, in the request or in the worker. An approval of a
+     * stored proposal publishes it in the loop (ADR-327). In every other case
+     * the versions go first, so none waits beside a change that is live.
      */
     private function carryOut(AgentRunHandle $handle, SuspendedRunState $state, ApprovalDecision $decision, LlmConfiguration $configuration, ToolExecutionContext $context, RunTrace $trace): ToolLoopResult
     {
-        $replaced = $state->storesProposal && $state->proposalRefusal === '' && !$handle->holdsProposal;
-        $this->persister->discardProposal($handle);
+        if (!$decision->approved || !$state->hasStoredProposal()) {
+            $this->persister->discardProposal($handle);
+        }
 
         return $this->toolLoop->resume(
-            $replaced ? $state->withProposal(ProposalRefusal::REPLACED->value) : $state,
+            $state,
             $decision->approved,
             $configuration,
             $context,

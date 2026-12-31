@@ -981,6 +981,11 @@ final readonly class AgentRunExecutor
     private function suspendRun(ToolApprovalRequiredException|ToolInputRequiredException $pause, ?AgentRunHandle $handle, RunTrace $trace, ?string $ownerGuard, string $runUuid): AgentRunResult
     {
         $forApproval = $pause instanceof ToolApprovalRequiredException;
+        if ($handle instanceof AgentRunHandle) {
+            // What an earlier pause stored and nobody published (ADR-327).
+            $this->persister->discardProposal($handle);
+        }
+
         // Before the run waits, so nobody decides on a proposal that is still
         // being written (ADR-327).
         $state = $handle instanceof AgentRunHandle && $this->proposals instanceof RunProposals

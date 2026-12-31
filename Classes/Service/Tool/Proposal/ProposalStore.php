@@ -9,14 +9,12 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Service\Tool\Proposal;
 
-use Closure;
 use Netresearch\NrLlm\Domain\Enum\AgentRunStatus;
 use Netresearch\NrLlm\Domain\Enum\ProposalRefusal;
 use Netresearch\NrLlm\Domain\Enum\WriteCompleteness;
 use Netresearch\NrLlm\Domain\ValueObject\AiActorContext;
 use Netresearch\NrLlm\Domain\ValueObject\StoredProposal;
 use Netresearch\NrLlm\Domain\ValueObject\ToolCall;
-use Netresearch\NrLlm\Service\KeyedDigest;
 use Netresearch\NrLlm\Service\Tool\ActingBackendUserResolverInterface;
 use Netresearch\NrLlm\Service\Tool\Builtin\ToolDataHandler;
 use Netresearch\NrLlm\Service\Tool\Scope\AssignmentScopeTransaction;
@@ -28,7 +26,6 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Authentication\CommandLineUserAuthentication;
-use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
@@ -63,16 +60,11 @@ final readonly class ProposalStore implements ProposalStoreInterface
     /** Bit of `sys_workspace.publish_access`: publish from the publish stage only. */
     private const ONLY_FROM_THE_PUBLISH_STAGE = 1;
 
-    private const DIGEST = 'nr_llm.proposal';
-
-    /** Columns that change without an edit, or that publishing keeps. */
-    private const NOT_COMPARED = ['tstamp', 'SYS_LASTCHANGED', 'sorting', 't3ver_stage'];
-
     public function __construct(
         private ConnectionPool $connectionPool,
         private ActingBackendUserResolverInterface $users,
         private WorkerWriteEnvironment $environment,
-        private CacheManager $caches,
+        private ProposalRows $proposals,
         private LoggerInterface $logger,
     ) {}
 
@@ -101,7 +93,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
         }
 
         $uid    = self::toInt($call->arguments['uid'] ?? 0);
-        $record = $this->rows($table, [$uid])[$uid] ?? null;
+        $record = $this->proposals->rows($table, [$uid])[$uid] ?? null;
         if ($record === null || self::toInt($record['t3ver_wsid'] ?? 0) !== 0 || self::toInt($record['deleted'] ?? 0) !== 0) {
             return ProposalRefusal::RECORD;
         }
@@ -122,7 +114,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
 
         try {
             $this->note($runUid, $proposal);
-            $before = $this->versionsIn($workspace);
+            $before = $this->proposals->versionsIn($workspace);
             $stored = $this->environment->around($user, fn (): StoredProposal|ProposalRefusal => $this->write($proposal, $before, $call, $tool, $user));
             if ($stored instanceof StoredProposal) {
                 $this->note($runUid, $stored);
@@ -142,10 +134,10 @@ final readonly class ProposalStore implements ProposalStoreInterface
             return $stored;
         }
 
-        $this->flush($stored, $transaction->deferred());
+        $this->proposals->flush($stored, $transaction->deferred());
 
         // Another run may have stored on the page at the same moment.
-        if (count($this->versionsOnPage($workspace, $page)) !== count($stored->versions)) {
+        if (count($this->proposals->versionsOnPage($workspace, $page)) !== count($stored->versions)) {
             $this->discard($runUid);
 
             return ProposalRefusal::PAGE_OCCUPIED;
@@ -185,8 +177,8 @@ final readonly class ProposalStore implements ProposalStoreInterface
             return false;
         }
 
-        $versions = $proposal->versions === [] ? $this->ofACutOffStore($proposal, $runUid) : $this->stillThere($proposal);
-        if (array_filter($versions, fn (array $version): bool => isset($version[3]) && $this->digest($version[0], $version[1]) !== $version[3]) !== []) {
+        $versions = $proposal->versions === [] ? $this->ofACutOffStore($proposal, $runUid) : $this->proposals->stillThere($proposal);
+        if (array_filter($versions, fn (array $version): bool => isset($version[3]) && $this->proposals->digest($version[0], $version[1]) !== $version[3]) !== []) {
             $this->logger->notice('The versions of a proposal were changed by a person and stay.', ['run' => $runUid]);
             $versions = [];
         }
@@ -204,7 +196,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
                 ToolDataHandler::takeFailures();
             }
 
-            $versions = array_values(array_filter($versions, fn (array $version): bool => $this->rows($version[0], [$version[1]]) !== []));
+            $versions = array_values(array_filter($versions, fn (array $version): bool => $this->proposals->rows($version[0], [$version[1]]) !== []));
         }
 
         if ($versions !== []) {
@@ -214,7 +206,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
         }
 
         $connection->update(self::RUNS, ['proposal' => ''], ['uid' => $runUid]);
-        $this->flush($proposal);
+        $this->proposals->flush($proposal);
 
         return true;
     }
@@ -259,7 +251,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
      */
     private function makeRoom(int $workspace, int $page, int $backendUser): bool
     {
-        $onPage = $this->versionsOnPage($workspace, $page);
+        $onPage = $this->proposals->versionsOnPage($workspace, $page);
         if ($onPage === []) {
             return true;
         }
@@ -270,7 +262,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
             $proposal = StoredProposal::fromJson(self::toStr($json));
             if ($proposal instanceof StoredProposal && $proposal->workspace === $workspace && $proposal->page === $page) {
                 $older[] = self::toInt($run);
-                $theirs  = [...$theirs, ...$this->stillThere($proposal)];
+                $theirs  = [...$theirs, ...$this->proposals->stillThere($proposal)];
             }
         }
 
@@ -284,7 +276,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
             $this->discard($run);
         }
 
-        return $this->versionsOnPage($workspace, $page) === [];
+        return $this->proposals->versionsOnPage($workspace, $page) === [];
     }
 
     /**
@@ -293,8 +285,8 @@ final readonly class ProposalStore implements ProposalStoreInterface
      */
     private function memberWhoMayPublish(AiActorContext $actor, int $workspace): BackendUserAuthentication|ProposalRefusal
     {
-        $record = $workspace > 0 && class_exists(WorkspacePublishGate::class) && $this->isVersioned('tt_content') && isset($this->tca()['sys_workspace'])
-            ? ($this->rows('sys_workspace', [$workspace])[$workspace] ?? null)
+        $record = $workspace > 0 && class_exists(WorkspacePublishGate::class) && $this->proposals->isVersioned('tt_content') && isset($this->proposals->tca()['sys_workspace'])
+            ? ($this->proposals->rows('sys_workspace', [$workspace])[$workspace] ?? null)
             : null;
         if ($record === null || self::toInt($record['deleted'] ?? 0) !== 0) {
             return ProposalRefusal::WORKSPACE;
@@ -327,7 +319,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
             return ProposalRefusal::NOT_TAKEN;
         }
 
-        $made = array_diff_key($this->versionsIn($proposal->workspace), $before);
+        $made = array_diff_key($this->proposals->versionsIn($proposal->workspace), $before);
         if (array_filter($made, static fn (array $row): bool => $row[3] !== 0) !== []) {
             return ProposalRefusal::UNEXPECTED_VERSION;
         }
@@ -336,7 +328,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
         $copies = $this->unchangedTranslations($proposal, $made, is_array($fields) ? array_map(strval(...), array_keys($fields)) : []);
         if ($copies !== []) {
             $this->discardVersions($copies, $user);
-            $made = array_diff_key($this->versionsIn($proposal->workspace), $before);
+            $made = array_diff_key($this->proposals->versionsIn($proposal->workspace), $before);
         }
 
         $versions = [];
@@ -358,14 +350,12 @@ final readonly class ProposalStore implements ProposalStoreInterface
         }
 
         $noted = [];
-        $live  = [];
         foreach ($versions as [$table, $version, $liveUid]) {
-            $noted[] = [$table, $version, $liveUid, (string) $this->digest($table, $version)];
-            $live[]  = $this->digest($table, $liveUid);
+            $noted[] = [$table, $version, $liveUid, (string) $this->proposals->digest($table, $version)];
         }
 
         // No encryption key, no digest: nothing could be compared later.
-        $liveDigest = KeyedDigest::of(self::DIGEST, $live);
+        $liveDigest = $this->proposals->liveDigest($noted);
         if ($liveDigest === null) {
             return ProposalRefusal::FAILED;
         }
@@ -379,7 +369,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
             return $live === $proposal->uid;
         }
 
-        $reference = $table === self::REFERENCES ? ($this->rows($table, [$live])[$live] ?? []) : [];
+        $reference = $table === self::REFERENCES ? ($this->proposals->rows($table, [$live])[$live] ?? []) : [];
 
         return self::toStr($reference['tablenames'] ?? '') === $proposal->table && self::toInt($reference['uid_foreign'] ?? 0) === $proposal->uid;
     }
@@ -396,14 +386,14 @@ final readonly class ProposalStore implements ProposalStoreInterface
      */
     private function unchangedTranslations(StoredProposal $proposal, array $made, array $columns): array
     {
-        $pointer = $this->translationPointer($proposal->table);
+        $pointer = $this->proposals->translationPointer($proposal->table);
         $copies  = [];
         foreach ($made as [$table, $version, $live]) {
             if ($table !== $proposal->table || $live === $proposal->uid || $pointer === '') {
                 continue;
             }
 
-            $rows = $this->rows($table, [$version, $live]);
+            $rows = $this->proposals->rows($table, [$version, $live]);
             $same = array_filter($columns, static fn (string $column): bool => self::toStr($rows[$version][$column] ?? '') !== self::toStr($rows[$live][$column] ?? '')) === [];
             if ($same && self::toInt($rows[$live][$pointer] ?? 0) === $proposal->uid) {
                 $copies[] = [$table, $version, $live];
@@ -422,7 +412,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
     private function discardVersions(array $versions, BackendUserAuthentication $user): void
     {
         foreach ($versions as [$table, $version]) {
-            if ($this->rows($table, [$version]) === []) {
+            if ($this->proposals->rows($table, [$version]) === []) {
                 continue;
             }
 
@@ -476,55 +466,6 @@ final readonly class ProposalStore implements ProposalStoreInterface
     }
 
     /**
-     * Every row of a versioned table in the workspace, by `table:uid`: the
-     * table, its uid, the uid of its live row and its state.
-     *
-     * @param (Closure(string, int, int): bool)|null $filter table, live uid, page
-     *
-     * @return array<string, array{string, int, int, int}>
-     */
-    private function versionsIn(int $workspace, ?Closure $filter = null): array
-    {
-        $versions = [];
-        foreach (array_keys($this->tca()) as $table) {
-            if (!$this->isVersioned($table)) {
-                continue;
-            }
-
-            $query = $this->connectionPool->getQueryBuilderForTable($table);
-            $query->getRestrictions()->removeAll();
-            $query->select('uid', 'pid', 't3ver_oid', 't3ver_state')->from($table)->where(
-                $query->expr()->eq('t3ver_wsid', $query->createNamedParameter($workspace, Connection::PARAM_INT)),
-            )->orderBy('uid');
-            foreach ($query->executeQuery()->fetchAllAssociative() as $row) {
-                $uid  = self::toInt($row['uid']);
-                $live = self::toInt($row['t3ver_oid']);
-                if (!$filter instanceof Closure || $filter($table, $live ?: $uid, self::toInt($row['pid'])) === true) {
-                    $versions[$table . ':' . $uid] = [$table, $uid, $live, self::toInt($row['t3ver_state'])];
-                }
-            }
-        }
-
-        return $versions;
-    }
-
-    /**
-     * What the workspace holds of the page, its translations and the records
-     * on it.
-     *
-     * @return list<array{string, int, int}>
-     */
-    private function versionsOnPage(int $workspace, int $page): array
-    {
-        $isPage = fn (int $uid): bool => $uid === $page || self::toInt($this->rows('pages', [$uid])[$uid]['l10n_parent'] ?? 0) === $page;
-
-        return array_map(
-            static fn (array $version): array => [$version[0], $version[1], $version[2]],
-            array_values($this->versionsIn($workspace, static fn (string $table, int $uid, int $pid): bool => $table === 'pages' ? $isPage($uid) : $pid === $page)),
-        );
-    }
-
-    /**
      * What a store can have made that was cut off before it noted its
      * versions: of the record, of its translations and of the file references
      * of both. Whatever else the page holds is of a person and stays.
@@ -534,13 +475,13 @@ final readonly class ProposalStore implements ProposalStoreInterface
     private function ofACutOffStore(StoredProposal $proposal, int $runUid): array
     {
         $records  = [$proposal->uid, ...$this->translationsOf($proposal)];
-        $onPage   = $this->versionsOnPage($proposal->workspace, $proposal->page);
+        $onPage   = $this->proposals->versionsOnPage($proposal->workspace, $proposal->page);
         $versions = array_values(array_filter($onPage, static fn (array $version): bool => $version[0] === $proposal->table && in_array($version[2], $records, true)));
         // A reference that is new in the workspace can point at the version.
         $owners = [...$records, ...array_column($versions, 1)];
         foreach ($onPage as $version) {
             $uid       = $version[2] ?: $version[1];
-            $reference = $version[0] === self::REFERENCES ? ($this->rows(self::REFERENCES, [$uid])[$uid] ?? []) : [];
+            $reference = $version[0] === self::REFERENCES ? ($this->proposals->rows(self::REFERENCES, [$uid])[$uid] ?? []) : [];
             if (self::toStr($reference['tablenames'] ?? '') === $proposal->table && in_array(self::toInt($reference['uid_foreign'] ?? 0), $owners, true)) {
                 $versions[] = $version;
             }
@@ -558,7 +499,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
      */
     private function translationsOf(StoredProposal $proposal): array
     {
-        $pointer = $this->translationPointer($proposal->table);
+        $pointer = $this->proposals->translationPointer($proposal->table);
         if ($pointer === '') {
             return [];
         }
@@ -568,94 +509,5 @@ final readonly class ProposalStore implements ProposalStoreInterface
         $query->select('uid')->from($proposal->table)->where($query->expr()->eq($pointer, $query->createNamedParameter($proposal->uid, Connection::PARAM_INT)));
 
         return array_map(self::toInt(...), $query->executeQuery()->fetchFirstColumn());
-    }
-
-    /**
-     * @return list<array{string, int, int, string}>
-     */
-    private function stillThere(StoredProposal $proposal): array
-    {
-        return array_values(array_filter($proposal->versions, function (array $version) use ($proposal): bool {
-            $row = $this->rows($version[0], [$version[1]])[$version[1]] ?? [];
-
-            return self::toInt($row['t3ver_wsid'] ?? 0) === $proposal->workspace && self::toInt($row['t3ver_oid'] ?? 0) === $version[2];
-        }));
-    }
-
-    /**
-     * The keyed digest of a whole row, so any edit of it shows.
-     */
-    private function digest(string $table, int $uid): ?string
-    {
-        return KeyedDigest::of(self::DIGEST, [$table, array_diff_key($this->rows($table, [$uid])[$uid] ?? [], array_flip(self::NOT_COMPARED))]);
-    }
-
-    /**
-     * @param list<int> $uids
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    private function rows(string $table, array $uids): array
-    {
-        $query = $this->connectionPool->getQueryBuilderForTable($table);
-        $query->getRestrictions()->removeAll();
-        $query->select('*')->from($table)->where($query->expr()->in('uid', $query->createNamedParameter($uids, Connection::PARAM_INT_ARRAY)));
-
-        $rows = [];
-        foreach ($query->executeQuery()->fetchAllAssociative() as $row) {
-            $rows[self::toInt($row['uid'] ?? 0)] = $row;
-        }
-
-        return $rows;
-    }
-
-    /**
-     * The entries tagged with a page of the proposal: core's own flush leaves
-     * the workspace's root line of the pages below it.
-     *
-     * @param list<Closure(): void> $deferred
-     */
-    private function flush(StoredProposal $proposal, array $deferred = []): void
-    {
-        $tags = $proposal->table === 'pages'
-            ? array_map(static fn (int $uid): string => 'pageId_' . $uid, [$proposal->uid, ...array_column($proposal->versions, 1)])
-            : [];
-        try {
-            foreach ($deferred as $flush) {
-                $flush();
-            }
-
-            if ($tags !== []) {
-                $this->caches->flushCachesInGroupByTags('pages', $tags);
-            }
-        } catch (Throwable $failure) {
-            $this->logger->warning('A cache flush after a proposal failed.', ['exceptionClass' => $failure::class]);
-        }
-    }
-
-    private function isVersioned(string $table): bool
-    {
-        $definition = $this->tca()[$table] ?? null;
-        $control    = is_array($definition) ? ($definition['ctrl'] ?? null) : null;
-
-        return is_array($control) && (bool) ($control['versioningWS'] ?? false);
-    }
-
-    private function translationPointer(string $table): string
-    {
-        $definition = $this->tca()[$table] ?? null;
-        $control    = is_array($definition) ? ($definition['ctrl'] ?? null) : null;
-
-        return is_array($control) ? self::toStr($control['transOrigPointerField'] ?? '') : '';
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function tca(): array
-    {
-        $tca = $GLOBALS['TCA'] ?? null;
-
-        return is_array($tca) ? array_filter($tca, is_string(...), ARRAY_FILTER_USE_KEY) : [];
     }
 }

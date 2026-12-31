@@ -33,8 +33,7 @@ Showing the proposal without storing it was examined and is rejected: it wrote
 the proposed page title into a cache that visitors read
 (:ref:`alternatives <adr-327-alternatives>`).
 
-Steps 1 and 2 of the build plan are built. No caller asks for storing yet, and
-until step 3 an approval discards the stored versions and runs the tool.
+Steps 1 to 3 of the build plan are built. No caller asks for storing yet.
 
 What this record says about TYPO3 and this extension has its file, line and
 version in ``specs/evidence/adr-327-proposal-preview.md``, marked *read* or
@@ -171,10 +170,12 @@ its version. A difference, or a version that stays behind, rolls everything
 back. The write fence, the audit step and the provenance event of
 :ref:`ADR-187 <adr-187>` stay where they are.
 
-**When a digest differs.** Nothing is published, and the card comes back with
-the reason. If a live row changed, the versions are discarded and the proposal
-is stored anew. If a person changed a version, all of them stay, and the call
-takes today's path.
+**When a digest differs.** Both are compared before anything of the turn runs,
+and again inside the transaction. Nothing is published, and the card comes back
+with the reason, unless the gates refuse the call by now. A difference that only
+the second comparison finds is the answer of the call. If a live row changed,
+the versions are discarded and the proposal is stored anew. If a person changed
+a version, all of them stay, and the call takes today's path.
 
 **Discarding.** The filled column decides, never the setting, so switching the
 setting off leaves nothing behind.

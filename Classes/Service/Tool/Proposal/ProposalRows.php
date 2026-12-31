@@ -1,0 +1,191 @@
+<?php
+
+/*
+ * Copyright (c) 2025-2026 Lufox Digital GmbH
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+declare(strict_types=1);
+
+namespace Netresearch\NrLlm\Service\Tool\Proposal;
+
+use Closure;
+use Netresearch\NrLlm\Domain\ValueObject\StoredProposal;
+use Netresearch\NrLlm\Service\KeyedDigest;
+use Netresearch\NrLlm\Utility\SafeCastTrait;
+use Psr\Log\LoggerInterface;
+use Throwable;
+use TYPO3\CMS\Core\Cache\CacheManager;
+use TYPO3\CMS\Core\Database\Connection;
+use TYPO3\CMS\Core\Database\ConnectionPool;
+
+/**
+ * Reads the rows of a stored proposal (ADR-327): the versions a workspace
+ * holds, their live rows and the digests that show an edit of either.
+ *
+ * @internal not part of the @api surface; may change without notice (ADR-127)
+ */
+final readonly class ProposalRows
+{
+    use SafeCastTrait;
+
+    private const DIGEST = 'nr_llm.proposal';
+
+    /** Columns that change without an edit, or that publishing keeps. */
+    private const NOT_COMPARED = ['tstamp', 'SYS_LASTCHANGED', 'sorting', 't3ver_stage'];
+
+    public function __construct(
+        private ConnectionPool $connectionPool,
+        private CacheManager $caches,
+        private LoggerInterface $logger,
+    ) {}
+
+    /**
+     * Every row of a versioned table in the workspace, by `table:uid`: the
+     * table, its uid, the uid of its live row and its state.
+     *
+     * @param (Closure(string, int, int): bool)|null $filter table, live uid, page
+     *
+     * @return array<string, array{string, int, int, int}>
+     */
+    public function versionsIn(int $workspace, ?Closure $filter = null): array
+    {
+        $versions = [];
+        foreach (array_keys($this->tca()) as $table) {
+            if (!$this->isVersioned($table)) {
+                continue;
+            }
+
+            $query = $this->connectionPool->getQueryBuilderForTable($table);
+            $query->getRestrictions()->removeAll();
+            $query->select('uid', 'pid', 't3ver_oid', 't3ver_state')->from($table)->where(
+                $query->expr()->eq('t3ver_wsid', $query->createNamedParameter($workspace, Connection::PARAM_INT)),
+            )->orderBy('uid');
+            foreach ($query->executeQuery()->fetchAllAssociative() as $row) {
+                $uid  = self::toInt($row['uid']);
+                $live = self::toInt($row['t3ver_oid']);
+                if (!$filter instanceof Closure || $filter($table, $live ?: $uid, self::toInt($row['pid'])) === true) {
+                    $versions[$table . ':' . $uid] = [$table, $uid, $live, self::toInt($row['t3ver_state'])];
+                }
+            }
+        }
+
+        return $versions;
+    }
+
+    /**
+     * What the workspace holds of the page, its translations and the records
+     * on it.
+     *
+     * @return list<array{string, int, int}>
+     */
+    public function versionsOnPage(int $workspace, int $page): array
+    {
+        $isPage = fn (int $uid): bool => $uid === $page || self::toInt($this->rows('pages', [$uid])[$uid]['l10n_parent'] ?? 0) === $page;
+
+        return array_map(
+            static fn (array $version): array => [$version[0], $version[1], $version[2]],
+            array_values($this->versionsIn($workspace, static fn (string $table, int $uid, int $pid): bool => $table === 'pages' ? $isPage($uid) : $pid === $page)),
+        );
+    }
+
+    /**
+     * @return list<array{string, int, int, string}>
+     */
+    public function stillThere(StoredProposal $proposal): array
+    {
+        return array_values(array_filter($proposal->versions, function (array $version) use ($proposal): bool {
+            $row = $this->rows($version[0], [$version[1]])[$version[1]] ?? [];
+
+            return self::toInt($row['t3ver_wsid'] ?? 0) === $proposal->workspace && self::toInt($row['t3ver_oid'] ?? 0) === $version[2];
+        }));
+    }
+
+    /**
+     * The keyed digest of a whole row, so any edit of it shows.
+     */
+    public function digest(string $table, int $uid): ?string
+    {
+        return KeyedDigest::of(self::DIGEST, [$table, array_diff_key($this->rows($table, [$uid])[$uid] ?? [], array_flip(self::NOT_COMPARED))]);
+    }
+
+    /**
+     * One digest of the live rows under these versions; null without an
+     * encryption key, because nothing could be compared then.
+     *
+     * @param list<array{0: string, 1: int, 2: int, 3?: string}> $versions
+     */
+    public function liveDigest(array $versions): ?string
+    {
+        return KeyedDigest::of(self::DIGEST, array_map(fn (array $version): ?string => $this->digest($version[0], $version[2]), $versions));
+    }
+
+    /**
+     * @param list<int> $uids
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function rows(string $table, array $uids): array
+    {
+        $query = $this->connectionPool->getQueryBuilderForTable($table);
+        $query->getRestrictions()->removeAll();
+        $query->select('*')->from($table)->where($query->expr()->in('uid', $query->createNamedParameter($uids, Connection::PARAM_INT_ARRAY)));
+
+        $rows = [];
+        foreach ($query->executeQuery()->fetchAllAssociative() as $row) {
+            $rows[self::toInt($row['uid'] ?? 0)] = $row;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * The entries tagged with a page of the proposal: core's own flush leaves
+     * the workspace's root line of the pages below it.
+     *
+     * @param list<Closure(): void> $deferred
+     */
+    public function flush(StoredProposal $proposal, array $deferred = []): void
+    {
+        $tags = $proposal->table === 'pages'
+            ? array_map(static fn (int $uid): string => 'pageId_' . $uid, [$proposal->uid, ...array_column($proposal->versions, 1)])
+            : [];
+        try {
+            foreach ($deferred as $flush) {
+                $flush();
+            }
+
+            if ($tags !== []) {
+                $this->caches->flushCachesInGroupByTags('pages', $tags);
+            }
+        } catch (Throwable $failure) {
+            $this->logger->warning('A cache flush after a proposal failed.', ['exceptionClass' => $failure::class]);
+        }
+    }
+
+    public function isVersioned(string $table): bool
+    {
+        $definition = $this->tca()[$table] ?? null;
+        $control    = is_array($definition) ? ($definition['ctrl'] ?? null) : null;
+
+        return is_array($control) && (bool) ($control['versioningWS'] ?? false);
+    }
+
+    public function translationPointer(string $table): string
+    {
+        $definition = $this->tca()[$table] ?? null;
+        $control    = is_array($definition) ? ($definition['ctrl'] ?? null) : null;
+
+        return is_array($control) ? self::toStr($control['transOrigPointerField'] ?? '') : '';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function tca(): array
+    {
+        $tca = $GLOBALS['TCA'] ?? null;
+
+        return is_array($tca) ? array_filter($tca, is_string(...), ARRAY_FILTER_USE_KEY) : [];
+    }
+}

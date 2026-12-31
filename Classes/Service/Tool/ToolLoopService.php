@@ -94,6 +94,7 @@ use Netresearch\NrLlm\Service\Tool\Exception\ToolApprovalRequiredException;
 use Netresearch\NrLlm\Service\Tool\Exception\ToolDependencyPendingException;
 use Netresearch\NrLlm\Service\Tool\Exception\ToolDependencyRequiredException;
 use Netresearch\NrLlm\Service\Tool\Exception\ToolInputRequiredException;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalPublisherInterface;
 use Netresearch\NrLlm\Service\Tool\Scope\AssignmentScopeChecker;
 use Netresearch\NrLlm\Service\Tool\Scope\AssignmentScopeEffect;
 use Netresearch\NrLlm\Service\Tool\Scope\AssignmentScopeGuard;
@@ -275,6 +276,10 @@ final readonly class ToolLoopService implements ToolLoopServiceInterface, Depend
         // spans (ADR-291). Optional like the other observability sinks: absent
         // it, which only the lean test wiring does, nothing is traced.
         private ?ToolTelemetry $tracing = null,
+        // Makes a stored proposal live instead of running its call again
+        // (ADR-327). Absent it, which only the lean test wiring does, an
+        // approved call runs its tool.
+        private ?ProposalPublisherInterface $proposals = null,
     ) {}
 
     /**
@@ -2338,11 +2343,12 @@ final readonly class ToolLoopService implements ToolLoopServiceInterface, Depend
                 throw $this->approvalPause($restale, $resume->offered, $environment);
             }
 
-            // ADR-327: a newer proposal took the place of the stored one, so
-            // the card is shown again. Not for a call the gates refuse by now:
-            // it goes on to the refusal below.
-            if ($state->proposalRefusal === ProposalRefusal::REPLACED->value && $this->anyWouldRun($pendingCalls, $resume->offered, $environment, $invocationHistory)) {
-                throw $this->approvalPause($state->withoutProposal(), $resume->offered, $environment);
+            // ADR-327: the approval is of the stored proposal. When that is not
+            // what was shown any more, the card is shown again. Not for a call
+            // the gates refuse by now: it goes on to the refusal below.
+            $lost = $state->hasStoredProposal() ? $this->proposals?->lost($context->run->uid ?? 0) : null;
+            if ($lost instanceof ProposalRefusal && $this->anyWouldRun($pendingCalls, $resume->offered, $environment, $invocationHistory)) {
+                throw $this->approvalPause($state->withoutProposal($lost->value), $resume->offered, $environment);
             }
         }
 
@@ -2457,7 +2463,7 @@ final readonly class ToolLoopService implements ToolLoopServiceInterface, Depend
                         $call,
                         $resume,
                         $remoteCalls,
-                        $this->withApprovedPlanOf($environment, $state, $index),
+                        $this->withStoredProposalOf($this->withApprovedPlanOf($environment, $state, $index), $state, $call),
                         $invocationHistory,
                         $state->iterations,
                         $catalogue,
@@ -3368,6 +3374,9 @@ final readonly class ToolLoopService implements ToolLoopServiceInterface, Depend
         return $ended;
     }
 
+    /**
+     * @param (Closure(): ToolResult)|null $publish makes a stored change live where the tool would run (ADR-327)
+     */
     private function executeInvocation(
         ToolCall $call,
         ToolInterface $tool,
@@ -3377,6 +3386,7 @@ final readonly class ToolLoopService implements ToolLoopServiceInterface, Depend
         ?RunTrace $runTrace = null,
         bool &$executed = false,
         ?ToolResult $refusal = null,
+        ?Closure $publish = null,
     ): ToolResult {
         // Charged after the permission checks and before execution, so a
         // refused call costs nothing and a granted one is counted exactly once.
@@ -3422,7 +3432,7 @@ final readonly class ToolLoopService implements ToolLoopServiceInterface, Depend
         // A tool that throws is caught below and becomes an error result; the
         // span still names the exception class, as for a model call.
         $thrown  = null;
-        $execute = static function () use ($tool, $call, $context, $refusal, &$thrown): ToolResult {
+        $execute = static function () use ($tool, $call, $context, $refusal, $publish, &$thrown): ToolResult {
             // A call its tool refuses (ADR-328) leaves every record an executed
             // call leaves, and its refusal stands in for the execution.
             if ($refusal instanceof ToolResult) {
@@ -3430,7 +3440,7 @@ final readonly class ToolLoopService implements ToolLoopServiceInterface, Depend
             }
 
             try {
-                return $tool->execute($call->arguments, $context);
+                return $publish instanceof Closure ? $publish() : $tool->execute($call->arguments, $context);
             } catch (ToolDependencyPendingException $pending) {
                 throw $pending;
             } catch (Throwable $e) {
@@ -3954,6 +3964,27 @@ final readonly class ToolLoopService implements ToolLoopServiceInterface, Depend
         }
 
         return $environment;
+    }
+
+    /**
+     * The environment of an approved call whose change is stored (ADR-327): it
+     * publishes the stored versions where the tool would run. A turn with a
+     * stored proposal holds one call that needs an approval.
+     */
+    private function withStoredProposalOf(ToolInvocationEnvironment $environment, SuspendedRunState $state, ToolCall $call): ToolInvocationEnvironment
+    {
+        $proposals = $this->proposals;
+        if (!$proposals instanceof ProposalPublisherInterface || !$state->hasStoredProposal() || !ToolApprovalRule::requiresApproval($this->registry->get($call->name))) {
+            return $environment;
+        }
+
+        return new ToolInvocationEnvironment(
+            $environment->configuration,
+            $environment->skillAllowList,
+            $environment->execution,
+            $environment->trace,
+            static fn (): ToolResult => $proposals->publish($environment->execution->run->uid ?? 0, $call),
+        );
     }
 
     /**
@@ -4514,6 +4545,7 @@ final readonly class ToolLoopService implements ToolLoopServiceInterface, Depend
             $environment->trace,
             $executed,
             $refusal,
+            $environment->publish,
         );
         $history = $this->recorded(
             $history,

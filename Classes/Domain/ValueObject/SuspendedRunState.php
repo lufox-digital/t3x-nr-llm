@@ -65,6 +65,7 @@ final readonly class SuspendedRunState
      * @param list<int>                                                                                                                                    $unofferedCallIndexes on an approval pause the indexes into `$pendingCalls` of the calls whose tool the run was not offered when it paused (ADR-329): nobody was asked to approve them, so a resume that offers the tool by then does not run a write among them; `[]` on an input pause and for a state persisted before the field existed
      * @param bool                                                                                                                                         $storesProposal       whether the run's caller asks to store a proposed change while the run waits (ADR-327), so a resumed run goes on asking; false while no workspace is named
      * @param string                                                                                                                                       $proposalRefusal      on an approval pause of a run that asks for it, why the proposal is not stored and the card has no preview, a {@see \Netresearch\NrLlm\Domain\Enum\ProposalRefusal}; '' when it is stored
+     * @param string                                                                                                                                       $proposalLost         why the stored proposal of the card that is shown again could not be published, a {@see \Netresearch\NrLlm\Domain\Enum\ProposalRefusal}; '' on a first card
      */
     public function __construct(
         public array $messages,
@@ -91,6 +92,7 @@ final readonly class SuspendedRunState
         public array $unofferedCallIndexes = [],
         public bool $storesProposal = false,
         public string $proposalRefusal = '',
+        public string $proposalLost = '',
     ) {}
 
     /**
@@ -126,6 +128,7 @@ final readonly class SuspendedRunState
             $this->unofferedCallIndexes,
             $this->storesProposal,
             $this->proposalRefusal,
+            $this->proposalLost,
         );
     }
 
@@ -137,24 +140,33 @@ final readonly class SuspendedRunState
      */
     public function withProposal(string $refusal = ''): self
     {
-        return $this->proposing(true, $refusal, $this->staleCallIndexes);
+        return $this->proposing(true, $refusal, $this->staleCallIndexes, $this->proposalLost);
     }
 
     /**
-     * This state for a card that is shown again because its stored proposal is
-     * gone. Whether the next one is stored is decided anew.
+     * This state for a card that is shown again because its stored proposal
+     * cannot be published, with the reason. Whether the next one is stored is
+     * decided anew.
      *
      * @internal
      */
-    public function withoutProposal(): self
+    public function withoutProposal(string $lost): self
     {
-        return $this->proposing(false, '', array_column($this->callPreviews, 'index'));
+        return $this->proposing(false, '', array_column($this->callPreviews, 'index'), $lost);
+    }
+
+    /**
+     * Whether the pending change of this approval pause was stored (ADR-327).
+     */
+    public function hasStoredProposal(): bool
+    {
+        return $this->storesProposal && $this->proposalRefusal === '' && !$this->isInputPause();
     }
 
     /**
      * @param list<int> $staleCallIndexes
      */
-    private function proposing(bool $storesProposal, string $refusal, array $staleCallIndexes): self
+    private function proposing(bool $storesProposal, string $refusal, array $staleCallIndexes, string $lost): self
     {
         return new self(
             $this->messages,
@@ -181,11 +193,12 @@ final readonly class SuspendedRunState
             $this->unofferedCallIndexes,
             $storesProposal,
             $refusal,
+            $lost,
         );
     }
 
     /**
-     * @return array{messages: list<array<string, mixed>>, pendingCalls: list<array<string, mixed>>, iterations: int, promptTokens: int, completionTokens: int, allowedToolNames: list<string>|null, options: array<string, mixed>, inputToolName: string|null, inputSchema: array<string, mixed>, callPreviews: list<array{index: int, tool: string, lines: list<string>, failed: bool, refused?: bool, refusedByTool?: bool, plan?: array<string, string>}>, forcedSnippetUids: list<int>, forcedSkillUids: list<int>, staleCallIndexes: list<int>, skillAllowList: array{toolNames: list<string>|null}|null, skillPins: list<array{skill: int, source: int, digest: string}>, invocationHistory: array{entries: list<array{tool: string, outcome: string, target: array{kind: string, identifier: string}|null}>, complete: bool}|null, initiatingActor?: array{backendUserUid: int, isAdmin: bool, backendGroupIds: list<int>, serviceAccount: string|null, scopes: list<string>, grants: list<string>, workspaceId: int|null}|null, initiatingRunUuid?: string, maxIterations?: int, estimatedCost?: float, inputCallId?: string, unofferedCallIndexes?: list<int>, storesProposal?: true, proposalRefusal?: string}
+     * @return array{messages: list<array<string, mixed>>, pendingCalls: list<array<string, mixed>>, iterations: int, promptTokens: int, completionTokens: int, allowedToolNames: list<string>|null, options: array<string, mixed>, inputToolName: string|null, inputSchema: array<string, mixed>, callPreviews: list<array{index: int, tool: string, lines: list<string>, failed: bool, refused?: bool, refusedByTool?: bool, plan?: array<string, string>}>, forcedSnippetUids: list<int>, forcedSkillUids: list<int>, staleCallIndexes: list<int>, skillAllowList: array{toolNames: list<string>|null}|null, skillPins: list<array{skill: int, source: int, digest: string}>, invocationHistory: array{entries: list<array{tool: string, outcome: string, target: array{kind: string, identifier: string}|null}>, complete: bool}|null, initiatingActor?: array{backendUserUid: int, isAdmin: bool, backendGroupIds: list<int>, serviceAccount: string|null, scopes: list<string>, grants: list<string>, workspaceId: int|null}|null, initiatingRunUuid?: string, maxIterations?: int, estimatedCost?: float, inputCallId?: string, unofferedCallIndexes?: list<int>, storesProposal?: true, proposalRefusal?: string, proposalLost?: string}
      */
     public function toArray(): array
     {
@@ -216,7 +229,8 @@ final readonly class SuspendedRunState
             + ($this->inputCallId !== '' ? ['inputCallId' => $this->inputCallId] : [])
             + ($this->unofferedCallIndexes !== [] ? ['unofferedCallIndexes' => $this->unofferedCallIndexes] : [])
             + ($this->storesProposal ? ['storesProposal' => true] : [])
-            + ($this->proposalRefusal !== '' ? ['proposalRefusal' => $this->proposalRefusal] : []);
+            + ($this->proposalRefusal !== '' ? ['proposalRefusal' => $this->proposalRefusal] : [])
+            + ($this->proposalLost !== '' ? ['proposalLost' => $this->proposalLost] : []);
     }
 
     /**
@@ -301,6 +315,7 @@ final readonly class SuspendedRunState
             ),
             ($data['storesProposal'] ?? false) === true,
             is_string($data['proposalRefusal'] ?? null) ? $data['proposalRefusal'] : '',
+            is_string($data['proposalLost'] ?? null) ? $data['proposalLost'] : '',
         );
     }
 

@@ -38,7 +38,7 @@ field changes by `update_content_element` and `update_page_metadata` in live cha
 ## Requirements of the second increment: store on waiting, discard on every end
 
 The setting `tools.proposalWorkspace` names the workspace, 0 for none. The settings form
-does not offer it. Until the third increment an approval runs the tool as before.
+does not offer it.
 
 - **R10 Off by default.** Without a named workspace the store is never called and the
   stored state of a waiting run is unchanged.
@@ -53,8 +53,9 @@ does not offer it. Until the third increment an approval runs the tool as before
 - **R13 Every end discards:** refusal, by the user, by a second approver or through the
   decision queue; cancellation; failure; a lost lease; the user writing on; and the
   retention. A run that ends while its proposal is being stored leaves nothing.
-- **R14 Order.** A decision discards first and is then carried out. It stands when
-  discarding fails; the end of the run and `nrllm:agent:reap` try again.
+- **R14 Order.** A refusal, and an approval of a call without a stored proposal, discard
+  first and are then carried out. The decision stands when discarding fails; the next
+  pause, the end of the run and `nrllm:agent:reap` try again.
 - **R15 The reason for no preview** is kept in the state of the waiting run as a code,
   without a text of the proposal.
 - **R16 No announcement.** Storing sends no write event, so no provenance and no AI label.
@@ -64,10 +65,25 @@ does not offer it. Until the third increment an approval runs the tool as before
   gate that throws and an incomplete history store nothing. The store is fenced like any
   write.
 
+## Requirements of the third increment: publish on approval
+
+- **R18 Exactly the stored versions.** An approval of a stored proposal makes its versions
+  live as the run's user and does not run the tool. The gates, the write fence, the audit
+  step, the list of changes and the write event stay as for the tool.
+- **R19 What was shown.** When a live row or a version changed since storing, nothing is
+  published. The card is shown again with the reason: after a live edit with a proposal
+  stored anew, after an edit of a version without one, and that version stays.
+- **R20 All or nothing.** The comparison, the publication and the comparison of every live
+  row with its version share one transaction. A difference, a version left behind or a
+  failure takes everything back, and the answer names the cause without a text of the
+  proposal.
+- **R21 When it cannot be taken back,** because an extension ended the transaction, the
+  answer says that the change is live and differs.
+
 ## Later increments
 
-Publishing on approval; the six conditions before the first caller; the preview address; the link on the card; the setting, the manual and the
-release notes. ADR-327 holds the plan.
+The six conditions before the first caller; the preview address; the link on the card;
+the setting, the manual and the release notes. ADR-327 holds the plan.
 
 ## Not included
 
@@ -91,8 +107,12 @@ release notes. ADR-327 holds the plan.
 | R11 who asks | `ProposalOnWaitTest`: one case per caller, counting calls of the store; one case per reason |
 | R12 one per page | `ProposalOnWaitTest`: replaced, asked again, refused; a colleague's, a decided one, another page and a person's version stay |
 | R13 every end | `ProposalOnWaitTest`: one case per end, reading every versioned table |
-| R14 order | `ProposalOnWaitTest`: the live text when the discard begins; a discard that fails |
+| R14 order | `ProposalOnWaitTest`: the live text when a leftover is discarded; a discard that fails |
 | R15 reason | `ProposalOnWaitTest`: the stored state of each case of R11 |
 | R16 no announcement | `ProposalOnWaitTest`: events after storing and after the approval |
 | R17 the gates | `ProposalOnWaitTest`: one case per gate and per mark of the state, counting calls of the store and governance records; an ended process has no case of its own, its check stands in the same hook as the one of a lost claim; the fence during and after storing |
+| R18 exactly the versions | `ProposalPublisherTest`: a text element, an element with an image, with a translation, with both, and a page, comparing whole live rows and the history; `ProposalOnWaitTest`: by the user, a second approver and the decision queue |
+| R19 what was shown | `ProposalPublisherTest`: a live edit and an edit of the version for each kind of record; `ProposalOnWaitTest`: the card after each |
+| R20 all or nothing | `ProposalPublisherTest`: a hook that changes each kind of record, a file reference, one that throws, three lost rights, no transaction |
+| R21 not taken back | `ProposalPublisherTest`: a hook that commits |
 | Final checks | `make gate`; GitHub matrix |
