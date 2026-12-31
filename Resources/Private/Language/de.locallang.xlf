@@ -6330,6 +6330,82 @@
                 <source>The preview is not shown: you hold no permission on a record it describes.</source>
                 <target>Die Vorschau wird nicht angezeigt: Sie haben keine Berechtigung für einen Datensatz, den sie beschreibt.</target>
             </trans-unit>
+            <trans-unit id="approvalPreview.proposal.link">
+                <source>Open the preview of “%s” with the proposed change (opens in a new window)</source>
+                <target>Vorschau von „%s“ mit der vorgeschlagenen Änderung öffnen (öffnet ein neues Fenster)</target>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.otherHost">
+                <source>The preview opens on %s. Sign in to the TYPO3 backend there first, otherwise it cannot be shown.</source>
+                <target>Die Vorschau öffnet sich unter %s. Melden Sie sich zuerst dort am TYPO3-Backend an, sonst kann sie nicht angezeigt werden.</target>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.changed">
+                <source>The preview is not offered any more because the record or the stored proposal changed. Choose “Approve” to get a new card with the current state. Nothing goes live by that.</source>
+                <target>Die Vorschau wird nicht mehr angeboten, weil sich der Datensatz oder der gespeicherte Vorschlag geändert hat. Wählen Sie „Freigeben“, um eine neue Karte mit dem aktuellen Stand zu bekommen. Dadurch geht nichts live.</target>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.noMember">
+                <source>There is a preview, but only members of the workspace for proposals can open it. Decide with the text on this card, or ask an administrator to add you to the workspace.</source>
+                <target>Es gibt eine Vorschau, aber nur Mitglieder der Arbeitsumgebung für Vorschläge können sie öffnen. Entscheiden Sie anhand des Textes auf dieser Karte, oder bitten Sie die Administration, Sie in die Arbeitsumgebung aufzunehmen.</target>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.noAddress">
+                <source>There is no preview because this page cannot be opened on its own. Decide with the text on this card.</source>
+                <target>Es gibt keine Vorschau, weil sich diese Seite nicht einzeln aufrufen lässt. Entscheiden Sie anhand des Textes auf dieser Karte.</target>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.liveEdited">
+                <source>Somebody edited the live record after the last preview was made. Check the change again, then decide.</source>
+                <target>Jemand hat den Live-Datensatz bearbeitet, nachdem die letzte Vorschau erstellt worden war. Prüfen Sie die Änderung noch einmal und entscheiden Sie dann.</target>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.versionEdited">
+                <source>Somebody edited the stored proposal in the workspace, and the edited version stays there. You decide here only about the change in the text on this card. Check it, then decide.</source>
+                <target>Jemand hat den gespeicherten Vorschlag in der Arbeitsumgebung bearbeitet, und die bearbeitete Fassung bleibt dort. Hier entscheiden Sie nur über die Änderung, die als Text auf dieser Karte steht. Prüfen Sie sie und entscheiden Sie dann.</target>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.notComparable">
+                <source>There is no preview because TYPO3 can no longer compare the stored proposal with the one that was shown. Decide with the text on this card, and tell an administrator, who can remove the old proposal from the workspace.</source>
+                <target>Es gibt keine Vorschau, weil TYPO3 den gespeicherten Vorschlag nicht mehr mit dem gezeigten vergleichen kann. Entscheiden Sie anhand des Textes auf dieser Karte und informieren Sie die Administration, die den alten Vorschlag aus der Arbeitsumgebung entfernen kann.</target>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.replaced">
+                <source>A newer proposal for the same page took the place of this one. Decide the newer one first, then come back to this card.</source>
+                <target>Ein neuerer Vorschlag für dieselbe Seite hat diesen ersetzt. Entscheiden Sie zuerst über den neueren und kommen Sie dann zu dieser Karte zurück.</target>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.noSetup">
+                <source>There is no preview because the workspace for proposals is not set up correctly. Decide with the text on this card, and tell an administrator.</source>
+                <target>Es gibt keine Vorschau, weil die Arbeitsumgebung für Vorschläge nicht richtig eingerichtet ist. Entscheiden Sie anhand des Textes auf dieser Karte und informieren Sie die Administration.</target>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.noRight">
+                <source>There is no preview because the person who started this run may not publish the change from the workspace for proposals. Decide with the text on this card. An administrator can grant the missing right.</source>
+                <target>Es gibt keine Vorschau, weil die Person, die diesen Lauf gestartet hat, die Änderung nicht aus der Arbeitsumgebung für Vorschläge veröffentlichen darf. Entscheiden Sie anhand des Textes auf dieser Karte. Die Administration kann das fehlende Recht vergeben.</target>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.noKind">
+                <source>There is no preview for this kind of change. Decide with the text on this card.</source>
+                <target>Für diese Art von Änderung gibt es keine Vorschau. Entscheiden Sie anhand des Textes auf dieser Karte.</target>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.severalChanges">
+                <source>There is no preview because this run wants to make several changes at once. Decide with the text on this card, or deny and ask for one change at a time.</source>
+                <target>Es gibt keine Vorschau, weil dieser Lauf mehrere Änderungen auf einmal vornehmen will. Entscheiden Sie anhand des Textes auf dieser Karte, oder lehnen Sie ab und bitten Sie um eine Änderung nach der anderen.</target>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.callRefused">
+                <source>There is no preview because this change would be refused at the moment. Deny it, or ask an administrator which permission is missing.</source>
+                <target>Es gibt keine Vorschau, weil diese Änderung im Moment abgelehnt würde. Lehnen Sie sie ab, oder fragen Sie die Administration, welche Berechtigung fehlt.</target>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.noRecord">
+                <source>There is no preview because the record does not exist in live. Deny this change.</source>
+                <target>Es gibt keine Vorschau, weil es den Datensatz in der Live-Arbeitsumgebung nicht gibt. Lehnen Sie diese Änderung ab.</target>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.pageOccupied">
+                <source>There is no preview because another change for this page already waits in the workspace for proposals. Decide that one first, or decide with the text on this card.</source>
+                <target>Es gibt keine Vorschau, weil in der Arbeitsumgebung für Vorschläge schon eine andere Änderung für diese Seite wartet. Entscheiden Sie zuerst über diese, oder entscheiden Sie anhand des Textes auf dieser Karte.</target>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.notStored">
+                <source>There is no preview because TYPO3 could not store this change for it. Decide with the text on this card. If this happens again, tell an administrator.</source>
+                <target>Es gibt keine Vorschau, weil TYPO3 diese Änderung dafür nicht speichern konnte. Entscheiden Sie anhand des Textes auf dieser Karte. Informieren Sie die Administration, wenn das noch einmal vorkommt.</target>
+            </trans-unit>
+            <trans-unit id="proposalPreview.refused.title">
+                <source>This preview cannot be shown</source>
+                <target>Diese Vorschau kann nicht angezeigt werden</target>
+            </trans-unit>
+            <trans-unit id="proposalPreview.refused.text">
+                <source>Sign in to the TYPO3 backend in this browser, then open the preview again from the approval.</source>
+                <target>Melden Sie sich in diesem Browser am TYPO3-Backend an und öffnen Sie die Vorschau dann erneut über die Freigabe.</target>
+            </trans-unit>
             <trans-unit id="approvalPreview.technical.languagePair">
                 <source>language codes %s to %s</source>
                 <target>Sprachcodes %s nach %s</target>

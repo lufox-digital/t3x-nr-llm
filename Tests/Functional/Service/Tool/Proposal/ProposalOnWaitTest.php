@@ -79,6 +79,7 @@ use Netresearch\NrLlm\Service\Tool\Proposal\ProposalDiscard;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalPublisher;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalRows;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalWorkspace;
 use Netresearch\NrLlm\Service\Tool\Proposal\RunProposals;
 use Netresearch\NrLlm\Service\Tool\ToolAvailabilityServiceInterface;
 use Netresearch\NrLlm\Service\Tool\ToolCallPolicyInterface;
@@ -108,6 +109,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
+use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
 use TYPO3\CMS\Core\DataHandling\History\RecordHistoryStore;
 use TYPO3\CMS\Core\Http\ServerRequest;
@@ -1281,7 +1283,7 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
         $effects         = new ToolEffectResolver($registry);
         $policy          = $this->policy();
         $loop            = new ToolLoopService($manager, $registry, $policy, governanceEvents: $governance, eventDispatcher: $events, skillPinCheck: $pins, invocationPolicy: $rules, writeEnvironment: new WorkerWriteEnvironment($this->getService(LanguageServiceFactory::class)), proposals: $this->publisher);
-        $this->proposals = new RunProposals($this->store, $registry, $this->getService(ExtensionConfiguration::class), new NullLogger());
+        $this->proposals = new RunProposals($this->store, $registry, new ProposalWorkspace($this->getService(ExtensionConfiguration::class), new Context()), new NullLogger());
         $executor        = new AgentRunExecutor(
             $loop,
             $this->persister,

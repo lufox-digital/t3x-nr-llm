@@ -14,6 +14,14 @@
                 <f:translate key="LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:runs.previewStale" default="This record, or the proposal stored for it, changed after the preview you approved, so nothing was written. What follows is its current state — please review it again." />
             </div>
         </f:if>
+        <f:for each="{call.proposalNotices}" as="notice">
+            <p class="mt-1 mb-0">{notice}</p>
+        </f:for>
+        <f:if condition="{call.proposalAddress}">
+            <p class="mt-1 mb-0">
+                <a class="btn btn-default" href="{call.proposalAddress}" target="_blank" rel="noopener noreferrer">{call.proposalLinkText}</a>
+            </p>
+        </f:if>
         <f:if condition="{call.previewLines}">
             <div class="mt-1">
                 <strong>

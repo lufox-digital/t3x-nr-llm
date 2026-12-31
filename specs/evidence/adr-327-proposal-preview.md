@@ -252,6 +252,24 @@ caches a visitor had filled.
   page. read: [BackendUserAuthentication.php:1703 at 13.4.42](https://github.com/TYPO3/typo3/blob/v13.4.42/typo3/sysext/core/Classes/Authentication/BackendUserAuthentication.php#L1703),
   [:1790 at 14.3.14](https://github.com/TYPO3/typo3/blob/v14.3.14/typo3/sysext/core/Classes/Authentication/BackendUserAuthentication.php#L1790).
 
+## The finished preview
+
+- measured, 13.4.42 and 14.3.14, Chromium: the answer of the finished preview of a
+  heading with a script, an image that fails with a handler, a form, an image and a frame
+  of the backend and an image on a second host, in a template that prints the heading raw.
+  The browser held a backend session cookie with `SameSite=Strict`.
+  - With the headers as sent: no script and no handler ran, the form was blocked, the
+    second host saw no request, and no request to the backend carried the cookie.
+  - The same answer without `Content-Security-Policy`: the script and the handler ran, the
+    form was sent, all requests to the backend carried the cookie, and the second host was
+    asked for its image with the address of the site as referrer.
+- measured, both versions: for the preview address, a member who works in the workspace
+  and a core preview link, each with empty and with filled caches, a visitor got the same
+  answer before and after. Without the listener for `stdWrap.cache` the test failed on
+  13.4.42.
+- measured, both versions: core switches the page cache off for a workspace. Switching it
+  off once more in the middleware changed no result, so the code does not do it.
+
 ## What stays after a discard
 
 - measured: the version was gone, core reported no error, and `tt_content` was as
