@@ -263,6 +263,10 @@ caches a visitor had filled.
   - The same answer without `Content-Security-Policy`: the script and the handler ran, the
     form was sent, all requests to the backend carried the cookie, and the second host was
     asked for its image with the address of the site as referrer.
+- measured, 13.4.42 and 14.3.14, Chromium: a web font from the site's own host was not
+  used in the preview. The page has the origin `null`, so the browser asks for
+  `Access-Control-Allow-Origin`, and the text appeared in a standard font. Without the
+  policy, and with that header on the font file, the web font was used.
 - measured, both versions: for the preview address, a member who works in the workspace
   and a core preview link, each with empty and with filled caches, a visitor got the same
   answer before and after. Without the listener for `stdWrap.cache` the test failed on

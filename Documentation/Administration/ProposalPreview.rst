@@ -47,9 +47,11 @@ What the preview does not show
 ==============================
 
 The page holds text that a model wrote and nobody has approved. The browser
-therefore runs no script on it and loads nothing from other hosts. Sliders stand
-still, forms do not submit, and web fonts, maps and videos from other hosts are
-missing.
+therefore runs no script on it, loads nothing from other hosts and treats the
+page as one of an unknown site. Sliders stand still, forms do not submit, and
+maps and videos from other hosts are missing. Web fonts are missing too, also
+those of the site itself: the text appears in a standard font. The live page is
+not affected.
 
 .. _administration-proposal-preview-caches:
 

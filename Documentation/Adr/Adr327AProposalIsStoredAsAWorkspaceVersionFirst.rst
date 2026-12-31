@@ -295,9 +295,9 @@ What the preview may load
 **Recommended: no scripts, and nothing from other hosts.** The header is
 ``Content-Security-Policy: sandbox; default-src 'self' 'unsafe-inline' data:``,
 with ``Cache-Control: no-store``. It is set on every frontend response that
-shows the proposal workspace. Cost: sliders stand still, and web fonts and files
-from other hosts are missing. Alternative: a setting with further hosts, added
-when a site needs it.
+shows the proposal workspace. Cost: sliders stand still, files from other hosts
+are missing, and so are web fonts, also those of the site itself (measured).
+Alternative: a setting with further hosts, added when a site needs it.
 
 Who opens the preview
 ---------------------
