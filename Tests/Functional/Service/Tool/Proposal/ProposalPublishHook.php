@@ -13,17 +13,26 @@ use Closure;
 use TYPO3\CMS\Core\DataHandling\DataHandler;
 
 /**
- * An extension of the installation that acts when a version is published.
+ * An extension of the installation that acts when a version is staged or
+ * published.
  */
 final class ProposalPublishHook
 {
     /** @var (Closure(string, int): void)|null */
     public static ?Closure $published = null;
 
+    /** @var (Closure(): void)|null */
+    public static ?Closure $staged = null;
+
     public function processCmdmap_postProcess(string $command, string $table, int|string $id, mixed $value, DataHandler $dataHandler): void
     {
-        if (self::$published instanceof Closure && $command === 'version' && is_array($value) && ($value['action'] ?? '') === 'swap') {
+        $action = $command === 'version' && is_array($value) ? ($value['action'] ?? '') : '';
+        if (self::$published instanceof Closure && $action === 'swap') {
             (self::$published)($table, (int) $id);
+        }
+
+        if (self::$staged instanceof Closure && $action === 'setStage') {
+            (self::$staged)();
         }
     }
 }

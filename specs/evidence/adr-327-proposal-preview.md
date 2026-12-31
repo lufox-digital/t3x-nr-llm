@@ -328,6 +328,24 @@ one record. This way is rejected, for the first result below.
   [DefaultConfiguration.php:1493 at 13.4.42](https://github.com/TYPO3/typo3/blob/v13.4.42/typo3/sysext/core/Configuration/DefaultConfiguration.php#L1493), [:1732 at 14.3.12](https://github.com/TYPO3/typo3/blob/v14.3.12/typo3/sysext/core/Configuration/DefaultConfiguration.php#L1732), and the frontend's own content security policy is
   off by default [DefaultConfiguration.php:92 at 13.4.42](https://github.com/TYPO3/typo3/blob/v13.4.42/typo3/sysext/core/Configuration/DefaultConfiguration.php#L92), [:111 at 14.3.12](https://github.com/TYPO3/typo3/blob/v14.3.12/typo3/sysext/core/Configuration/DefaultConfiguration.php#L111).
 
+## Publishing: locks and an early end of the transaction
+
+- read: Doctrine DBAL 4.4.5 offers `QueryBuilder::forUpdate()`. It appends `FOR UPDATE` on
+  MySQL, MariaDB and PostgreSQL and refuses on SQLite. TYPO3's own query builder has no
+  such method in 13.4.42 and 14.3.14; its inner builder is marked internal. The publisher
+  appends the clause itself, as three other classes of this extension do.
+- measured with MariaDB 10.11.20, MySQL 8.4.13 and PostgreSQL 17.11 on TYPO3 14.3.14: while
+  the publication is between its comparison and its first write, a second connection
+  cannot change the run, a version or a live row. Without the lock it can, on all three.
+- measured on SQLite: the second connection is refused with and without the clause,
+  because the transaction has already written its marker row.
+- measured: an extension that edits a row while the user is resolved or after the stage
+  is set is found, and nothing is published. An edit of a live file reference that an
+  extension makes at the start of core's own publication is not found.
+- measured, on all four databases: a commit that fails with the changes stored, with the
+  changes gone, and with rows that cannot be read; a commit of an extension before, between
+  and after the versions. The lost transaction was played with `COMMIT` and `ROLLBACK`.
+
 ## Conditions found for the rejected way, checked against storing
 
 | Condition | Applies to storing | Answer |
@@ -338,7 +356,7 @@ one record. This way is rejected, for the first result below.
 | Limit where the page may load from | Yes | `default-src 'self'` beside `sandbox` |
 | Digest without `SYS_LASTCHANGED`, compared inside the transaction | Yes, for the live row (measured) | Taken over |
 | Read back the whole row | Yes (measured) | Taken over |
-| Rollback on MySQL and MariaDB | Yes, can fail there (read) | Reported as live and different; named as not stopped |
+| Rollback on MySQL and MariaDB | Yes, can fail there (read) | Reported from what the rows say; named as not stopped |
 | Cards that already wait, partial writes, mapped tables | Cards: empty column. Partial writes and mapped tables: yes | Today's path in all three |
 | Decision with the ticket's text in view | Decided for storing | None needed |
 

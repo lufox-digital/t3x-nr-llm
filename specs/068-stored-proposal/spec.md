@@ -76,9 +76,13 @@ does not offer it.
 - **R20 All or nothing.** The comparison, the publication and the comparison of every live
   row with its version share one transaction. A difference, a version left behind or a
   failure takes everything back, and the answer names the cause without a text of the
-  proposal.
-- **R21 When it cannot be taken back,** because an extension ended the transaction, the
-  answer says that the change is live and differs.
+  proposal. The run, the versions and the live rows are read once and locked until the
+  transaction ends; the rows that were compared are the ones the result is held against.
+- **R21 When it cannot be taken back,** because an extension ended the transaction or the
+  commit failed, the rows decide the answer. Nothing was published only when every version
+  waits and every live row is as compared. Otherwise the change is reported as live, at
+  least in part, with a partial write. Rows that cannot be read are reported as unknown,
+  without a statement about the write.
 
 ## Later increments
 
@@ -113,6 +117,6 @@ the setting, the manual and the release notes. ADR-327 holds the plan.
 | R17 the gates | `ProposalOnWaitTest`: one case per gate and per mark of the state, counting calls of the store and governance records; an ended process has no case of its own, its check stands in the same hook as the one of a lost claim; the fence during and after storing |
 | R18 exactly the versions | `ProposalPublisherTest`: a text element, an element with an image, with a translation, with both, and a page, comparing whole live rows and the history; `ProposalOnWaitTest`: by the user, a second approver and the decision queue |
 | R19 what was shown | `ProposalPublisherTest`: a live edit and an edit of the version for each kind of record; `ProposalOnWaitTest`: the card after each |
-| R20 all or nothing | `ProposalPublisherTest`: a hook that changes each kind of record, a file reference, one that throws, three lost rights, no transaction |
-| R21 not taken back | `ProposalPublisherTest`: a hook that commits |
+| R20 all or nothing | `ProposalPublisherTest`: a hook that changes each kind of record, a file reference, one that throws, three lost rights, no transaction; an edit of each row after the comparison, from the same request and from a second connection |
+| R21 not taken back | `ProposalPublisherTest`: a hook that commits before, between and after the versions; a commit that fails with the changes stored, gone and unreadable |
 | Final checks | `make gate`; GitHub matrix |

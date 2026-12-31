@@ -35,6 +35,8 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
  * Publishing writes the whole version over the live row. So one transaction
  * holds the comparison with what was shown, the publication and the comparison
  * of every live row with its version, and any difference takes all of it back.
+ * The rows that were compared are the ones the result is held against, and
+ * they stay locked until the transaction ends.
  * No answer and no log entry holds a text of the proposal.
  *
  * @internal not part of the @api surface; may change without notice (ADR-127)
@@ -63,7 +65,7 @@ final readonly class ProposalPublisher implements ProposalPublisherInterface
     {
         $proposal = $this->proposalOf($runUid)[1];
 
-        return $proposal instanceof StoredProposal ? $this->changed($proposal) : ProposalRefusal::REPLACED;
+        return $this->changed($proposal, ...$this->rowsOf($proposal));
     }
 
     public function publish(int $runUid, ToolCall $call): ToolResult
@@ -75,51 +77,51 @@ final readonly class ProposalPublisher implements ProposalPublisherInterface
         }
 
         ToolChangeCollector::arm();
+        $begun = null;
 
         try {
-            $outcome = $this->publishInside($runUid);
-            if (is_array($outcome)) {
-                [$proposal, $changed] = $outcome;
+            [$owner, $proposal] = $this->proposalOf($runUid, true);
+            [$versions, $live]  = $this->rowsOf($proposal, true);
+            $cause              = $this->changed($proposal, $versions, $live);
+            if ($proposal instanceof StoredProposal && !$cause instanceof ProposalRefusal) {
+                $begun   = $proposal;
+                $outcome = $this->publishInside($owner, $proposal, $versions, $live);
+            } else {
+                $outcome = $this->named($cause);
+            }
+
+            if ($proposal instanceof StoredProposal && is_array($outcome)) {
                 $this->connectionPool->getConnectionForTable(self::RUNS)->update(self::RUNS, ['proposal' => ''], ['uid' => $runUid]);
                 $transaction->commit();
                 ToolChangeCollector::take(new RecordReference($proposal->table, $proposal->uid));
                 $this->proposals->flush($proposal, $transaction->deferred());
 
                 return ToolResult::text(sprintf('Published the approved change of %s [%d]: %s.', $proposal->table, $proposal->uid, implode(', ', $this->columnsOf($call))))
-                    ->withWriteTarget(new RecordReference($proposal->table, $proposal->uid), WrittenText::kindOf($proposal->table, $changed), WriteCompleteness::COMPLETE);
+                    ->withWriteTarget(new RecordReference($proposal->table, $proposal->uid), WrittenText::kindOf($proposal->table, $outcome), WriteCompleteness::COMPLETE);
             }
         } catch (Throwable $failure) {
             $this->logger->error('Publishing a proposal failed.', ['run' => $runUid, 'exceptionClass' => $failure::class]);
             $outcome = 'publishing failed';
         }
 
-        return $this->takeBack($runUid, $transaction, $outcome);
+        return $this->takeBack($runUid, $transaction, $begun, is_string($outcome) ? $outcome : 'publishing failed');
     }
 
     /**
-     * @return array{StoredProposal, list<string>}|string the proposal and the columns of its record that changed, or why nothing may stay
+     * @param list<array<string, mixed>> $wanted the rows of the versions, as they were compared
+     * @param list<array<string, mixed>> $before the live rows under them, as they were compared
+     *
+     * @return list<string>|string the columns of the record that changed, or why nothing may stay
      */
-    private function publishInside(int $runUid): array|string
+    private function publishInside(int $owner, StoredProposal $proposal, array $wanted, array $before): array|string
     {
-        [$owner, $proposal] = $this->proposalOf($runUid);
-        $cause              = $proposal instanceof StoredProposal ? $this->changed($proposal) : ProposalRefusal::REPLACED;
-        if (!$proposal instanceof StoredProposal || $cause instanceof ProposalRefusal) {
-            return match ($cause) {
-                ProposalRefusal::LIVE_CHANGED => 'the live record changed since the approval',
-                ProposalRefusal::REPLACED     => 'the stored proposal was replaced',
-                default                       => 'the stored version changed since the approval',
-            };
-        }
-
         $user = $this->users->resolve(AiActorContext::backendUser($owner, workspaceId: $proposal->workspace));
         if (!$user instanceof BackendUserAuthentication) {
             return 'TYPO3 refused to publish it for the user of this run';
         }
 
         [$table, $version, $live] = $proposal->versions[0];
-        $before                   = $this->rowsUnder($proposal->versions, 2);
-        $wanted                   = $this->rowsUnder($proposal->versions, 1);
-        $this->environment->around($user, function () use ($table, $version, $live, $user): void {
+        $cause                    = $this->environment->around($user, function () use ($proposal, $table, $version, $live, $user): ?ProposalRefusal {
             // The version is gone once it is live, so its stage is no change
             // the run lists.
             ToolChangeCollector::arm();
@@ -129,15 +131,25 @@ final readonly class ProposalPublisher implements ProposalPublisherInterface
                 ToolChangeCollector::take(null, false);
             }
 
-            // The file references of the record go live with it.
-            $this->command([$table => [$live => ['version' => ['action' => 'swap', 'swapWith' => $version]]]], $user);
+            // The rows are locked, but an extension in this process may have
+            // edited them while the user was resolved or the stage was set.
+            $cause = $this->changed($proposal, ...$this->rowsOf($proposal));
+            if (!$cause instanceof ProposalRefusal) {
+                // The file references of the record go live with it.
+                $this->command([$table => [$live => ['version' => ['action' => 'swap', 'swapWith' => $version]]]], $user);
+            }
+
+            return $cause;
         });
+        if ($cause instanceof ProposalRefusal) {
+            return $this->named($cause);
+        }
 
         if ($this->proposals->stillThere($proposal) !== []) {
             return 'TYPO3 refused to publish it for the user of this run';
         }
 
-        $after   = $this->rowsUnder($proposal->versions, 2);
+        $after   = $this->proposals->under($proposal->versions, 2);
         $differs = [];
         foreach ($wanted as $position => $row) {
             // A published reference points at the live record, as before.
@@ -146,37 +158,61 @@ final readonly class ProposalPublisher implements ProposalPublisherInterface
         }
 
         return $differs === []
-            ? [$proposal, $this->columnsThatDiffer($before[0], $after[0])]
+            ? $this->columnsThatDiffer($before[0], $after[0])
             : sprintf('what became live differs from the approved change in %s, for example because of an extension', implode(', ', array_unique($differs)));
     }
 
     /**
-     * What publishing did is undone. On MySQL and MariaDB an extension can end
-     * the transaction; then the change is live, and the answer says so.
+     * What publishing did is undone. An extension or the database can end the
+     * transaction before; then the rows say what happened, never the
+     * transaction.
+     *
+     * @param StoredProposal|null $begun null as long as nothing was written
      */
-    private function takeBack(int $runUid, AssignmentScopeTransaction $transaction, string $cause): ToolResult
+    private function takeBack(int $runUid, AssignmentScopeTransaction $transaction, ?StoredProposal $begun, string $cause): ToolResult
     {
-        try {
-            if (!$transaction->isEnded()) {
+        $takenBack = false;
+        if (!$transaction->isEnded()) {
+            try {
                 $transaction->rollBack();
-            }
-        } catch (Throwable $failure) {
-            $this->logger->error('A published proposal could not be taken back.', ['run' => $runUid, 'exceptionClass' => $failure::class]);
-            $proposal = $this->proposalOf($runUid)[1];
-            if ($proposal instanceof StoredProposal && $this->proposals->stillThere($proposal) === []) {
-                $target = new RecordReference($proposal->table, $proposal->uid);
-                ToolChangeCollector::take($target);
-                $this->proposals->flush($proposal);
-
-                return ToolResult::text(sprintf('The change of %s is live and differs from what was approved, and TYPO3 could not take it back: %s. Tell the user to check the record.', $target, $cause))
-                    ->withWriteTarget($target, WrittenText::kindOf($proposal->table, []), WriteCompleteness::PARTIAL);
+                $takenBack = true;
+            } catch (Throwable $failure) {
+                $this->logger->error('A published proposal could not be taken back.', ['run' => $runUid, 'exceptionClass' => $failure::class]);
             }
         }
 
-        // What was taken back is no change of this call.
-        ToolChangeCollector::take(null, false);
+        $isLive = $takenBack || !$begun instanceof StoredProposal ? false : $this->isLive($begun);
+        if (!$begun instanceof StoredProposal || $isLive === false) {
+            // What was taken back is no change of this call.
+            ToolChangeCollector::take(null, false);
 
-        return $this->nothing($cause);
+            return $this->nothing($cause);
+        }
+
+        $target = new RecordReference($begun->table, $begun->uid);
+        ToolChangeCollector::take($target);
+        $this->proposals->flush($begun, $transaction->deferred());
+
+        // Without a completeness the record counts as one to check.
+        return $isLive === true
+            ? ToolResult::text(sprintf('The change of %s is live, at least in part, or its record changed otherwise: %s. TYPO3 could not take it back, so what is live may differ from what was approved. Tell the user to check the record.', $target, $cause))
+                ->withWriteTarget($target, WrittenText::kindOf($begun->table, []), WriteCompleteness::PARTIAL)
+            : ToolResult::text(sprintf('It is unknown whether the change of %s is live: %s, and the record could not be read afterwards. Tell the user to check the record.', $target, $cause))
+                ->withWriteTarget($target, WrittenText::kindOf($begun->table, []));
+    }
+
+    /**
+     * False when every version still waits and every live row is as it was
+     * compared; null when that cannot be read.
+     */
+    private function isLive(StoredProposal $proposal): ?bool
+    {
+        try {
+            return count($this->proposals->stillThere($proposal)) !== count($proposal->versions)
+                || $this->proposals->liveDigest($proposal->versions) !== $proposal->liveDigest;
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     private function nothing(string $cause): ToolResult
@@ -184,26 +220,53 @@ final readonly class ProposalPublisher implements ProposalPublisherInterface
         return ToolResult::error(sprintf('Error: nothing was published and the live record is as it was, because %s.', $cause));
     }
 
-    private function changed(StoredProposal $proposal): ?ProposalRefusal
+    /**
+     * @param list<array<string, mixed>> $versions
+     * @param list<array<string, mixed>> $live
+     */
+    private function changed(?StoredProposal $proposal, array $versions, array $live): ?ProposalRefusal
     {
-        $versions = $this->proposals->stillThere($proposal);
-        if ($versions === [] || count($versions) !== count($proposal->versions)
-            || array_filter($versions, fn (array $version): bool => $this->proposals->digest($version[0], $version[1]) !== $version[3]) !== []) {
-            return ProposalRefusal::VERSION_CHANGED;
+        // Without versions it is the note of a store that was cut off.
+        if (!$proposal instanceof StoredProposal || $proposal->versions === []) {
+            return ProposalRefusal::REPLACED;
         }
 
-        return $this->proposals->liveDigest($versions) === $proposal->liveDigest ? null : ProposalRefusal::LIVE_CHANGED;
+        foreach ($proposal->versions as $position => [$table, , , $digest]) {
+            if ($this->proposals->digestOf($table, $versions[$position]) !== $digest) {
+                return ProposalRefusal::VERSION_CHANGED;
+            }
+        }
+
+        return $this->proposals->liveDigest($proposal->versions, $live) === $proposal->liveDigest ? null : ProposalRefusal::LIVE_CHANGED;
+    }
+
+    private function named(?ProposalRefusal $cause): string
+    {
+        return match ($cause) {
+            ProposalRefusal::LIVE_CHANGED => 'the live record changed since the approval',
+            ProposalRefusal::REPLACED     => 'the stored proposal was replaced',
+            default                       => 'the stored version changed since the approval',
+        };
     }
 
     /**
      * @return array{int, ?StoredProposal} the run's user and its proposal
      */
-    private function proposalOf(int $runUid): array
+    private function proposalOf(int $runUid, bool $lock = false): array
     {
-        $connection = $this->connectionPool->getConnectionForTable(self::RUNS);
-        $run        = ProposalStore::hasColumn($connection) ? $connection->select(['be_user', 'proposal'], self::RUNS, ['uid' => $runUid])->fetchAssociative() : false;
+        $run = $this->proposals->rows(self::RUNS, [$runUid], $lock)[$runUid] ?? [];
 
-        return is_array($run) ? [self::toInt($run['be_user'] ?? 0), StoredProposal::fromJson(self::toStr($run['proposal'] ?? ''))] : [0, null];
+        return [self::toInt($run['be_user'] ?? 0), StoredProposal::fromJson(self::toStr($run['proposal'] ?? ''))];
+    }
+
+    /**
+     * @return array{list<array<string, mixed>>, list<array<string, mixed>>} the rows of the versions and the live rows under them
+     */
+    private function rowsOf(?StoredProposal $proposal, bool $lock = false): array
+    {
+        $versions = $proposal instanceof StoredProposal ? $proposal->versions : [];
+
+        return [$this->proposals->under($versions, 1, $lock), $this->proposals->under($versions, 2, $lock)];
     }
 
     /**
@@ -214,22 +277,6 @@ final readonly class ProposalPublisher implements ProposalPublisherInterface
         $dataHandler = GeneralUtility::makeInstance(ToolDataHandler::class);
         $dataHandler->start([], $commands, $user);
         $dataHandler->process_cmdmap();
-    }
-
-    /**
-     * The rows of the versions, or of the live rows under them, in their order.
-     *
-     * @param list<array{string, int, int, string}> $versions
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function rowsUnder(array $versions, int $position): array
-    {
-        return array_map(function (array $version) use ($position): array {
-            $uid = $position === 1 ? $version[1] : $version[2];
-
-            return $this->proposals->rows($version[0], [$uid])[$uid] ?? [];
-        }, $versions);
     }
 
     /**

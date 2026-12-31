@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace Netresearch\NrLlm\Service\Tool\Proposal;
 
 use Closure;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Netresearch\NrLlm\Domain\ValueObject\StoredProposal;
 use Netresearch\NrLlm\Service\KeyedDigest;
 use Netresearch\NrLlm\Utility\SafeCastTrait;
@@ -101,12 +102,19 @@ final readonly class ProposalRows
         }));
     }
 
-    /**
-     * The keyed digest of a whole row, so any edit of it shows.
-     */
     public function digest(string $table, int $uid): ?string
     {
-        return KeyedDigest::of(self::DIGEST, [$table, array_diff_key($this->rows($table, [$uid])[$uid] ?? [], array_flip(self::NOT_COMPARED))]);
+        return $this->digestOf($table, $this->rows($table, [$uid])[$uid] ?? []);
+    }
+
+    /**
+     * The keyed digest of a whole row, so any edit of it shows.
+     *
+     * @param array<string, mixed> $row
+     */
+    public function digestOf(string $table, array $row): ?string
+    {
+        return KeyedDigest::of(self::DIGEST, [$table, array_diff_key($row, array_flip(self::NOT_COMPARED))]);
     }
 
     /**
@@ -114,25 +122,48 @@ final readonly class ProposalRows
      * encryption key, because nothing could be compared then.
      *
      * @param list<array{0: string, 1: int, 2: int, 3?: string}> $versions
+     * @param list<array<string, mixed>>|null                    $live     the live rows, when they are read already
      */
-    public function liveDigest(array $versions): ?string
+    public function liveDigest(array $versions, ?array $live = null): ?string
     {
-        return KeyedDigest::of(self::DIGEST, array_map(fn (array $version): ?string => $this->digest($version[0], $version[2]), $versions));
+        $live ??= $this->under($versions, 2);
+
+        return KeyedDigest::of(self::DIGEST, array_map(fn (array $version, array $row): ?string => $this->digestOf($version[0], $row), $versions, $live));
+    }
+
+    /**
+     * The rows of the versions (position 1), or of the live rows under them
+     * (position 2), in their order.
+     *
+     * @param list<array{0: string, 1: int, 2: int, 3?: string}> $versions
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function under(array $versions, int $position, bool $lock = false): array
+    {
+        return array_map(function (array $version) use ($position, $lock): array {
+            $uid = $position === 1 ? $version[1] : $version[2];
+
+            return $this->rows($version[0], [$uid], $lock)[$uid] ?? [];
+        }, $versions);
     }
 
     /**
      * @param list<int> $uids
+     * @param bool      $lock nobody else changes the rows before the transaction ends. SQLite has no row locks and needs none: only one connection writes at a time
      *
      * @return array<int, array<string, mixed>>
      */
-    public function rows(string $table, array $uids): array
+    public function rows(string $table, array $uids, bool $lock = false): array
     {
-        $query = $this->connectionPool->getQueryBuilderForTable($table);
+        $connection = $this->connectionPool->getConnectionForTable($table);
+        $query      = $this->connectionPool->getQueryBuilderForTable($table);
         $query->getRestrictions()->removeAll();
         $query->select('*')->from($table)->where($query->expr()->in('uid', $query->createNamedParameter($uids, Connection::PARAM_INT_ARRAY)));
 
-        $rows = [];
-        foreach ($query->executeQuery()->fetchAllAssociative() as $row) {
+        $rows    = [];
+        $locking = $lock && !$connection->getDatabasePlatform() instanceof SQLitePlatform ? ' FOR UPDATE' : '';
+        foreach ($connection->executeQuery($query->getSQL() . $locking, $query->getParameters(), $query->getParameterTypes())->fetchAllAssociative() as $row) {
             $rows[self::toInt($row['uid'] ?? 0)] = $row;
         }
 
