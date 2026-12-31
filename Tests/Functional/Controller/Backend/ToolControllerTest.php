@@ -128,18 +128,21 @@ final class ToolControllerTest extends AbstractFunctionalTestCase
     }
 
     /**
-     * A wrong value of the setting is told here, not only on a card (ADR-327).
+     * A wrong value of the setting is told here, not only on a card (ADR-327). A
+     * title and a value that hold markup are text.
      */
     #[Test]
     #[TestWith([1, 'callout-success', 'waits in the workspace “Proposals”'])]
     #[TestWith([99, 'callout-warning', 'no workspace has the number 99'])]
     #[TestWith([0, null, ''])]
-    public function listActionSaysWhetherTheWorkspaceForProposalsWorks(int $workspace, ?string $severity, string $sentence): void
+    #[TestWith([1, 'callout-success', 'waits in the workspace “&lt;b&gt;x&lt;/b&gt; &amp; y”', '<b>x</b> & y'])]
+    #[TestWith(['<b>x</b> & y', 'callout-warning', 'holds “&lt;b&gt;x&lt;/b&gt; &amp; y”'])]
+    public function listActionSaysWhetherTheWorkspaceForProposalsWorks(int|string $workspace, ?string $severity, string $sentence, string $title = 'Proposals'): void
     {
         $this->importFixture('BeUsers.csv');
         $backendUser     = $this->setUpBackendUser(1);
         $GLOBALS['LANG'] = $this->get(LanguageServiceFactory::class)->createFromUserPreferences($backendUser);
-        $this->toolConnectionPool()->getConnectionForTable('sys_workspace')->insert('sys_workspace', ['uid' => 1, 'title' => 'Proposals', 'members' => 'be_users_2', 'publish_access' => 1]);
+        $this->toolConnectionPool()->getConnectionForTable('sys_workspace')->insert('sys_workspace', ['uid' => 1, 'title' => $title, 'members' => 'be_users_2', 'publish_access' => 1]);
         $this->getService(ExtensionConfiguration::class)->set('nr_llm', ['tools' => ['proposalWorkspace' => $workspace]]);
 
         // From the container, so the check is wired.
