@@ -1614,6 +1614,22 @@
                 <source>%s consecutive failures</source>
                 <target>%s Fehler in Folge</target>
             </trans-unit>
+            <trans-unit id="analytics.health.limit.credit">
+                <source>Credit used up</source>
+                <target>Guthaben aufgebraucht</target>
+            </trans-unit>
+            <trans-unit id="analytics.health.limit.credit.todo">
+                <source>The last call was refused. Top up the account or raise the spending limit at the provider. Configurations: %s</source>
+                <target>Der letzte Aufruf wurde abgelehnt. Laden Sie das Konto beim Anbieter auf oder erhöhen Sie dort das Ausgabenlimit. Konfigurationen: %s</target>
+            </trans-unit>
+            <trans-unit id="analytics.health.limit.rate">
+                <source>Too many requests</source>
+                <target>Zu viele Anfragen</target>
+            </trans-unit>
+            <trans-unit id="analytics.health.limit.rate.todo">
+                <source>The last call was refused. It works again after a while. If it happens often, ask the provider for a higher limit. Configurations: %s</source>
+                <target>Der letzte Aufruf wurde abgelehnt. Nach einer Weile geht es wieder. Kommt das oft vor, bitten Sie den Anbieter um ein höheres Limit. Konfigurationen: %s</target>
+            </trans-unit>
             <trans-unit id="analytics.health.circuit.offShort">
                 <source>not evaluated</source>
                 <target>nicht ausgewertet</target>
@@ -3962,6 +3978,10 @@
             <trans-unit id="error.provider.toggleFailed">
                 <source>Failed to toggle provider status. See system log for details.</source>
                 <target>Provider-Status konnte nicht umgeschaltet werden. Siehe Systemprotokoll für Details.</target>
+            </trans-unit>
+            <trans-unit id="error.provider.creditExhausted">
+                <source>The credit for the AI service is used up, or a spending limit is reached. An administrator has to act.</source>
+                <target>Das Guthaben für den KI-Dienst ist aufgebraucht, oder ein Ausgabenlimit ist erreicht. Bitte wenden Sie sich an die Administration.</target>
             </trans-unit>
             <trans-unit id="error.provider.testUpstreamError">
                 <source>Upstream LLM provider returned an error during connection test.</source>

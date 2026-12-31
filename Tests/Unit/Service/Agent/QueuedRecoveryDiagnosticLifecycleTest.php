@@ -16,6 +16,8 @@ use Netresearch\NrLlm\Domain\Enum\PrivacyLevel;
 use Netresearch\NrLlm\Domain\ValueObject\AgentRun;
 use Netresearch\NrLlm\Domain\ValueObject\RunStep;
 use Netresearch\NrLlm\Provider\Exception\ProviderConnectionException;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
+use Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException;
 use Netresearch\NrLlm\Service\Agent\AgentRunResult;
 use Netresearch\NrLlm\Service\Agent\Queue\AgentRunQueuedMessage;
 use Netresearch\NrLlm\Service\Agent\QueuedRunFailureRecovery;
@@ -38,6 +40,42 @@ use Throwable;
 #[CoversClass(QueuedRunFailureRecovery::class)]
 final class QueuedRecoveryDiagnosticLifecycleTest extends AbstractUnitTestCase
 {
+    /**
+     * Too many requests are tried again after the time the provider names, within
+     * the bounds of the queue. Used-up credit is not (ADR-339).
+     */
+    #[Test]
+    #[DataProvider('limitsOfAProvider')]
+    public function aLimitDecidesWhetherAndWhenTheRunIsTriedAgain(ProviderRateLimitException $refusal, ?int $delay): void
+    {
+        $repository             = new RecordingAgentRunRepository();
+        $repository->findResult = $this->storedRun(0, '');
+        $delays                 = [];
+        $bus                    = self::createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(static function (object $message, array $stamps = []) use (&$delays): Envelope {
+            $delays[] = $stamps[0] instanceof DelayStamp ? $stamps[0]->getDelay() : null;
+
+            return new Envelope($message);
+        });
+
+        $result = (new QueuedRunFailureRecovery($this->persister($repository, null), null, $bus))->recover(new AgentRunHandle(7, 'lifecycle-run'), 'lifecycle-run', 'owned-worker', $refusal, []);
+
+        self::assertSame($delay === null ? AgentRunOutcome::FAILED : AgentRunOutcome::REQUEUED, $result->outcome);
+        self::assertSame($delay === null ? [] : [$delay], $delays);
+    }
+
+    /**
+     * @return iterable<string, array{ProviderRateLimitException, ?int}>
+     */
+    public static function limitsOfAProvider(): iterable
+    {
+        yield 'used-up credit' => [new ProviderCreditExhaustedException(429), null];
+        yield 'no time named' => [new ProviderRateLimitException('slow down', 429), 30_000];
+        yield 'a shorter time than the backoff' => [new ProviderRateLimitException('slow down', 429, retryAfter: 5), 30_000];
+        yield 'a longer time' => [new ProviderRateLimitException('slow down', 429, retryAfter: 120), 120_000];
+        yield 'a time over the limit of the queue' => [new ProviderRateLimitException('slow down', 429, retryAfter: 86_400), 600_000];
+    }
+
     #[Test]
     #[DataProvider('recoveryCases')]
     public function recoveryPreservesRetryDecisionOriginalFailureAndDispatch(

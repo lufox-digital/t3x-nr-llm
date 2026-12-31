@@ -64,6 +64,7 @@ final class LlmModuleController extends ActionController
     use DefensiveLocalizationTrait;
     use ModuleChromeTrait;
     use RequiresBackendAdminTrait;
+    use UsedUpCreditTrait;
 
     /** How far back the routed-call readout looks (ADR-156). */
     private const ROUTED_CALL_WINDOW_DAYS = 7;
@@ -299,7 +300,7 @@ final class LlmModuleController extends ActionController
             $this->logger->warning('LlmModule test: provider error', ['exception' => $e]);
             $result = new JsonResponse([
                 'success' => false,
-                'error'   => 'LLM provider error during test. See system log for details.',
+                'error'   => $this->describeProviderFailure($e, 'LLM provider error during test. See system log for details.'),
             ], 502);
         } catch (Throwable $e) {
             $this->logger->error('LlmModule test: unexpected error', ['exception' => $e]);

@@ -22,6 +22,7 @@ use Netresearch\NrLlm\Exception\LogicException;
 use Netresearch\NrLlm\Provider\Middleware\MiddlewarePipeline;
 use Netresearch\NrLlm\Provider\Middleware\ProviderCallContext;
 use Netresearch\NrLlm\Provider\Middleware\TelemetryMiddleware;
+use Netresearch\NrLlm\Provider\UsedUpCredit;
 use Netresearch\NrLlm\Service\BudgetServiceInterface;
 use Netresearch\NrLlm\Service\CallMetadataFactory;
 use Netresearch\NrLlm\Service\Guardrail\InputGuardrailScreener;
@@ -890,14 +891,7 @@ abstract class AbstractSpecializedService
             // it is masked once here, before the log line and the exception
             // message built from it, and whatever a subclass's
             // decodeErrorMessage() returned.
-            $errorMessage = $this->redactSecretShapes($this->decodeErrorMessage($responseBody));
-
-            $this->logger->error(sprintf('%s API error', $this->getProviderLabel()), [
-                'status_code' => $statusCode,
-                'error'       => $errorMessage,
-            ]);
-
-            throw $this->mapErrorStatus($statusCode, $errorMessage);
+            throw $this->refusal($statusCode, $responseBody, $this->redactSecretShapes($this->decodeErrorMessage($responseBody)));
         } catch (SpecializedServiceException $e) {
             // Any already-typed failure (config, rate limit, unavailable) passes
             // through unchanged — re-wrapping a 429 as a connection error below
@@ -920,6 +914,32 @@ abstract class AbstractSpecializedService
                 $e,
             );
         }
+    }
+
+    /**
+     * The failure that a non-2xx answer stands for, logged once. A limit is named
+     * by the code of its reason, without the text of the provider (ADR-339).
+     *
+     * @param string|null $label the name of the service in the log, when it is not the provider label
+     */
+    protected function refusal(int $statusCode, string $responseBody, string $errorMessage, ?string $label = null): Throwable
+    {
+        $failure = UsedUpCredit::isMeant($this->getServiceProvider(), $statusCode, $responseBody)
+            ? $this->creditExhausted($statusCode)
+            : $this->mapErrorStatus($statusCode, $errorMessage);
+        $reason = $failure instanceof SpecializedServiceException ? $failure->reason() : '';
+
+        $this->logger->error(
+            sprintf('%s API error', $label ?? $this->getProviderLabel()) . ($reason !== '' ? ': ' . $reason : ''),
+            ['status_code' => $statusCode] + ($reason !== '' ? ['reason' => $reason] : ['error' => $errorMessage]),
+        );
+
+        return $failure;
+    }
+
+    protected function creditExhausted(int $statusCode): SpecializedServiceException
+    {
+        return ServiceQuotaExceededException::creditExhausted($this->getServiceDomain(), $this->getServiceProvider(), $statusCode);
     }
 
     /**

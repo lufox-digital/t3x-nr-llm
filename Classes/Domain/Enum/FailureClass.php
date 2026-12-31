@@ -9,6 +9,9 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Domain\Enum;
 
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
+use Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException;
+
 /**
  * How an AI provider call failed, in terms the retry and circuit-breaker logic
  * can act on (ADR-095).
@@ -30,6 +33,12 @@ enum FailureClass: string
      * HTTP 429 — throttled; a different provider may not be.
      */
     case RATE_LIMIT = 'rateLimit';
+
+    /**
+     * The credit of the account is used up, or a spending limit is reached
+     * (ADR-339). Waiting cannot help, another provider can.
+     */
+    case CREDIT_EXHAUSTED = 'creditExhausted';
 
     /**
      * HTTP 401/403 — bad or missing credentials. Retrying the same call cannot help.
@@ -63,16 +72,37 @@ enum FailureClass: string
 
     /**
      * Whether re-running the call — against a fallback provider — could
-     * plausibly succeed. A throttled, unreachable or 5xx-ing provider may have a
-     * healthy sibling; an open circuit is exactly the signal to route onward.
+     * plausibly succeed. A throttled, unreachable or 5xx-ing provider, or one
+     * whose credit is used up, may have a healthy sibling; an open circuit is exactly the signal to route onward.
      * A bad credential, a malformed request or a misconfiguration will fail the
      * same way everywhere.
      */
     public function isRetryable(): bool
     {
         return match ($this) {
-            self::CONNECTION, self::RATE_LIMIT, self::SERVER_ERROR, self::CIRCUIT_OPEN => true,
-            self::AUTH, self::CONFIGURATION, self::CLIENT_ERROR, self::UNKNOWN         => false,
+            self::CONNECTION, self::RATE_LIMIT, self::CREDIT_EXHAUSTED, self::SERVER_ERROR, self::CIRCUIT_OPEN => true,
+            self::AUTH, self::CONFIGURATION, self::CLIENT_ERROR, self::UNKNOWN                                 => false,
+        };
+    }
+
+    /**
+     * Whether the same call against the same provider could succeed later. Used-up
+     * credit does not come back by waiting.
+     */
+    public function isRetryableLater(): bool
+    {
+        return $this !== self::CREDIT_EXHAUSTED && $this->isRetryable();
+    }
+
+    /**
+     * The code for the log and the telemetry, '' where none is defined.
+     */
+    public function reason(): string
+    {
+        return match ($this) {
+            self::RATE_LIMIT       => ProviderRateLimitException::REASON,
+            self::CREDIT_EXHAUSTED => ProviderCreditExhaustedException::REASON,
+            default                => '',
         };
     }
 
@@ -82,12 +112,15 @@ enum FailureClass: string
      * evidence the provider is unhealthy. An already-open circuit must NOT
      * re-trip (that would be counting the breaker's own refusal as a new
      * fault), and a client/auth/config error is our fault, not the provider's.
+     * Used-up credit belongs to one account, while a circuit belongs to an
+     * endpoint (ADR-336): an open circuit would stop the other accounts there
+     * and hide the reason.
      */
     public function tripsCircuit(): bool
     {
         return match ($this) {
-            self::CONNECTION, self::RATE_LIMIT, self::SERVER_ERROR                                 => true,
-            self::AUTH, self::CONFIGURATION, self::CLIENT_ERROR, self::CIRCUIT_OPEN, self::UNKNOWN => false,
+            self::CONNECTION, self::RATE_LIMIT, self::SERVER_ERROR                                                         => true,
+            self::CREDIT_EXHAUSTED, self::AUTH, self::CONFIGURATION, self::CLIENT_ERROR, self::CIRCUIT_OPEN, self::UNKNOWN => false,
         };
     }
 

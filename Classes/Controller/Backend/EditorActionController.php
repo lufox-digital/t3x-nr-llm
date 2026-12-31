@@ -61,6 +61,7 @@ final class EditorActionController extends ActionController
     use DefensiveLocalizationTrait;
     use ModuleChromeTrait;
     use RequiresBackendAdminTrait;
+    use UsedUpCreditTrait;
 
     private const LL = 'LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:';
 
@@ -312,7 +313,7 @@ final class EditorActionController extends ActionController
 
             [$key, $severity]   = $this->terminalLabel($result->outcome, 'editorActions.batch.flash.');
             $terminal[$key]     = [($terminal[$key][0] ?? 0) + 1, $severity];
-            $guardrailReasons[] = $this->guardrailReason($result);
+            $guardrailReasons[] = $this->reasonOf($result);
         }
 
         $this->reportBatch($plan, $started, $terminal, $budgetStopped, $notAttempted);
@@ -584,16 +585,21 @@ final class EditorActionController extends ActionController
     {
         [$key, $severity] = $this->terminalLabel($result->outcome, 'editorActions.flash.');
 
-        $this->addFlashMessage(trim($this->localize(self::LL . $key, $key) . ' ' . $this->guardrailReason($result)), '', $severity);
+        $this->addFlashMessage(trim($this->localize(self::LL . $key, $key) . ' ' . $this->reasonOf($result)), '', $severity);
     }
 
     /**
-     * What a guardrail said about this run: it tells the editor why nothing
-     * came back (ADR-238). Empty for any other outcome.
+     * Why nothing came back, where the editor can do something with it: what a
+     * guardrail said about this run (ADR-238), or that an administrator has to
+     * act because credit is used up (ADR-339). Empty for any other outcome.
      */
-    private function guardrailReason(AgentRunResult $result): string
+    private function reasonOf(AgentRunResult $result): string
     {
-        return $result->error instanceof GuardrailPolicyException ? $result->error->getMessage() : '';
+        return match (true) {
+            $result->error instanceof GuardrailPolicyException => $result->error->getMessage(),
+            $result->error instanceof Throwable                => $this->describeProviderFailure($result->error, ''),
+            default                                            => '',
+        };
     }
 
     private function flash(string $key, ContextualFeedbackSeverity $severity): void

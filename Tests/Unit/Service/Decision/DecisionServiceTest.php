@@ -34,6 +34,7 @@ use Netresearch\NrLlm\Exception\GuardrailViolationException;
 use Netresearch\NrLlm\Exception\InputContextTrustZoneException;
 use Netresearch\NrLlm\Exception\StructuredResponseMismatchException;
 use Netresearch\NrLlm\Provider\Exception\InvalidDecisionResponseException;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
 use Netresearch\NrLlm\Provider\Exception\ProviderResponseException;
 use Netresearch\NrLlm\Provider\Exception\UnsupportedFeatureException;
 use Netresearch\NrLlm\Provider\Middleware\ProviderOperation;
@@ -522,6 +523,7 @@ final class DecisionServiceTest extends TestCase
         yield 'a rejected request (422)' => [new ProviderResponseException('subject too long', 422), DecisionException::REJECTED];
         yield 'an overloaded provider (529)' => [new ProviderResponseException('overloaded', 529), DecisionException::FAILED];
         yield 'a rate limit (429)' => [new ProviderResponseException('slow down', 429), DecisionException::FAILED];
+        yield 'used-up credit (402)' => [new ProviderCreditExhaustedException(402), DecisionException::FAILED];
         yield 'a wrong key (401)' => [new ProviderResponseException('unauthorized', 401), DecisionException::REJECTED];
         yield 'a body over the limit (413)' => [new ProviderResponseException('too large', 413), DecisionException::REJECTED];
         yield 'a context over the limit (400)' => [new ProviderResponseException('context length exceeded', 400), DecisionException::REJECTED];

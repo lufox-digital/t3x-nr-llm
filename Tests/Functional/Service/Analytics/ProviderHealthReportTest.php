@@ -70,6 +70,35 @@ final class ProviderHealthReportTest extends AbstractFunctionalTestCase
     }
 
     #[Test]
+    public function theConfigurationsThatALimitStoppedAreNamedByItsKind(): void
+    {
+        $this->insertRow('openai', false, 100, configuration: 'team-a', reason: 'insufficient_quota');
+        $this->insertRow('openai', true, 100, 1, 'team-b', 'insufficient_quota');
+        $this->insertRow('openai', false, 100, configuration: 'team-c', reason: 'rate_limit_exceeded');
+        $this->insertRow('claude', true, 100);
+
+        $readout = $this->report()->readout();
+
+        self::assertSame(['credit' => 'team-a, team-b', 'rate' => 'team-c'], $this->rowFor($readout, 'openai')['limits']);
+        self::assertSame(['credit' => '', 'rate' => ''], $this->rowFor($readout, 'claude')['limits']);
+    }
+
+    /**
+     * Used-up credit does not end by itself, too many requests do.
+     */
+    #[Test]
+    public function usedUpCreditIsShownLongerThanTheWindowOfTheScores(): void
+    {
+        $this->insertProvider('OpenAI', 'https://ai.example.com/v1');
+        $this->insertRow('custom', false, 100, configuration: 'team-a', reason: 'insufficient_quota', age: 604_790);
+        $this->insertRow('custom', false, 100, configuration: 'team-b', reason: 'insufficient_quota', age: 604_801);
+        $this->insertRow('custom', false, 100, configuration: 'team-c', reason: 'rate_limit_exceeded', age: 890);
+        $this->insertRow('custom', false, 100, configuration: 'team-d', reason: 'rate_limit_exceeded', age: 901);
+
+        self::assertSame(['credit' => 'team-a', 'rate' => 'team-c'], $this->rowFor($this->report()->readout(), 'custom')['limits']);
+    }
+
+    #[Test]
     public function aProviderWithoutTelemetryHasNoScoreRatherThanAZero(): void
     {
         // ollama is configured and active; nothing called it.
@@ -277,6 +306,7 @@ final class ProviderHealthReportTest extends AbstractFunctionalTestCase
      *         successRate: float|null,
      *         avgLatencyMs: float|null,
      *         latencyMeasured: bool,
+     *         limits: array{credit: string, rate: string},
      *         circuits: list<array{records: string, status: string, consecutiveFailures: int}>
      *     }>
      * } $readout
@@ -288,6 +318,7 @@ final class ProviderHealthReportTest extends AbstractFunctionalTestCase
      *     successRate: float|null,
      *     avgLatencyMs: float|null,
      *     latencyMeasured: bool,
+     *     limits: array{credit: string, rate: string},
      *     circuits: list<array{records: string, status: string, consecutiveFailures: int}>
      * }
      */
@@ -317,7 +348,7 @@ final class ProviderHealthReportTest extends AbstractFunctionalTestCase
         return (int) $connection->lastInsertId();
     }
 
-    private function insertRow(string $provider, bool $success, int $latencyMs, int $fallbackAttempts = 0): void
+    private function insertRow(string $provider, bool $success, int $latencyMs, int $fallbackAttempts = 0, string $configuration = 'primary', string $reason = '', int $age = 0): void
     {
         $this->getService(ConnectionPool::class)
             ->getConnectionForTable(self::TABLE)
@@ -327,14 +358,15 @@ final class ProviderHealthReportTest extends AbstractFunctionalTestCase
                 'operation'                => 'chat',
                 'provider'                 => $provider,
                 'model'                    => '',
-                'configuration_identifier' => 'primary',
+                'configuration_identifier' => $configuration,
                 'be_user'                  => 0,
                 'success'                  => $success ? 1 : 0,
                 'error_class'              => '',
+                'error_reason'             => $reason,
                 'latency_ms'               => $latencyMs,
                 'cache_hit'                => 0,
                 'fallback_attempts'        => $fallbackAttempts,
-                'crdate'                   => time(),
+                'crdate'                   => time() - $age,
             ]);
     }
 }

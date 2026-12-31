@@ -21,6 +21,7 @@ use Netresearch\NrLlm\Service\UsageTrackerServiceInterface;
 use Netresearch\NrLlm\Specialized\Exception\ServiceConfigurationException;
 use Netresearch\NrLlm\Specialized\Exception\ServiceQuotaExceededException;
 use Netresearch\NrLlm\Specialized\Exception\ServiceUnavailableException;
+use Netresearch\NrLlm\Specialized\Exception\SpecializedServiceException;
 use Netresearch\NrLlm\Specialized\Exception\UnsupportedFormatException;
 use Netresearch\NrLlm\Specialized\Option\TranscriptionOptions;
 use Netresearch\NrLlm\Specialized\Pricing\SpecializedCostCalculator;
@@ -271,7 +272,7 @@ class WhisperTranscriptionServiceTest extends AbstractUnitTestCase
             ->willReturn($responseStub);
     }
 
-    private function setupFailedRequest(int $statusCode, string $errorMessage = 'API Error'): void
+    private function setupFailedRequest(int $statusCode, string $errorMessage = 'API Error', ?string $code = null): void
     {
         $requestStub = self::createStub(RequestInterface::class);
         $requestStub->method('withHeader')->willReturnSelf();
@@ -288,7 +289,7 @@ class WhisperTranscriptionServiceTest extends AbstractUnitTestCase
 
         $responseBodyStub = self::createStub(StreamInterface::class);
         $responseBodyStub->method('__toString')->willReturn(json_encode([
-            'error' => ['message' => $errorMessage],
+            'error' => ['message' => $errorMessage, 'code' => $code],
         ]));
 
         $responseStub = self::createStub(ResponseInterface::class);
@@ -934,6 +935,30 @@ class WhisperTranscriptionServiceTest extends AbstractUnitTestCase
         $this->expectException(ServiceConfigurationException::class);
 
         $subject->transcribe($audioFile);
+    }
+
+    #[Test]
+    public function transcribeNamesUsedUpCreditWithoutTheTextOfTheProvider(): void
+    {
+        $subject   = $this->createSubject();
+        $audioFile = $this->createTestAudioFile();
+        $logged    = [];
+        $this->loggerStub->method('error')->willReturnCallback(static function (string $message, array $context = []) use (&$logged): void {
+            $logged[] = $message . ' ' . json_encode($context, JSON_THROW_ON_ERROR);
+        });
+        $this->setupFailedRequest(429, 'Account acct_4711 has no credit', 'insufficient_quota');
+
+        try {
+            $subject->transcribe($audioFile);
+            self::fail('The refusal was not raised.');
+        } catch (SpecializedServiceException $refusal) {
+            self::assertInstanceOf(ServiceQuotaExceededException::class, $refusal);
+            self::assertSame('insufficient_quota', $refusal->reason());
+            self::assertSame(429, $refusal->getStatusCode());
+            self::assertStringContainsString('An administrator has to act', $refusal->getMessage());
+        }
+
+        self::assertSame(['Whisper API error: insufficient_quota {"status_code":429,"reason":"insufficient_quota"}'], $logged);
     }
 
     #[Test]

@@ -14,7 +14,10 @@ use Netresearch\NrLlm\Provider\Exception\CircuitOpenException;
 use Netresearch\NrLlm\Provider\Exception\FallbackChainExhaustedException;
 use Netresearch\NrLlm\Provider\Exception\ProviderConfigurationException;
 use Netresearch\NrLlm\Provider\Exception\ProviderConnectionException;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
+use Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException;
 use Netresearch\NrLlm\Provider\Exception\ProviderResponseException;
+use Netresearch\NrLlm\Specialized\Exception\SpecializedServiceException;
 use Psr\Http\Client\NetworkExceptionInterface;
 use Throwable;
 
@@ -39,11 +42,22 @@ final readonly class FailureClassifier
             $e instanceof CircuitOpenException            => FailureClass::CIRCUIT_OPEN,
             $e instanceof FallbackChainExhaustedException => self::fromChain($e),
             $e instanceof ProviderConnectionException,
-            $e instanceof NetworkExceptionInterface      => FailureClass::CONNECTION,
-            $e instanceof ProviderConfigurationException => FailureClass::CONFIGURATION,
-            $e instanceof ProviderResponseException      => self::fromStatus($e->getCode()),
-            default                                      => FailureClass::UNKNOWN,
+            $e instanceof NetworkExceptionInterface        => FailureClass::CONNECTION,
+            $e instanceof ProviderConfigurationException   => FailureClass::CONFIGURATION,
+            $e instanceof ProviderCreditExhaustedException => FailureClass::CREDIT_EXHAUSTED,
+            $e instanceof ProviderRateLimitException       => FailureClass::RATE_LIMIT,
+            $e instanceof ProviderResponseException        => self::fromStatus($e->getCode()),
+            default                                        => FailureClass::UNKNOWN,
         };
+    }
+
+    /**
+     * The code of the reason for the log and the telemetry (ADR-339), also of a
+     * specialized service; '' for a failure that is no limit.
+     */
+    public static function reason(Throwable $e): string
+    {
+        return $e instanceof SpecializedServiceException ? $e->reason() : self::classify($e)->reason();
     }
 
     /**

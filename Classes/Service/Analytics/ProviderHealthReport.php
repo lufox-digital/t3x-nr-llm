@@ -13,8 +13,11 @@ use Netresearch\NrLlm\Domain\Repository\ProviderRepository;
 use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitBreakerConfig;
 use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitBreakerStoreInterface;
 use Netresearch\NrLlm\Provider\CircuitBreaker\CircuitKey;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
+use Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException;
 use Netresearch\NrLlm\Service\Health\ProviderHealthScore;
 use Netresearch\NrLlm\Service\Health\ProviderHealthServiceInterface;
+use Netresearch\NrLlm\Service\Health\ProviderLimitRepository;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 
 /**
@@ -46,11 +49,19 @@ use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
  */
 final readonly class ProviderHealthReport
 {
+    /**
+     * Used-up credit does not come back by itself (ADR-339), so it is shown for
+     * longer than the window of the scores. A week covers a weekend and a
+     * holiday without a call.
+     */
+    private const CREDIT_WINDOW_SECONDS = 604800;
+
     public function __construct(
         private ProviderHealthServiceInterface $health,
         private CircuitBreakerStoreInterface $circuitStore,
         private ProviderRepository $providerRepository,
         private ExtensionConfiguration $extensionConfiguration,
+        private ProviderLimitRepository $limits,
     ) {}
 
     /**
@@ -65,6 +76,7 @@ final readonly class ProviderHealthReport
      *         successRate: float|null,
      *         avgLatencyMs: float|null,
      *         latencyMeasured: bool,
+     *         limits: array{credit: string, rate: string},
      *         circuits: list<array{records: string, status: string, consecutiveFailures: int}>
      *     }>
      * }
@@ -74,6 +86,8 @@ final readonly class ProviderHealthReport
         $scores  = $this->health->all();
         $circuit = CircuitBreakerConfig::fromExtensionConfiguration($this->extensionConfiguration);
         $records = $this->recordNamesByCircuit();
+        $credit  = $this->limits->stoppedBy(ProviderCreditExhaustedException::REASON, time() - self::CREDIT_WINDOW_SECONDS);
+        $rate    = $this->limits->stoppedBy(ProviderRateLimitException::REASON, time() - $this->health->windowSeconds());
 
         $rows = [];
         foreach ($this->providerKeys($scores, $records) as $provider) {
@@ -91,7 +105,12 @@ final readonly class ProviderHealthReport
                 // flag, never the value itself. Read by the latency cell in
                 // Resources/Private/Templates/Backend/Analytics/Index.html.
                 'latencyMeasured' => $score?->avgLatencyMs !== null,
-                'circuits'        => $this->circuits($records[$provider] ?? [$provider => []], $circuit->cooldownSeconds),
+                // The configurations whose last call the provider refused.
+                'limits' => [
+                    'credit' => implode(', ', $credit[$provider] ?? []),
+                    'rate'   => implode(', ', $rate[$provider] ?? []),
+                ],
+                'circuits' => $this->circuits($records[$provider] ?? [$provider => []], $circuit->cooldownSeconds),
             ];
         }
 

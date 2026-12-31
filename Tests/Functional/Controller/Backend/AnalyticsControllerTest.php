@@ -132,6 +132,24 @@ final class AnalyticsControllerTest extends AbstractFunctionalTestCase
         self::assertStringContainsString('<td>200 ms</td>', $body, 'The mean latency must be rendered.');
     }
 
+    /**
+     * Used-up credit needs an administrator, too many requests pass (ADR-339).
+     */
+    #[Test]
+    public function indexActionTellsUsedUpCreditFromTooManyRequests(): void
+    {
+        $this->insertHealthRow('openai', false, 100, 'insufficient_quota', 'team-a');
+        $this->insertHealthRow('openai', false, 100, 'rate_limit_exceeded', 'team-b');
+        $this->insertHealthRow('claude', true, 100);
+
+        $body = (string) preg_replace('/\s+/', ' ', (string) $this->dispatchIndex([])->getBody());
+
+        self::assertStringContainsString('<span class="badge badge-danger">Credit used up</span> The last call was refused. Top up the account or raise the spending limit at the provider. Configurations: team-a </div>', $body);
+        self::assertStringContainsString('<span class="badge badge-warning">Too many requests</span> The last call was refused. It works again after a while. If it happens often, ask the provider for a higher limit. Configurations: team-b </div>', $body);
+        self::assertSame(1, substr_count($body, 'Credit used up'));
+        self::assertSame(1, substr_count($body, 'Too many requests'));
+    }
+
     #[Test]
     public function indexActionListsTheCircuitOfEachEndpointWithItsRecord(): void
     {
@@ -456,7 +474,7 @@ final class AnalyticsControllerTest extends AbstractFunctionalTestCase
      * A self-served run (no fallback hop), which is what the health scores
      * count — see ProviderHealthRepository.
      */
-    private function insertHealthRow(string $provider, bool $success, int $latencyMs): void
+    private function insertHealthRow(string $provider, bool $success, int $latencyMs, string $reason = '', string $configuration = 'primary'): void
     {
         $this->getService(ConnectionPool::class)
             ->getConnectionForTable('tx_nrllm_telemetry')
@@ -466,10 +484,11 @@ final class AnalyticsControllerTest extends AbstractFunctionalTestCase
                 'operation'                => 'chat',
                 'provider'                 => $provider,
                 'model'                    => '',
-                'configuration_identifier' => 'primary',
+                'configuration_identifier' => $configuration,
                 'be_user'                  => 0,
                 'success'                  => $success ? 1 : 0,
                 'error_class'              => '',
+                'error_reason'             => $reason,
                 'latency_ms'               => $latencyMs,
                 'cache_hit'                => 0,
                 'fallback_attempts'        => 0,

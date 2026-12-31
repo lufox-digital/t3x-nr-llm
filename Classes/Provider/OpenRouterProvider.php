@@ -24,12 +24,13 @@ use Netresearch\NrLlm\Provider\Contract\StreamingCapableInterface;
 use Netresearch\NrLlm\Provider\Contract\ToolCapableInterface;
 use Netresearch\NrLlm\Provider\Contract\VisionCapableInterface;
 use Netresearch\NrLlm\Provider\Exception\ProviderAuthenticationException;
-use Netresearch\NrLlm\Provider\Exception\ProviderConfigurationException;
 use Netresearch\NrLlm\Provider\Exception\ProviderConnectionException;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
 use Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException;
 use Netresearch\NrLlm\Provider\Exception\ProviderResponseException;
 use Netresearch\NrLlm\Provider\OpenRouter\ModelRouter;
 use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use Throwable;
 
 /**
@@ -758,6 +759,25 @@ final class OpenRouterProvider extends AbstractProvider implements
      */
     private function sendOpenRouterRequest(string $endpoint, array $payload, ?int $timeout = null): array
     {
+        $waited = 0;
+        for ($retries = 0;; ++$retries) {
+            try {
+                return $this->sendOnce($endpoint, $payload, $timeout);
+            } catch (ProviderRateLimitException $e) {
+                if ($retries >= $this->maxRetries || !$this->waitsFor($e, $waited)) {
+                    throw $e;
+                }
+            }
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return array<string, mixed>
+     */
+    private function sendOnce(string $endpoint, array $payload, ?int $timeout): array
+    {
         // This path bypasses AbstractProvider::sendRequest(), which validates
         // first. Without this line an OpenRouter with no vault key falls
         // through getHttpClient()'s api-key-less branch and sends a keyless
@@ -809,7 +829,7 @@ final class OpenRouterProvider extends AbstractProvider implements
         $responseBody = $response->getBody()->getContents();
 
         if ($statusCode !== 200) {
-            $this->handleOpenRouterError($statusCode, $responseBody, $endpoint);
+            $this->handleOpenRouterError($response, $responseBody, $endpoint);
         }
 
         try {
@@ -826,8 +846,13 @@ final class OpenRouterProvider extends AbstractProvider implements
     /**
      * Handle OpenRouter-specific errors.
      */
-    private function handleOpenRouterError(int $statusCode, string $responseBody, string $endpoint): never
+    private function handleOpenRouterError(ResponseInterface $response, string $responseBody, string $endpoint): never
     {
+        $statusCode = $response->getStatusCode();
+        if ($this->isUsedUpCredit($statusCode, $responseBody)) {
+            throw $this->logged(new ProviderCreditExhaustedException($statusCode, $responseBody, $endpoint));
+        }
+
         $decoded = json_decode($responseBody, true);
         /** @var array<string, mixed> $decodedArray */
         $decodedArray = is_array($decoded) ? $decoded : [];
@@ -838,24 +863,22 @@ final class OpenRouterProvider extends AbstractProvider implements
 
         match ($statusCode) {
             // 401/429 use the typed HTTP subclasses (ADR-080) for consistency
-            // with AbstractProvider; 402 (billing) and 503 (unavailable) keep
-            // their config/connection classes.
+            // with AbstractProvider; 503 (unavailable) keeps its connection class.
+            // A 402 that is no used-up credit is a budget that running requests
+            // hold: it is free again when they end (ADR-339).
             401 => throw new ProviderAuthenticationException(
                 message: 'Invalid OpenRouter API key',
                 httpStatus: $statusCode,
                 responseBody: $responseBody,
                 endpoint: $endpoint,
             ),
-            402 => throw new ProviderConfigurationException(
-                'Insufficient OpenRouter credits',
-                $statusCode,
-            ),
-            429 => throw new ProviderRateLimitException(
+            402, 429 => throw $this->logged(new ProviderRateLimitException(
                 message: 'Rate limit exceeded',
                 httpStatus: $statusCode,
                 responseBody: $responseBody,
                 endpoint: $endpoint,
-            ),
+                retryAfter: RetryAfter::secondsOf($response),
+            )),
             503 => throw new ProviderConnectionException(
                 'Model or provider unavailable',
                 $statusCode,

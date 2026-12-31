@@ -926,7 +926,7 @@ class OpenRouterProviderTest extends AbstractUnitTestCase
         return [
             '400 bad request'         => [400, 'Bad request'],
             '401 unauthorized'        => [401, 'Invalid OpenRouter API key'],
-            '402 payment required'    => [402, 'Insufficient OpenRouter credits'],
+            '402 payment required'    => [402, 'An administrator has to act'],
             '403 forbidden'           => [403, 'Bad request'],
             '429 rate limit'          => [429, 'Rate limit exceeded'],
             '503 service unavailable' => [503, 'Model or provider unavailable'],

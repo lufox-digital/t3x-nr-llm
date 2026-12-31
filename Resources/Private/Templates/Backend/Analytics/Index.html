@@ -124,7 +124,21 @@
                         <tbody>
                             <f:for each="{health.providers}" as="p">
                                 <tr>
-                                    <td>{p.provider}</td>
+                                    <td>
+                                        {p.provider}
+                                        <f:if condition="{p.limits.credit}">
+                                            <div>
+                                                <span class="badge badge-danger"><f:translate key="LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:analytics.health.limit.credit" /></span>
+                                                <f:translate key="LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:analytics.health.limit.credit.todo" arguments="{0: p.limits.credit}" />
+                                            </div>
+                                        </f:if>
+                                        <f:if condition="{p.limits.rate}">
+                                            <div>
+                                                <span class="badge badge-warning"><f:translate key="LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:analytics.health.limit.rate" /></span>
+                                                <f:translate key="LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:analytics.health.limit.rate.todo" arguments="{0: p.limits.rate}" />
+                                            </div>
+                                        </f:if>
+                                    </td>
                                     <f:comment>sampleCount, not the score itself: a genuine score of 0.00 is a statement, and "{p.score}" would render it as no data</f:comment>
                                     <f:if condition="{p.sampleCount} > 0">
                                         <f:then>

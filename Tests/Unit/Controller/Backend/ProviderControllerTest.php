@@ -12,6 +12,7 @@ namespace Netresearch\NrLlm\Tests\Unit\Controller\Backend;
 use Netresearch\NrLlm\Controller\Backend\ProviderController;
 use Netresearch\NrLlm\Domain\Model\Provider;
 use Netresearch\NrLlm\Domain\Repository\ProviderRepository;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
 use Netresearch\NrLlm\Provider\ProviderAdapterRegistryInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\Test;
@@ -350,6 +351,17 @@ final class ProviderControllerTest extends TestCase
         self::assertFalse($data['success']);
         self::assertIsString($data['error']);
         self::assertStringContainsString('See system log', $data['error']);
+    }
+
+    #[Test]
+    public function testConnectionActionNamesUsedUpCredit(): void
+    {
+        $this->providerRepository->method('findByUid')->willReturn($this->createProvider(1, true));
+        $this->providerAdapterRegistry->method('testProviderConnection')->willThrowException(new ProviderCreditExhaustedException(429, 'Account acct_4711 has no credit'));
+
+        $data = $this->decodeJsonResponse($this->subject->testConnectionAction($this->createRequest(['uid' => 1])));
+
+        self::assertSame(ProviderCreditExhaustedException::MESSAGE, $data['error']);
     }
 
     #[Test]

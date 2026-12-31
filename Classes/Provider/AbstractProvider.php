@@ -17,6 +17,7 @@ use Netresearch\NrLlm\Provider\Contract\ProviderInterface;
 use Netresearch\NrLlm\Provider\Exception\ProviderAuthenticationException;
 use Netresearch\NrLlm\Provider\Exception\ProviderConfigurationException;
 use Netresearch\NrLlm\Provider\Exception\ProviderConnectionException;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
 use Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException;
 use Netresearch\NrLlm\Provider\Exception\ProviderResponseException;
 use Netresearch\NrLlm\Service\Telemetry\ProviderRetryCounter;
@@ -95,6 +96,9 @@ abstract class AbstractProvider implements ProviderInterface
      * effectively unbounded retry loop against a down upstream.
      */
     protected const MAX_RETRIES_LIMIT = 10;
+
+    /** The longest time one call waits because the provider asks for it (ADR-339). */
+    protected const MAX_RATE_LIMIT_WAIT_SECONDS = 10;
 
     /** @var array<string, string> */
     protected array $customHeaders = [];
@@ -375,6 +379,7 @@ abstract class AbstractProvider implements ProviderInterface
         }
 
         $attempt       = 0;
+        $waited        = 0;
         $lastException = null;
         // maxRetries counts retries after the initial attempt; max_retries = 0
         // still sends one request. configure() clamps the stored value to
@@ -395,6 +400,10 @@ abstract class AbstractProvider implements ProviderInterface
                 );
 
                 return $this->handleResponse($response, $endpoint);
+            } catch (ProviderRateLimitException $e) {
+                if (++$attempt >= $maxAttempts || !$this->waitsFor($e, $waited)) {
+                    throw $e;
+                }
             } catch (ProviderResponseException $e) {
                 throw $e;
             } catch (Throwable $e) {
@@ -600,7 +609,7 @@ abstract class AbstractProvider implements ProviderInterface
             $decoded = json_decode($body, true);
             $error   = is_array($decoded) ? $this->asArray($decoded) : ['error' => ['message' => self::UNKNOWN_ERROR]];
             throw $this->clientErrorException(
-                $statusCode,
+                $response,
                 $this->sanitizeErrorMessage($this->extractErrorMessage($error)),
                 $body,
                 $endpoint,
@@ -746,7 +755,7 @@ abstract class AbstractProvider implements ProviderInterface
             $decoded = json_decode($body, true);
             $error   = is_array($decoded) ? $this->asArray($decoded) : ['error' => ['message' => self::UNKNOWN_ERROR]];
             throw $this->clientErrorException(
-                $statusCode,
+                $response,
                 $this->sanitizeErrorMessage($this->extractErrorMessage($error)),
                 $body,
                 $endpoint,
@@ -763,18 +772,76 @@ abstract class AbstractProvider implements ProviderInterface
      * Map a 4xx client-error status to the most specific
      * {@see ProviderResponseException} subclass — 401 →
      * {@see ProviderAuthenticationException}, 429 →
-     * {@see ProviderRateLimitException}, everything else the base class — so
-     * callers can branch on the exception type (ADR-080). Every result is a
-     * `ProviderResponseException` carrying `httpStatus`, so existing catches and
-     * the `getCode() === 429` middleware keep working.
+     * {@see ProviderRateLimitException}, used-up credit →
+     * {@see ProviderCreditExhaustedException} (ADR-339), everything else the base
+     * class — so callers can branch on the exception type (ADR-080). Every result
+     * is a `ProviderResponseException` carrying `httpStatus`, so existing catches
+     * and the `getCode() === 429` middleware keep working.
      */
-    private function clientErrorException(int $statusCode, string $message, string $responseBody, string $endpoint): ProviderResponseException
+    private function clientErrorException(ResponseInterface $response, string $message, string $responseBody, string $endpoint): ProviderResponseException
     {
+        $statusCode = $response->getStatusCode();
+        if ($this->isUsedUpCredit($statusCode, $responseBody)) {
+            return $this->logged(new ProviderCreditExhaustedException($statusCode, $responseBody, $endpoint));
+        }
+
         return match ($statusCode) {
             401     => new ProviderAuthenticationException(message: $message, httpStatus: $statusCode, responseBody: $responseBody, endpoint: $endpoint),
-            429     => new ProviderRateLimitException(message: $message, httpStatus: $statusCode, responseBody: $responseBody, endpoint: $endpoint),
+            429     => $this->logged(new ProviderRateLimitException(message: $message, httpStatus: $statusCode, responseBody: $responseBody, endpoint: $endpoint, retryAfter: RetryAfter::secondsOf($response))),
             default => new ProviderResponseException(message: $message, httpStatus: $statusCode, responseBody: $responseBody, endpoint: $endpoint),
         };
+    }
+
+    /**
+     * Whether the provider refused because credit is used up. An adapter of
+     * another extension can override it with the codes its provider documents.
+     */
+    protected function isUsedUpCredit(int $statusCode, string $responseBody): bool
+    {
+        return UsedUpCredit::isMeant($this->getIdentifier(), $statusCode, $responseBody);
+    }
+
+    /**
+     * Names the reason of a refusal in the log by its code, without the text of
+     * the provider.
+     *
+     * @template T of ProviderRateLimitException
+     *
+     * @param T $refusal
+     *
+     * @return T
+     */
+    protected function logged(ProviderRateLimitException $refusal): ProviderRateLimitException
+    {
+        $this->logger->warning('AI provider refused the request: ' . $refusal->reason(), [
+            'provider'    => $this->getIdentifier(),
+            'reason'      => $refusal->reason(),
+            'http_status' => $refusal->httpStatus,
+            'retry_after' => $refusal->retryAfter,
+        ]);
+
+        return $refusal;
+    }
+
+    /**
+     * Waits as long as the provider names, so the request can be sent again. False
+     * without a wait where no time is named, which includes used-up credit, and
+     * where all waits of one call would take longer than a person at the screen
+     * accepts.
+     *
+     * @param int $seconds what this call has waited so far
+     */
+    protected function waitsFor(ProviderRateLimitException $refusal, int &$seconds): bool
+    {
+        if ($refusal->retryAfter === null || $refusal->retryAfter > self::MAX_RATE_LIMIT_WAIT_SECONDS - $seconds) {
+            return false;
+        }
+
+        $seconds += $refusal->retryAfter;
+        $this->retryCounter?->recordRetry();
+        sleep($refusal->retryAfter);
+
+        return true;
     }
 
     /**

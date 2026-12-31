@@ -57,6 +57,7 @@ final class ModelTestController extends ActionController
     use RequiresBackendAdminTrait;
     use DefensiveLocalizationTrait;
     use DecisionProbeTrait;
+    use UsedUpCreditTrait;
 
     private const ERROR_NO_MODEL_UID = 'No model UID specified';
 
@@ -214,7 +215,7 @@ final class ModelTestController extends ActionController
                 'exception' => $e,
                 'model_uid' => $uid,
             ]);
-            $message = 'LLM provider rejected the test request. See system log for details.';
+            $message = $this->describeProviderFailure($e, 'LLM provider rejected the test request. See system log for details.');
         } catch (Throwable $e) {
             $this->logger->error('Model test: unexpected error', [
                 'exception' => $e,

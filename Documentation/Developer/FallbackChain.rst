@@ -57,7 +57,11 @@ recover from:
       - Yes
     * - :php:`ProviderResponseException` with code ``429``
         (rate-limited by this provider)
-      - Yes
+      - Yes. Where the provider names a time to wait, the adapter first
+        repeats the request itself, for 10 seconds in all at most.
+    * - :php:`ProviderCreditExhaustedException`
+        (used-up credit, :ref:`adr-339`)
+      - Yes. The adapter never repeats the request.
     * - :php:`ProviderResponseException` with any other 4xx
         (authentication, bad request, not found, …)
       - No. Bubbles up. A different provider with the same input

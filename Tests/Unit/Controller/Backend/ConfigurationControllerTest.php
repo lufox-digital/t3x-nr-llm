@@ -27,6 +27,7 @@ use Netresearch\NrLlm\Domain\ValueObject\Decision\YesNoQuestion;
 use Netresearch\NrLlm\Provider\ClaudeProvider;
 use Netresearch\NrLlm\Provider\Contract\DecisionCapableInterface;
 use Netresearch\NrLlm\Provider\Contract\ProviderInterface;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
 use Netresearch\NrLlm\Provider\Exception\UnsupportedFeatureException;
 use Netresearch\NrLlm\Provider\Middleware\ProviderOperation;
 use Netresearch\NrLlm\Provider\ProviderAdapterRegistryInterface;
@@ -617,6 +618,19 @@ final class ConfigurationControllerTest extends TestCase
         self::assertArrayHasKey('error', $data);
         self::assertIsString($data['error']);
         self::assertStringContainsString('See system log', $data['error']);
+    }
+
+    #[Test]
+    public function testConfigurationActionNamesUsedUpCredit(): void
+    {
+        $this->configurationRepository->method('findByUid')->willReturn($this->createConfigurationWithModel(1, true, 'gpt-4'));
+        $adapter = self::createStub(ProviderInterface::class);
+        $adapter->method('complete')->willThrowException(new ProviderCreditExhaustedException(429, 'Account acct_4711 has no credit'));
+        $this->providerAdapterRegistry->method('createAdapterFromModel')->willReturn($adapter);
+
+        $data = $this->decodeJsonResponse($this->subject->testConfigurationAction($this->createRequest(['uid' => 1])));
+
+        self::assertSame(ProviderCreditExhaustedException::MESSAGE, $data['error']);
     }
 
     #[Test]

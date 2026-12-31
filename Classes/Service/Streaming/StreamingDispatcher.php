@@ -477,6 +477,7 @@ final readonly class StreamingDispatcher
             $this->screenStreamedOutput($context, $served, $completion, $auditGuardrails);
         } catch (Throwable $e) {
             $errorClass = $e::class;
+            $context->telemetrySignals->recordFailureReason(FailureClassifier::reason($e));
 
             throw $e;
         } finally {
@@ -572,6 +573,7 @@ final readonly class StreamingDispatcher
                 // first delta). The one point a stream can still be re-routed.
                 $stream->rewind();
             } catch (Throwable $e) {
+                $context->telemetrySignals->recordFailureReason(FailureClassifier::reason($e));
                 if (!$this->isRetryable($e)) {
                     throw $e;
                 }
@@ -583,6 +585,7 @@ final readonly class StreamingDispatcher
                         'configuration'  => $configuration->getIdentifier(),
                         'exception'      => $e,
                         'exceptionClass' => $e::class,
+                        'reason'         => FailureClassifier::reason($e),
                     ]),
                 );
 
@@ -913,6 +916,7 @@ final readonly class StreamingDispatcher
             // move together, as above.
             sourceExtension: $this->metadataString($context, TelemetryMiddleware::METADATA_SOURCE_EXTENSION),
             sourceOperation: $this->metadataString($context, TelemetryMiddleware::METADATA_SOURCE_OPERATION),
+            errorReason: $signals->failureReason ?? '',
         ));
     }
 
