@@ -1064,6 +1064,30 @@ class TextToSpeechServiceTest extends AbstractUnitTestCase
         self::assertSame(['TTS API error: insufficient_quota {"status_code":429,"reason":"insufficient_quota"}'], $logged);
     }
 
+    /**
+     * Only a limit replaces the provider's own message in the log.
+     */
+    #[Test]
+    public function theLogOfAWrongKeyHoldsTheMessageOfTheProvider(): void
+    {
+        $subject = $this->createSubject();
+        $logged  = [];
+        $this->loggerStub->method('error')->willReturnCallback(static function (string $message, array $context = []) use (&$logged): void {
+            $logged[] = $message . ' ' . json_encode($context, JSON_THROW_ON_ERROR);
+        });
+        $this->setupFailedRequest(401, 'Incorrect API key provided');
+
+        try {
+            $subject->synthesize('Hello world');
+            self::fail('The refusal was not raised.');
+        } catch (SpecializedServiceException $refusal) {
+            self::assertInstanceOf(ServiceConfigurationException::class, $refusal);
+            self::assertSame('', $refusal->reason());
+        }
+
+        self::assertSame(['TTS API error {"status_code":401,"error":"Incorrect API key provided"}'], $logged);
+    }
+
     #[Test]
     public function synthesizeThrowsOnRateLimitExceeded(): void
     {

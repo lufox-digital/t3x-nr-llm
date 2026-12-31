@@ -15,6 +15,7 @@ use Netresearch\NrLlm\Service\Tool\ApprovalPreviewComparator;
 use Netresearch\NrLlm\Service\Tool\Builtin\DeleteRecordTool;
 use Netresearch\NrLlm\Service\Tool\PageRedirectReader;
 use Netresearch\NrLlm\Service\Tool\PreviewPlanInterface;
+use Netresearch\NrLlm\Service\Tool\TableReadAccessService;
 use Netresearch\NrLlm\Service\Tool\ToolExecutionContext;
 use Netresearch\NrLlm\Service\Tool\ToolRegistry;
 use Netresearch\NrLlm\Tests\Functional\AbstractFunctionalTestCase;
@@ -24,8 +25,11 @@ use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Configuration\SiteWriter;
 use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Database\Query\QueryBuilder;
 use TYPO3\CMS\Core\Information\Typo3Version;
+use TYPO3\CMS\Core\LinkHandling\LinkService;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
+use TYPO3\CMS\Core\Site\SiteFinder;
 use TYPO3\CMS\Core\Type\Bitmask\Permission;
 
 /**
@@ -168,6 +172,8 @@ final class DeleteRecordToolRedirectsTest extends AbstractFunctionalTestCase
         yield 'with the uid in second place' => ['t3://page?type=0&uid=2'];
         yield 'with the parameters of the link wizard' => ['t3://page?uid=2 - - - &a=1'];
         yield 'the bare uid of old records' => ['2'];
+        yield 'with a zero before the uid' => ['t3://page?uid=02'];
+        yield 'the bare uid with a zero' => ['02'];
         yield 'the translation that is deleted with the page' => ['t3://page?uid=3'];
     }
 
@@ -181,6 +187,37 @@ final class DeleteRecordToolRedirectsTest extends AbstractFunctionalTestCase
             'redirects whose target is deleted: 1. Those addresses will then lead to no page: /old',
             implode("\n", $this->preview($this->admin('en'), ['uid' => self::PAGE, 'include_subpages' => true])),
         );
+    }
+
+    /**
+     * A large branch is read in several queries. The targets with a zero before
+     * the uid belong to no page of a query, so one query asks for them.
+     */
+    #[Test]
+    public function targetsWithAZeroBeforeTheUidAreAskedForOnce(): void
+    {
+        $this->redirect('/first', 't3://page?uid=02');
+        $this->redirect('/last', 't3://page?uid=0350');
+        $this->redirect('/bare', '0350');
+        $this->redirect('/not-in-the-branch', 't3://page?uid=0351');
+        $pool = new class extends ConnectionPool {
+            /** @var list<QueryBuilder> */
+            public array $queries = [];
+
+            public function getQueryBuilderForTable(string $tableName): QueryBuilder
+            {
+                return $this->queries[] = parent::getQueryBuilderForTable($tableName);
+            }
+        };
+        $reader = new PageRedirectReader($pool, $this->getService(LinkService::class), $this->getService(SiteFinder::class), $this->getService(TableReadAccessService::class));
+
+        $redirects = $reader->leadingTo(range(2, 350), $this->admin('en'));
+
+        self::assertSame(['/first', '/last', '/bare'], array_column($redirects, 'path'));
+        self::assertCount(4, $pool->queries, '349 pages, two patterns each and the two with a zero, 200 patterns in a query');
+        $patterns = array_merge(...array_map(static fn (QueryBuilder $query): array => array_values($query->getParameters()), $pool->queries));
+        self::assertCount(1, array_keys($patterns, '0%', true));
+        self::assertCount(1, array_keys($patterns, 't3://page?%uid=0%', true));
     }
 
     #[Test]

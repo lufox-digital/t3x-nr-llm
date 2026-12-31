@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace Netresearch\NrLlm\Specialized\Exception;
 
 use Netresearch\NrLlm\Exception\RuntimeException;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
+use Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException;
 use Throwable;
 
 /**
@@ -61,7 +63,7 @@ abstract class SpecializedServiceException extends RuntimeException
     {
         $reason = $this->context['reason'] ?? null;
 
-        return is_string($reason) ? $reason : '';
+        return in_array($reason, [ProviderCreditExhaustedException::REASON, ProviderRateLimitException::REASON], true) ? $reason : '';
     }
 
     /**

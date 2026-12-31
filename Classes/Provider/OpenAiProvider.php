@@ -323,8 +323,9 @@ class OpenAiProvider extends AbstractProvider implements
      * blocking call returns, so one parser reads both and nothing downstream
      * can tell them apart. A connection or a secret that fails before the
      * stream has opened goes blocking, with its retries, as if streaming had not
-     * been asked for, and so does an account the provider refuses a stream, and an
-     * overloaded provider before the first text.
+     * been asked for, and so does an account the provider refuses a stream. A rate
+     * limit or an overload before the first text goes blocking too, but there the
+     * stream counts as the first try.
      * Any other failure stands: a timeout must not double the wait, and text
      * that was shown is not sent again here. The pipeline's fallback tells the
      * caller to drop it.
@@ -356,17 +357,19 @@ class OpenAiProvider extends AbstractProvider implements
                 $onText($delta);
             });
         } catch (StreamRefusedByProviderException $e) {
-            if ($textSeen) {
+            if ($textSeen || $this->maxRetries < 1) {
+                $this->assertNoLimit($e->error);
+
                 throw new ProviderConnectionException($e->getMessage(), 1793900202, $e);
             }
 
-            return $this->toolsViaResponses($messages, $tools, $options, $model, $effort);
+            return $this->toolsViaResponsesAfterAStream($messages, $tools, $options, $model, $effort);
         } catch (ProviderRateLimitException $e) {
-            if ($opened || !$this->waitsFor($e, $this->waitedBefore)) {
+            if ($opened || $this->maxRetries < 1 || !$this->waitsFor($e, $this->waitedBefore)) {
                 throw $e;
             }
 
-            return $this->toolsViaResponses($messages, $tools, $options, $model, $effort);
+            return $this->toolsViaResponsesAfterAStream($messages, $tools, $options, $model, $effort);
         } catch (ProviderConnectionException|ProviderResponseException|ClientExceptionInterface|VaultException $e) {
             $timeout = $this->resolveRequestTimeout($options) ?? $this->timeout;
             if ($opened || ($timeout > 0 && microtime(true) - $sentAt >= $timeout - 0.5)) {
@@ -435,7 +438,7 @@ class OpenAiProvider extends AbstractProvider implements
                     $this->assertNotOverloaded($this->getArray($final, 'error'));
                 } elseif ($type === 'error') {
                     $this->assertNotOverloaded($event);
-                    $this->assertCreditLeft($event);
+                    $this->assertNoLimit($event);
 
                     throw new ProviderResponseException(
                         sprintf('OpenAI Responses stream failed: %s', $this->redactSecretShapes($this->getString($event, 'message', 'no reason given'))),
@@ -474,6 +477,7 @@ class OpenAiProvider extends AbstractProvider implements
             throw new StreamRefusedByProviderException(
                 sprintf('OpenAI Responses stream failed: %s', $this->redactSecretShapes($this->getString($error, 'message', 'no reason given'))),
                 1793900203,
+                $error,
             );
         }
     }
@@ -484,10 +488,18 @@ class OpenAiProvider extends AbstractProvider implements
      *
      * @param array<string, mixed> $error
      */
-    private function assertCreditLeft(array $error): void
+    private function assertNoLimit(array $error): void
     {
         if ($this->isUsedUpCredit(429, json_encode($error, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE))) {
             throw $this->logged(new ProviderCreditExhaustedException(429, '', self::ENDPOINT_RESPONSES));
+        }
+
+        if ($this->getString($error, 'code') === ProviderRateLimitException::REASON) {
+            throw $this->logged(new ProviderRateLimitException(
+                message: sprintf('OpenAI Responses request failed: %s', $this->redactSecretShapes($this->getString($error, 'message', 'no reason given'))),
+                httpStatus: 429,
+                endpoint: self::ENDPOINT_RESPONSES,
+            ));
         }
     }
 
@@ -646,6 +658,24 @@ class OpenAiProvider extends AbstractProvider implements
     }
 
     /**
+     * The blocking call after a stream that the provider refused. The stream was
+     * the first try, so one retry less is left.
+     *
+     * @param list<ChatMessage|array<string, mixed>> $messages
+     * @param list<ToolSpec>                         $tools
+     * @param array<string, mixed>                   $options
+     */
+    private function toolsViaResponsesAfterAStream(array $messages, array $tools, array $options, string $model, ?ReasoningEffort $effort): CompletionResponse
+    {
+        --$this->maxRetries;
+        try {
+            return $this->toolsViaResponses($messages, $tools, $options, $model, $effort);
+        } finally {
+            ++$this->maxRetries;
+        }
+    }
+
+    /**
      * Tool calling over `/v1/responses` (ADR-203).
      *
      * @param list<ChatMessage|array<string, mixed>> $messages
@@ -727,7 +757,7 @@ class OpenAiProvider extends AbstractProvider implements
      */
     private function responsesCompletion(array $response, array $options, string $model, ?ReasoningEffort $effort): CompletionResponse
     {
-        $this->assertCreditLeft($this->getArray($response, 'error'));
+        $this->assertNoLimit($this->getArray($response, 'error'));
         $result = (new ResponsesResultParser())->parse($response, $model);
 
         $metadata = [

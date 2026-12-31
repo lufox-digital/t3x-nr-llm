@@ -16,8 +16,11 @@ use Netresearch\NrLlm\Domain\ValueObject\ToolSpec;
 use Netresearch\NrLlm\Provider\AbstractProvider;
 use Netresearch\NrLlm\Provider\AzureOpenAiProvider;
 use Netresearch\NrLlm\Provider\ClaudeProvider;
+use Netresearch\NrLlm\Provider\Contract\StreamingCapableInterface;
+use Netresearch\NrLlm\Provider\Exception\ProviderConnectionException;
 use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
 use Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException;
+use Netresearch\NrLlm\Provider\Exception\ProviderResponseException;
 use Netresearch\NrLlm\Provider\GeminiProvider;
 use Netresearch\NrLlm\Provider\GroqProvider;
 use Netresearch\NrLlm\Provider\MistralProvider;
@@ -29,12 +32,14 @@ use Netresearch\NrLlm\Tests\Unit\AbstractUnitTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\AbstractLogger;
 use ReflectionProperty;
 use Stringable;
+use Throwable;
 
 /**
  * What an adapter makes of a refusal because of credit or of too many requests,
@@ -266,6 +271,105 @@ final class ProviderLimitTest extends AbstractUnitTestCase
     }
 
     /**
+     * The refused stream was the first try, so the retries of the provider
+     * record cover both kinds of requests together.
+     */
+    #[Test]
+    #[TestWith([0, 1, false])]
+    #[TestWith([1, 2, false])]
+    #[TestWith([2, 3, true])]
+    public function aRefusedStreamCountsAsATry(int $maxRetries, int $requests, bool $isAnswered): void
+    {
+        $output    = [['type' => 'message', 'content' => [['type' => 'output_text', 'text' => 'Hello']]]];
+        $completed = new Response(200, [], json_encode(['status' => 'completed', 'output' => $output], JSON_THROW_ON_ERROR));
+        $adapter   = $this->adapter(OpenAiProvider::class, $maxRetries);
+        self::assertInstanceOf(OpenAiProvider::class, $adapter);
+
+        // The second call has all of its retries again.
+        foreach ([1, 2] as $call) {
+            $this->requests = 0;
+            $this->answers  = [$this->refusal(['Retry-After' => '0']), $this->refusal(['Retry-After' => '0']), $completed];
+            $answer         = null;
+            try {
+                $answer = $adapter->chatCompletionWithToolsStreamingText(
+                    [['role' => 'user', 'content' => 'Hi']],
+                    [new ToolSpec(name: 'read', description: 'Reads.', parameters: ['type' => 'object'])],
+                    ['model' => 'gpt-6-sol', 'openai_tools_transport' => 'responses'],
+                    static function (string $text): void {},
+                )->content;
+            } catch (ProviderRateLimitException) {
+                // Expected where no retry is left.
+            }
+
+            self::assertSame($requests, $this->requests, 'call ' . $call);
+            self::assertSame($isAnswered ? 'Hello' : null, $answer);
+        }
+    }
+
+    /**
+     * A limit or an overload can be reported inside a stream that has begun. The
+     * stream was the first try then too, and text that was shown is not sent
+     * again.
+     *
+     * @param class-string<Throwable>|null $failure
+     */
+    #[Test]
+    #[DataProvider('refusalsInsideAStream')]
+    public function aStreamThatEndsWithARefusalCountsAsATry(string $event, string $code, string $text, int $maxRetries, int $requests, ?string $failure): void
+    {
+        $error = ['code' => $code, 'message' => self::TEXT];
+        $body  = $text === '' ? '' : 'data: ' . json_encode(['type' => 'response.output_text.delta', 'delta' => $text], JSON_THROW_ON_ERROR) . "\n\n";
+        $body .= 'data: ' . json_encode($event === 'error' ? ['type' => $event] + $error : ['type' => $event, 'response' => ['status' => 'failed', 'error' => $error, 'output' => []]], JSON_THROW_ON_ERROR) . "\n\n";
+        $output    = [['type' => 'message', 'content' => [['type' => 'output_text', 'text' => 'Hello']]]];
+        $completed = json_encode(['status' => 'completed', 'output' => $output], JSON_THROW_ON_ERROR);
+        $adapter   = $this->adapter(OpenAiProvider::class, $maxRetries);
+        self::assertInstanceOf(OpenAiProvider::class, $adapter);
+
+        // The second call has all of its retries again.
+        foreach ([1, 2] as $call) {
+            $this->requests = 0;
+            $this->logged   = [];
+            $this->answers  = [new Response(200, ['Content-Type' => 'text/event-stream'], $body), $this->refusal(['Retry-After' => '0']), new Response(200, [], $completed)];
+            $answer         = null;
+            $thrown         = null;
+            try {
+                $answer = $adapter->chatCompletionWithToolsStreamingText(
+                    [['role' => 'user', 'content' => 'Hi']],
+                    [new ToolSpec(name: 'read', description: 'Reads.', parameters: ['type' => 'object'])],
+                    ['model' => 'gpt-6-sol', 'openai_tools_transport' => 'responses'],
+                    static function (string $text): void {},
+                )->content;
+            } catch (Throwable $thrown) {
+                // Compared below.
+            }
+
+            self::assertSame($requests, $this->requests, 'call ' . $call);
+            self::assertSame($failure, $thrown instanceof Throwable ? $thrown::class : null);
+            self::assertSame($failure === null ? 'Hello' : null, $answer);
+            if ($thrown instanceof ProviderRateLimitException) {
+                self::assertSame('rate_limit_exceeded', $thrown->reason());
+                self::assertStringContainsString('rate_limit_exceeded', implode('', $this->logged));
+            }
+
+            self::assertStringNotContainsString(self::TEXT, implode('', $this->logged));
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string, int, int, class-string<Throwable>|null}>
+     */
+    public static function refusalsInsideAStream(): iterable
+    {
+        yield 'too many requests, no retry' => ['error', 'rate_limit_exceeded', '', 0, 1, ProviderRateLimitException::class];
+        yield 'too many requests in a failed response, no retry' => ['response.failed', 'rate_limit_exceeded', '', 0, 1, ProviderRateLimitException::class];
+        yield 'too many requests, one retry' => ['error', 'rate_limit_exceeded', '', 1, 2, ProviderRateLimitException::class];
+        yield 'too many requests, two retries' => ['error', 'rate_limit_exceeded', '', 2, 3, null];
+        yield 'too many requests after text' => ['error', 'rate_limit_exceeded', 'Hel', 3, 1, ProviderRateLimitException::class];
+        yield 'an overload, no retry' => ['error', 'server_error', '', 0, 1, ProviderConnectionException::class];
+        yield 'an overload after text' => ['error', 'server_error', 'Hel', 3, 1, ProviderConnectionException::class];
+    }
+
+    /**
      * @return iterable<string, array{string, ?string, int}>
      */
     public static function refusalsOfAStream(): iterable
@@ -276,15 +380,36 @@ final class ProviderLimitTest extends AbstractUnitTestCase
     }
 
     #[Test]
-    public function aBudgetThatRunningRequestsHoldIsNoUsedUpCredit(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function aBudgetThatRunningRequestsHoldIsNoUsedUpCredit(bool $streamed): void
     {
         $this->answers = [new Response(402, [], '{"error":{"code":402,"message":"Wait","metadata":{"limit_source":"openrouter_in_flight_budget"}}}')];
 
         try {
-            $this->adapter(OpenRouterProvider::class)->chatCompletion([['role' => 'user', 'content' => 'Hi']]);
+            $this->chat($this->adapter(OpenRouterProvider::class), $streamed);
             self::fail('The refusal was not raised.');
         } catch (ProviderRateLimitException $refusal) {
             self::assertSame('rate_limit_exceeded', $refusal->reason());
+            self::assertSame(402, $refusal->httpStatus);
+        }
+    }
+
+    /**
+     * No other provider documents a 402 that passes by itself.
+     */
+    #[Test]
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function a402OfAnotherProviderIsNoRateLimit(bool $streamed): void
+    {
+        $this->answers = [new Response(402, [], '{"error":{"message":"Pay"}}')];
+
+        try {
+            $this->chat($this->adapter(GroqProvider::class), $streamed);
+            self::fail('The refusal was not raised.');
+        } catch (ProviderResponseException $refusal) {
+            self::assertNotInstanceOf(ProviderRateLimitException::class, $refusal);
             self::assertSame(402, $refusal->httpStatus);
         }
     }
@@ -317,6 +442,32 @@ final class ProviderLimitTest extends AbstractUnitTestCase
     }
 
     /**
+     * The same code with HTTP 429 is a rate limit too.
+     */
+    #[Test]
+    public function tooManyRequestsInsideAnAnswerAreNamedToo(): void
+    {
+        $this->answers = [new Response(200, [], json_encode(['status' => 'failed', 'error' => ['code' => 'rate_limit_exceeded', 'message' => self::TEXT], 'output' => []], JSON_THROW_ON_ERROR))];
+        $adapter       = $this->adapter(OpenAiProvider::class);
+        self::assertInstanceOf(OpenAiProvider::class, $adapter);
+
+        try {
+            $adapter->chatCompletionWithTools(
+                [['role' => 'user', 'content' => 'Hi']],
+                [new ToolSpec(name: 'read', description: 'Reads.', parameters: ['type' => 'object'])],
+                ['model' => 'gpt-6-sol', 'openai_tools_transport' => 'responses'],
+            );
+            self::fail('The refusal was not raised.');
+        } catch (ProviderRateLimitException $refusal) {
+            self::assertSame('rate_limit_exceeded', $refusal->reason());
+            self::assertSame(429, $refusal->getCode());
+        }
+
+        self::assertCount(1, $this->logged);
+        self::assertStringNotContainsString(self::TEXT, $this->logged[0]);
+    }
+
+    /**
      * @return iterable<string, array{string, string, bool}>
      */
     public static function failuresInsideAnAnswer(): iterable
@@ -326,6 +477,19 @@ final class ProviderLimitTest extends AbstractUnitTestCase
         yield 'blocking' => ['application/json', json_encode($failed, JSON_THROW_ON_ERROR), false];
         yield 'streamed, the answer failed' => ['text/event-stream', 'data: ' . json_encode(['type' => 'response.failed', 'response' => $failed], JSON_THROW_ON_ERROR) . "\n\n", true];
         yield 'streamed, an error' => ['text/event-stream', 'data: ' . json_encode(['type' => 'error'] + $error, JSON_THROW_ON_ERROR) . "\n\n", true];
+    }
+
+    private function chat(AbstractProvider $adapter, bool $streamed): void
+    {
+        $messages = [['role' => 'user', 'content' => 'Hi']];
+        if (!$streamed) {
+            $adapter->chatCompletion($messages);
+
+            return;
+        }
+
+        self::assertInstanceOf(StreamingCapableInterface::class, $adapter);
+        iterator_to_array($adapter->streamChatCompletion($messages), false);
     }
 
     /**

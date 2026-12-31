@@ -116,6 +116,22 @@ final class ProviderHealthReportTest extends AbstractFunctionalTestCase
     }
 
     /**
+     * The scores are kept for a minute, the limits are read each time.
+     */
+    #[Test]
+    public function aProviderThatOnlyTheRateLimitNamesHasARow(): void
+    {
+        self::assertSame([], $this->report()->readout()['providers']);
+
+        $this->insertRow('openai', false, 100, configuration: 'team-a', reason: 'rate_limit_exceeded');
+
+        $providers = $this->report()->readout()['providers'];
+        self::assertSame(['openai'], array_column($providers, 'provider'));
+        self::assertSame(['stopped' => true, 'configurations' => 'team-a'], $providers[0]['limits']['rate']);
+        self::assertSame(0, $providers[0]['sampleCount'], 'the scores do not know the call yet');
+    }
+
+    /**
      * Images, speech and translation call without a configuration.
      */
     #[Test]

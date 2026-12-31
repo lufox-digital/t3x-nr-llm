@@ -106,8 +106,8 @@ for, also when another one answered.
 administrator has to act, without an amount, an account or a text of the
 provider. An administrator who tests a provider, a model or a configuration
 reads what to do: top up the account or raise the limit. The table of provider
-health names the configurations by their last call. Used-up credit stays there
-for a week without a further call, because it does not end by itself.
+health names a configuration until it answers a call itself. Without such an
+answer, used-up credit stays there for a week, because it does not end by itself.
 
 Consequences
 ============

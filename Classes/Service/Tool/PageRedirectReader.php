@@ -51,8 +51,8 @@ final readonly class PageRedirectReader
     /** The TYPO3 release from which on a web mount covers the sites below it (`WebMountSiteFinder`). */
     private const SITES_BELOW_A_MOUNT_SINCE = '14.3.13';
 
-    /** How many pages one query asks for; SQLite limits the length of a condition. */
-    private const PAGES_PER_QUERY = 100;
+    /** How many patterns one query asks for; SQLite limits the length of a condition. */
+    private const PATTERNS_PER_QUERY = 200;
 
     public function __construct(
         private ConnectionPool $connectionPool,
@@ -106,8 +106,16 @@ final readonly class PageRedirectReader
             return [];
         }
 
+        // TYPO3 reads a uid with leading zeros too, as somebody may type it. Old
+        // records hold the bare uid instead of a t3:// link.
+        $patterns = ['t3://page?%uid=0%', '0%'];
+        foreach ($pageUids as $pageUid) {
+            $patterns[] = 't3://page?%uid=' . $pageUid . '%';
+            $patterns[] = $pageUid . '%';
+        }
+
         $redirects = [];
-        foreach (array_chunk($pageUids, self::PAGES_PER_QUERY) as $some) {
+        foreach (array_chunk($patterns, self::PATTERNS_PER_QUERY) as $some) {
             foreach ($this->candidatesFor($some) as $row) {
                 if ($matches(...$this->pageAndLanguageOf(self::toStr($row['target'] ?? '')))) {
                     $redirects[self::toInt($row['uid'] ?? 0)] = [
@@ -143,24 +151,22 @@ final readonly class PageRedirectReader
     }
 
     /**
-     * The enabled redirects whose target may be one of the pages. A first
-     * selection only, {@see self::pageAndLanguageOf()} reads the target. Old
-     * records hold the bare uid instead of a t3:// link.
+     * The enabled redirects whose target matches one of the patterns. A first
+     * selection only, {@see self::pageAndLanguageOf()} reads the target.
      *
-     * @param list<int> $pageUids
+     * @param list<string> $patterns
      *
      * @return list<array<string, mixed>>
      */
-    private function candidatesFor(array $pageUids): array
+    private function candidatesFor(array $patterns): array
     {
         $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::TABLE);
         $queryBuilder->getRestrictions()->removeAll()->add(GeneralUtility::makeInstance(DeletedRestriction::class));
 
-        $targets = [];
-        foreach ($pageUids as $pageUid) {
-            $targets[] = $queryBuilder->expr()->like('target', $queryBuilder->createNamedParameter('t3://page?%uid=' . $pageUid . '%'));
-            $targets[] = $queryBuilder->expr()->like('target', $queryBuilder->createNamedParameter($pageUid . '%'));
-        }
+        $targets = array_map(
+            static fn (string $pattern): string => $queryBuilder->expr()->like('target', $queryBuilder->createNamedParameter($pattern)),
+            $patterns,
+        );
 
         return $queryBuilder
             ->select('uid', 'source_host', 'source_path', 'target')
