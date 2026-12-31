@@ -489,6 +489,28 @@ the preview and publishes exactly that proposal, and a refusal leaves no
 version. Steps 3 and 4 do not depend on each other. Step 6 lets an administrator
 switch it on.
 
+.. _adr-327-before-the-first-caller:
+
+**Before the first caller.** No code of this or another extension asks for
+storing until these six conditions hold, each with a test that failed before its
+change. They come after step 3 in a pull request of their own, before the
+preview.
+
+- **Purge and store at the same moment.** The privacy purge deletes a run only
+  if its column is still empty when it deletes.
+- **A store that broke off.** A version that a person changed after that stays.
+- **Not comparable is not changed.** A changed or missing encryption key and a
+  new column of a table make every digest differ. That does not count as an edit
+  by a person. A new column after an update is a normal case, so these versions
+  get an end too.
+- **Compare and remove as one.** Discarding locks the rows it compared until they
+  are removed.
+- **Mails.** No mail about a change of the stage or a publication leaves for a
+  proposal that nobody approved or that was taken back.
+- **The deadline for data protection.** The texts of a run are gone when the
+  retention ends, also when its versions cannot be discarded. Only what is
+  needed to find the versions stays.
+
 Cards that wait when the update is installed have an empty column and take
 today's path. Installations that name no workspace change nothing.
 

@@ -66,7 +66,7 @@ does not offer it. Until the third increment an approval runs the tool as before
 
 ## Later increments
 
-Publishing on approval; the preview address; the link on the card; the setting, the manual and the
+Publishing on approval; the six conditions before the first caller; the preview address; the link on the card; the setting, the manual and the
 release notes. ADR-327 holds the plan.
 
 ## Not included
