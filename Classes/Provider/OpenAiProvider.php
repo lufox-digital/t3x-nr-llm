@@ -25,6 +25,8 @@ use Netresearch\NrLlm\Provider\Contract\StreamingCapableInterface;
 use Netresearch\NrLlm\Provider\Contract\ToolStreamingCapableInterface;
 use Netresearch\NrLlm\Provider\Contract\VisionCapableInterface;
 use Netresearch\NrLlm\Provider\Exception\ProviderConnectionException;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
+use Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException;
 use Netresearch\NrLlm\Provider\Exception\ProviderResponseException;
 use Netresearch\NrLlm\Provider\OpenAi\OpenAiCallMetadata;
 use Netresearch\NrLlm\Provider\OpenAi\OpenAiModelProfile;
@@ -359,6 +361,12 @@ class OpenAiProvider extends AbstractProvider implements
             }
 
             return $this->toolsViaResponses($messages, $tools, $options, $model, $effort);
+        } catch (ProviderRateLimitException $e) {
+            if ($opened || !$this->waitsFor($e, $this->waitedBefore)) {
+                throw $e;
+            }
+
+            return $this->toolsViaResponses($messages, $tools, $options, $model, $effort);
         } catch (ProviderConnectionException|ProviderResponseException|ClientExceptionInterface|VaultException $e) {
             $timeout = $this->resolveRequestTimeout($options) ?? $this->timeout;
             if ($opened || ($timeout > 0 && microtime(true) - $sentAt >= $timeout - 0.5)) {
@@ -427,6 +435,7 @@ class OpenAiProvider extends AbstractProvider implements
                     $this->assertNotOverloaded($this->getArray($final, 'error'));
                 } elseif ($type === 'error') {
                     $this->assertNotOverloaded($event);
+                    $this->assertCreditLeft($event);
 
                     throw new ProviderResponseException(
                         sprintf('OpenAI Responses stream failed: %s', $this->redactSecretShapes($this->getString($event, 'message', 'no reason given'))),
@@ -466,6 +475,19 @@ class OpenAiProvider extends AbstractProvider implements
                 sprintf('OpenAI Responses stream failed: %s', $this->redactSecretShapes($this->getString($error, 'message', 'no reason given'))),
                 1793900203,
             );
+        }
+    }
+
+    /**
+     * A failure inside an answer has no status of its own. Its code is the one a
+     * refused request has with a 429 (ADR-339).
+     *
+     * @param array<string, mixed> $error
+     */
+    private function assertCreditLeft(array $error): void
+    {
+        if ($this->isUsedUpCredit(429, json_encode($error, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE))) {
+            throw $this->logged(new ProviderCreditExhaustedException(429, '', self::ENDPOINT_RESPONSES));
         }
     }
 
@@ -705,6 +727,7 @@ class OpenAiProvider extends AbstractProvider implements
      */
     private function responsesCompletion(array $response, array $options, string $model, ?ReasoningEffort $effort): CompletionResponse
     {
+        $this->assertCreditLeft($this->getArray($response, 'error'));
         $result = (new ResponsesResultParser())->parse($response, $model);
 
         $metadata = [

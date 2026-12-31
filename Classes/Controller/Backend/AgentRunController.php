@@ -45,6 +45,7 @@ use Netresearch\NrLlm\Service\Agent\Timeline\RunTimelineFactory;
 use Netresearch\NrLlm\Service\Tool\AgentRunPersister;
 use Netresearch\NrLlm\Service\Tool\SchemaInputCoercer;
 use Psr\Http\Message\ResponseInterface;
+use Throwable;
 use TYPO3\CMS\Backend\Attribute\AsController;
 use TYPO3\CMS\Backend\Template\ModuleTemplate;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
@@ -105,6 +106,7 @@ final class AgentRunController extends ActionController
     use BackendUserUidTrait;
     use DefensiveLocalizationTrait;
     use ModuleChromeTrait;
+    use UsedUpCreditTrait;
 
     private const LL = 'LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:';
 
@@ -605,8 +607,13 @@ final class AgentRunController extends ActionController
             [$key, $severity] = ['runs.flash.approvedCallFailed', ContextualFeedbackSeverity::WARNING];
         }
 
-        // A guardrail's message says why the run stopped (ADR-238).
-        $reason = $result->error instanceof GuardrailPolicyException ? $result->error->getMessage() : '';
+        // A guardrail's message says why the run stopped (ADR-238), and used-up
+        // credit is for an administrator (ADR-339).
+        $reason = match (true) {
+            $result->error instanceof GuardrailPolicyException => $result->error->getMessage(),
+            $result->error instanceof Throwable                => $this->describeProviderFailure($result->error, ''),
+            default                                            => '',
+        };
 
         $this->addFlashMessage(trim($this->localize(self::LL . $key, $key) . ' ' . $reason), '', $severity);
     }

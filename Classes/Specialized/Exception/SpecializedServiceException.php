@@ -54,6 +54,17 @@ abstract class SpecializedServiceException extends RuntimeException
     }
 
     /**
+     * The code of the reason for the log and the telemetry (ADR-339):
+     * `insufficient_quota`, `rate_limit_exceeded`, or '' for any other failure.
+     */
+    public function reason(): string
+    {
+        $reason = $this->context['reason'] ?? null;
+
+        return is_string($reason) ? $reason : '';
+    }
+
+    /**
      * Get a formatted error message including service context.
      */
     public function getDetailedMessage(): string

@@ -155,6 +155,21 @@ final class TelemetrySignals
         $this->timeToFirstTokenMs = $milliseconds === null ? null : (int) round($milliseconds);
     }
 
+    /**
+     * Why the requested configuration failed, as a code (ADR-339); '' for a
+     * failure without one, null when it did not fail.
+     */
+    public ?string $failureReason = null;
+
+    /**
+     * Called for each failure of the run. The first one counts: it is the one of
+     * the configuration that was asked for, also when a sibling answered later.
+     */
+    public function recordFailureReason(string $reason): void
+    {
+        $this->failureReason ??= $reason;
+    }
+
     public function recordCacheHit(): void
     {
         $this->cacheHit = true;

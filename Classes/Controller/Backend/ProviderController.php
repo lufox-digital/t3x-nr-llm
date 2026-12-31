@@ -17,6 +17,7 @@ use Netresearch\NrLlm\Controller\Backend\Response\ToggleActiveResponse;
 use Netresearch\NrLlm\Domain\Model\Provider;
 use Netresearch\NrLlm\Domain\Repository\ProviderRepository;
 use Netresearch\NrLlm\Provider\Exception\ProviderConfigurationException;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
 use Netresearch\NrLlm\Provider\Exception\ProviderException;
 use Netresearch\NrLlm\Provider\Exception\ProviderResponseException;
 use Netresearch\NrLlm\Provider\ProviderAdapterRegistryInterface;
@@ -54,6 +55,7 @@ final class ProviderController extends ActionController
     use ModuleChromeTrait;
     use ProviderMisconfigurationTrait;
     use RequiresBackendAdminTrait;
+    use UsedUpCreditTrait;
 
     private const TABLE_NAME = 'tx_nrllm_provider';
 
@@ -221,6 +223,9 @@ final class ProviderController extends ActionController
 
         try {
             $result = $this->providerAdapterRegistry->testProviderConnection($provider);
+            if (($result['reason'] ?? '') === ProviderCreditExhaustedException::REASON) {
+                $result['message'] = $this->whatToDoAboutUsedUpCredit();
+            }
 
             $response = new JsonResponse(TestConnectionResponse::fromResult($result)->jsonSerialize());
         } catch (ProviderResponseException $e) {

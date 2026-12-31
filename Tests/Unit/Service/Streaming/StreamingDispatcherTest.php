@@ -20,6 +20,8 @@ use Netresearch\NrLlm\Domain\Repository\LlmConfigurationRepository;
 use Netresearch\NrLlm\Domain\ValueObject\GuardrailResult;
 use Netresearch\NrLlm\Exception\BudgetExceededException;
 use Netresearch\NrLlm\Provider\Exception\ProviderConnectionException;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
+use Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException;
 use Netresearch\NrLlm\Provider\Exception\ProviderResponseException;
 use Netresearch\NrLlm\Provider\Fallback\FallbackCandidateResolver;
 use Netresearch\NrLlm\Provider\Middleware\BudgetMiddleware;
@@ -1046,6 +1048,75 @@ final class StreamingDispatcherTest extends AbstractUnitTestCase
         self::assertFalse($this->telemetry->records[0]->success);
         self::assertSame(0, $this->telemetry->records[0]->fallbackAttempts, 'The fallback must not be dispatched.');
         self::assertSame(ProviderResponseException::class, $this->telemetry->records[0]->errorClass);
+    }
+
+    /**
+     * Before the first chunk a fallback answers in both cases, and the row and
+     * the log say what stopped the first configuration (ADR-339).
+     */
+    #[Test]
+    #[DataProvider('limitsOfAProvider')]
+    public function theRowOfAStreamNamesTheLimitThatStoppedThePrimary(ProviderRateLimitException $refusal, string $reason): void
+    {
+        $repository = self::createStub(LlmConfigurationRepository::class);
+        $repository->method('findOneByIdentifier')->willReturn($this->configuration('fallback', providerType: 'claude', modelId: 'claude', uid: 5));
+        $primary = $this->configuration('primary', providerType: 'openai', modelId: 'gpt-4o', fallbackChain: new FallbackChain(['fallback']));
+
+        $chunks = iterator_to_array($this->dispatcher(repository: $repository)->stream(
+            $this->context([StreamingDispatcher::METADATA_PROMPT_CHARS => 4]),
+            $primary,
+            static function (LlmConfiguration $config) use ($refusal): Generator {
+                yield from [];
+                if ($config->getIdentifier() === 'primary') {
+                    throw $refusal;
+                }
+
+                yield 'served-by-fallback';
+            },
+        ));
+
+        self::assertSame(['served-by-fallback'], $chunks);
+        self::assertTrue($this->telemetry->records[0]->success);
+        self::assertSame($reason, $this->telemetry->records[0]->errorReason);
+        self::assertSame($reason, $this->requireLog('warning', 'attempt failed before first chunk')['context']['reason']);
+    }
+
+    /**
+     * After the first chunk nothing can be repeated, and the row names the limit
+     * all the same.
+     */
+    #[Test]
+    #[DataProvider('limitsOfAProvider')]
+    public function aStreamThatALimitCutsNamesItInTheRow(ProviderRateLimitException $refusal, string $reason): void
+    {
+        $stream = $this->dispatcher()->stream(
+            $this->context([StreamingDispatcher::METADATA_PROMPT_CHARS => 4]),
+            $this->configuration('primary', providerType: 'openai', modelId: 'gpt-4o'),
+            static function () use ($refusal): Generator {
+                yield 'first';
+
+                throw $refusal;
+            },
+        );
+
+        try {
+            iterator_to_array($stream);
+            self::fail('The refusal was swallowed.');
+        } catch (ProviderRateLimitException $caught) {
+            self::assertSame($refusal, $caught);
+        }
+
+        self::assertFalse($this->telemetry->records[0]->success);
+        self::assertSame($reason, $this->telemetry->records[0]->errorReason);
+    }
+
+    /**
+     * @return iterable<string, array{ProviderRateLimitException, string}>
+     */
+    public static function limitsOfAProvider(): iterable
+    {
+        yield 'used-up credit' => [new ProviderCreditExhaustedException(429), 'insufficient_quota'];
+        yield 'too many requests' => [new ProviderRateLimitException('slow down', 429), 'rate_limit_exceeded'];
     }
 
     #[Test]

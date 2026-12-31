@@ -9,11 +9,19 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Tests\Unit\Controller\Backend;
 
+use GuzzleHttp\Psr7\HttpFactory;
+use GuzzleHttp\Psr7\Response;
 use Netresearch\NrLlm\Controller\Backend\ProviderController;
+use Netresearch\NrLlm\Domain\Model\AdapterType;
 use Netresearch\NrLlm\Domain\Model\Provider;
 use Netresearch\NrLlm\Domain\Repository\ProviderRepository;
+use Netresearch\NrLlm\Provider\ProviderAdapterRegistry;
 use Netresearch\NrLlm\Provider\ProviderAdapterRegistryInterface;
+use Netresearch\NrVault\Http\SecureHttpClientFactory;
+use Netresearch\NrVault\Http\VaultHttpClientInterface;
+use Netresearch\NrVault\Service\VaultServiceInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -78,14 +86,14 @@ final class ProviderControllerTest extends TestCase
      * Create controller instance with only the dependencies needed for AJAX actions.
      * Uses reflection to bypass constructor and set only required properties.
      */
-    private function createControllerWithDependencies(): ProviderController
+    private function createControllerWithDependencies(?ProviderAdapterRegistryInterface $registry = null): ProviderController
     {
         $reflection = new ReflectionClass(ProviderController::class);
         $controller = $reflection->newInstanceWithoutConstructor();
 
         // Set only the properties needed for AJAX actions
         $this->setPrivateProperty($controller, 'providerRepository', $this->providerRepository);
-        $this->setPrivateProperty($controller, 'providerAdapterRegistry', $this->providerAdapterRegistry);
+        $this->setPrivateProperty($controller, 'providerAdapterRegistry', $registry ?? $this->providerAdapterRegistry);
         $this->setPrivateProperty($controller, 'persistenceManager', $this->persistenceManager);
         // REC #8b: typed catches log via LoggerInterface — NullLogger
         // for unit tests so the property is initialised.
@@ -350,6 +358,53 @@ final class ProviderControllerTest extends TestCase
         self::assertFalse($data['success']);
         self::assertIsString($data['error']);
         self::assertStringContainsString('See system log', $data['error']);
+    }
+
+    /**
+     * With the registry and the adapter of production: only the answer of the
+     * provider is made up.
+     *
+     * @param non-empty-string $message
+     */
+    #[Test]
+    #[DataProvider('refusedConnectionTests')]
+    public function testConnectionActionSaysWhatToDoAboutUsedUpCredit(AdapterType $adapter, int $status, string $code, string $message): void
+    {
+        $answer = json_encode(['error' => ['message' => 'Account acct_4711 has no credit', 'code' => $code]], JSON_THROW_ON_ERROR);
+        $client = self::createStub(VaultHttpClientInterface::class);
+        $client->method('withAuthentication')->willReturn($client);
+        $client->method('withReason')->willReturn($client);
+        $client->method('withTimeout')->willReturn($client);
+        $client->method('sendRequest')->willReturn(new Response($status, [], $answer));
+        $vault = self::createStub(VaultServiceInterface::class);
+        $vault->method('exists')->willReturn(true);
+        $vault->method('http')->willReturn($client);
+        $factory  = new HttpFactory();
+        $provider = $this->createProvider(1, true);
+        $provider->setAdapterTypeEnum($adapter);
+        $provider->setApiKey('01938e2a-0000-7000-8000-000000000001');
+        $provider->setMaxRetries(0);
+        $this->providerRepository->method('findByUid')->willReturn($provider);
+        $subject = $this->createControllerWithDependencies(new ProviderAdapterRegistry($factory, $factory, new NullLogger(), $vault, new SecureHttpClientFactory()));
+
+        $data = $this->decodeJsonResponse($subject->testConnectionAction($this->createRequest(['uid' => 1])));
+
+        self::assertFalse($data['success']);
+        self::assertIsString($data['message']);
+        self::assertStringStartsWith($message, $data['message']);
+        self::assertSame($code !== 'insufficient_quota', str_contains($data['message'], 'Connection failed'));
+    }
+
+    /**
+     * @return iterable<string, array{AdapterType, int, string, non-empty-string}>
+     */
+    public static function refusedConnectionTests(): iterable
+    {
+        $todo = 'The credit is used up, or a spending limit is reached. Top up the account or raise the spending limit at the provider.';
+        yield 'OpenAI' => [AdapterType::OpenAI, 429, 'insufficient_quota', $todo];
+        yield 'Mistral' => [AdapterType::Mistral, 402, 'insufficient_quota', $todo];
+        yield 'OpenRouter' => [AdapterType::OpenRouter, 402, 'insufficient_quota', $todo];
+        yield 'too many requests' => [AdapterType::OpenAI, 429, 'rate_limit_exceeded', 'Connection failed: '];
     }
 
     #[Test]

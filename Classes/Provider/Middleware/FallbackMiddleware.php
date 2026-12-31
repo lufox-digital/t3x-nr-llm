@@ -26,7 +26,7 @@ use function count;
  * Walks the primary configuration's fallback chain on retryable failure.
  *
  * Retryable is decided by the shared {@see FailureClassifier} (ADR-095): a
- * connection failure, a 429 rate limit, a 5xx server error or an open circuit
+ * connection failure, a 429 rate limit, used-up credit (ADR-339), a 5xx server error or an open circuit
  * routes to the next configuration. Non-retryable errors bubble up immediately
  * (auth, misconfiguration, unsupported feature, client-side 4xx) — fallback
  * won't fix those.
@@ -139,6 +139,7 @@ final readonly class FallbackMiddleware implements ProviderMiddlewareInterface
                 'error'         => $e,
             ];
             $this->genAi?->recordFallbackFailure($configuration->getIdentifier(), $e);
+            $context->telemetrySignals->recordFailureReason(FailureClassifier::reason($e));
             $this->logger->warning(
                 'LLM primary configuration failed, trying fallback chain',
                 [
@@ -147,6 +148,7 @@ final readonly class FallbackMiddleware implements ProviderMiddlewareInterface
                     'correlationId'  => $context->correlationId,
                     'exception'      => $e,
                     'exceptionClass' => $e::class,
+                    'reason'         => FailureClassifier::reason($e),
                 ],
             );
         }
@@ -237,6 +239,7 @@ final readonly class FallbackMiddleware implements ProviderMiddlewareInterface
                         'correlationId'  => $context->correlationId,
                         'exception'      => $e,
                         'exceptionClass' => $e::class,
+                        'reason'         => FailureClassifier::reason($e),
                     ],
                 );
             }

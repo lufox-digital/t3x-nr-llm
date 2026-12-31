@@ -889,6 +889,11 @@ CREATE TABLE tx_nrllm_telemetry (
     success smallint(5) unsigned DEFAULT '0' NOT NULL,
     error_class varchar(255) DEFAULT '' NOT NULL,
 
+    -- The code of the limit that stopped the requested configuration (ADR-339):
+    -- 'insufficient_quota', 'rate_limit_exceeded' or ''. Also filled when a
+    -- fallback configuration answered.
+    error_reason varchar(32) DEFAULT '' NOT NULL,
+
     -- Wall-clock latency around the whole pipeline (includes cache lookup)
     latency_ms int(11) unsigned DEFAULT '0' NOT NULL,
 

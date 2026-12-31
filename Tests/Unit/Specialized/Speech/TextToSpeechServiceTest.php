@@ -23,6 +23,7 @@ use Netresearch\NrLlm\Service\UsageTrackerServiceInterface;
 use Netresearch\NrLlm\Specialized\Exception\ServiceConfigurationException;
 use Netresearch\NrLlm\Specialized\Exception\ServiceQuotaExceededException;
 use Netresearch\NrLlm\Specialized\Exception\ServiceUnavailableException;
+use Netresearch\NrLlm\Specialized\Exception\SpecializedServiceException;
 use Netresearch\NrLlm\Specialized\Option\SpeechSynthesisOptions;
 use Netresearch\NrLlm\Specialized\Pricing\SpecializedCostCalculator;
 use Netresearch\NrLlm\Specialized\Pricing\SpecializedCostCalculatorInterface;
@@ -209,7 +210,7 @@ class TextToSpeechServiceTest extends AbstractUnitTestCase
             ->willReturn($responseStub);
     }
 
-    private function setupFailedRequest(int $statusCode, string $errorMessage = 'API Error'): void
+    private function setupFailedRequest(int $statusCode, string $errorMessage = 'API Error', ?string $code = null): void
     {
         $requestStub = self::createStub(RequestInterface::class);
         $requestStub->method('withHeader')->willReturnSelf();
@@ -226,7 +227,7 @@ class TextToSpeechServiceTest extends AbstractUnitTestCase
 
         $responseBodyStub = self::createStub(StreamInterface::class);
         $responseBodyStub->method('__toString')->willReturn(json_encode([
-            'error' => ['message' => $errorMessage],
+            'error' => ['message' => $errorMessage, 'code' => $code],
         ]));
 
         $responseStub = self::createStub(ResponseInterface::class);
@@ -1041,6 +1042,29 @@ class TextToSpeechServiceTest extends AbstractUnitTestCase
     }
 
     #[Test]
+    public function synthesizeNamesUsedUpCreditWithoutTheTextOfTheProvider(): void
+    {
+        $subject = $this->createSubject();
+        $logged  = [];
+        $this->loggerStub->method('error')->willReturnCallback(static function (string $message, array $context = []) use (&$logged): void {
+            $logged[] = $message . ' ' . json_encode($context, JSON_THROW_ON_ERROR);
+        });
+        $this->setupFailedRequest(429, 'Account acct_4711 has no credit', 'insufficient_quota');
+
+        try {
+            $subject->synthesize('Hello world');
+            self::fail('The refusal was not raised.');
+        } catch (SpecializedServiceException $refusal) {
+            self::assertInstanceOf(ServiceQuotaExceededException::class, $refusal);
+            self::assertSame('insufficient_quota', $refusal->reason());
+            self::assertSame(429, $refusal->getStatusCode());
+            self::assertStringContainsString('An administrator has to act', $refusal->getMessage());
+        }
+
+        self::assertSame(['TTS API error: insufficient_quota {"status_code":429,"reason":"insufficient_quota"}'], $logged);
+    }
+
+    #[Test]
     public function synthesizeThrowsOnRateLimitExceeded(): void
     {
         $subject = $this->createSubject();
@@ -1049,6 +1073,34 @@ class TextToSpeechServiceTest extends AbstractUnitTestCase
         $this->expectException(ServiceQuotaExceededException::class);
 
         $subject->synthesize('Hello world');
+    }
+
+    /**
+     * An answer that repeats the key reaches neither the log nor the message.
+     */
+    #[Test]
+    public function synthesizeMasksAKeyInTheAnswerOfTheProvider(): void
+    {
+        $key    = 'sk-' . str_repeat('a1B2', 10);
+        $logged = [];
+        $this->loggerStub->method('error')->willReturnCallback(static function (string $message, array $context = []) use (&$logged): void {
+            $logged[] = $message . ' ' . json_encode($context, JSON_THROW_ON_ERROR);
+        });
+        $subject = $this->createSubject();
+        $this->setupFailedRequest(500, 'The key ' . $key . ' is not known here');
+
+        try {
+            $subject->synthesize('Hello world');
+            self::fail('The refusal was not raised.');
+        } catch (SpecializedServiceException $refusal) {
+            self::assertStringContainsString('is not known here', $refusal->getMessage());
+            self::assertStringNotContainsString($key, $refusal->getMessage());
+        }
+
+        self::assertCount(1, $logged);
+        self::assertStringContainsString('TTS API error', $logged[0]);
+        self::assertStringContainsString('is not known here', $logged[0]);
+        self::assertStringNotContainsString($key, $logged[0]);
     }
 
     #[Test]

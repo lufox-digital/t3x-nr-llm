@@ -9,6 +9,9 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Specialized\Exception;
 
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
+use Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException;
+
 /**
  * Exception thrown when a service quota or rate limit is exceeded.
  *
@@ -37,10 +40,25 @@ final class ServiceQuotaExceededException extends SpecializedServiceException
             $service,
             [
                 'type'        => 'rate_limit',
+                'reason'      => ProviderRateLimitException::REASON,
                 'retry_after' => $retryAfterSeconds,
                 'statusCode'  => 429,
             ],
         );
+    }
+
+    /**
+     * Create exception for used-up credit (ADR-339). The message says what a
+     * person can do and holds nothing of the provider.
+     */
+    public static function creditExhausted(string $service, string $provider, int $statusCode): self
+    {
+        return new self(ProviderCreditExhaustedException::MESSAGE, $service, [
+            'type'       => 'credit',
+            'reason'     => ProviderCreditExhaustedException::REASON,
+            'provider'   => $provider,
+            'statusCode' => $statusCode,
+        ]);
     }
 
     /**

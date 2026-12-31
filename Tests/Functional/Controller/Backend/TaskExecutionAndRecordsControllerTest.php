@@ -17,6 +17,10 @@ use Netresearch\NrLlm\Domain\Model\UsageStatistics;
 use Netresearch\NrLlm\Domain\Repository\TaskRepository;
 use Netresearch\NrLlm\Exception\GuardrailViolationException;
 use Netresearch\NrLlm\Exception\OutputBudgetExhaustedException;
+use Netresearch\NrLlm\Provider\Exception\FallbackChainExhaustedException;
+use Netresearch\NrLlm\Provider\Exception\ProviderConnectionException;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
+use Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException;
 use Netresearch\NrLlm\Service\ConfigurationResolver;
 use Netresearch\NrLlm\Service\Guardrail\GuardrailHintCollector;
 use Netresearch\NrLlm\Service\Guardrail\Term\TermListGuardrail;
@@ -29,10 +33,12 @@ use Netresearch\NrLlm\Service\Task\TaskInputResolver;
 use Netresearch\NrLlm\Service\Task\TaskInputResolverInterface;
 use Netresearch\NrLlm\Tests\Functional\AbstractFunctionalTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\NullLogger;
 use ReflectionClass;
 use RuntimeException;
+use Throwable;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Extbase\Persistence\PersistenceManagerInterface;
 
@@ -163,6 +169,43 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
         self::assertFalse($body['success']);
         self::assertIsString($body['error']);
         self::assertStringContainsString('summaries', $body['error']);
+    }
+
+    /**
+     * The sentence says who has to act, and nothing about the account (ADR-339).
+     */
+    #[Test]
+    #[DataProvider('failuresOfAProvider')]
+    public function usedUpCreditTellsThatAnAdministratorHasToAct(Throwable $failure, string $message): void
+    {
+        $service = self::createStub(TaskExecutionServiceInterface::class);
+        $service->method('execute')->willThrowException($failure);
+        $taskInputResolver = $this->get(TaskInputResolverInterface::class);
+        self::assertInstanceOf(TaskInputResolverInterface::class, $taskInputResolver);
+        $controller = $this->createExecutionController($this->taskRepository, $service, $taskInputResolver);
+
+        $response = $controller->executeAction((new ServerRequest('POST', '/ajax/nrllm/task/execute'))->withParsedBody(['uid' => 1, 'input' => 'Text']));
+
+        $body = json_decode((string) $response->getBody(), true);
+        self::assertIsArray($body);
+        self::assertFalse($body['success']);
+        self::assertSame($message, $body['error']);
+    }
+
+    /**
+     * @return iterable<string, array{Throwable, string}>
+     */
+    public static function failuresOfAProvider(): iterable
+    {
+        $credit  = 'The credit for the AI service is used up, or a spending limit is reached. An administrator has to act.';
+        $refused = new ProviderCreditExhaustedException(429, 'Account acct_4711 has no credit');
+        yield 'used-up credit' => [$refused, $credit];
+        yield 'used-up credit in a chain of configurations' => [FallbackChainExhaustedException::fromAttempts([
+            ['configuration' => 'a', 'error' => $refused],
+            ['configuration' => 'b', 'error' => new ProviderConnectionException('down')],
+        ]), $credit];
+        yield 'too many requests' => [new ProviderRateLimitException('slow down', 429), 'Upstream LLM provider returned an error.'];
+        yield 'no connection' => [new ProviderConnectionException('down'), 'LLM provider error. See system log for details.'];
     }
 
     private function createExecutionController(

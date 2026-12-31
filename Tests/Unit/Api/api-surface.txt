@@ -1704,10 +1704,20 @@ Netresearch\NrLlm\Provider\Exception\ProviderConfigurationException (final class
 
 Netresearch\NrLlm\Provider\Exception\ProviderConnectionException (final class) extends Netresearch\NrLlm\Provider\Exception\ProviderException
 
+Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException (final class) extends Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException
+  const MESSAGE = "The credit for the AI service is used up, or a spending limit is reached. An administrator has to act."
+  const REASON = "insufficient_quota"
+  constructor(int $httpStatus, string $responseBody = …, string $endpoint = …, ?Throwable $previous = …)
+  method reason(): string
+  method static causeOf(Throwable $failure): ?self
+
 Netresearch\NrLlm\Provider\Exception\ProviderException (class) extends RuntimeException implements Netresearch\NrLlm\Exception\NrLlmExceptionInterface
 
-Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException (final class) extends Netresearch\NrLlm\Provider\Exception\ProviderResponseException
-  constructor(string $message, int $httpStatus = …, ?Throwable $previous = …, string $responseBody = …, string $endpoint = …)
+Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException (class) extends Netresearch\NrLlm\Provider\Exception\ProviderResponseException
+  const REASON = "rate_limit_exceeded"
+  constructor(string $message, int $httpStatus = …, ?Throwable $previous = …, string $responseBody = …, string $endpoint = …, ?int $retryAfter = …)
+  method reason(): string
+  property readonly retryAfter: ?int
 
 Netresearch\NrLlm\Provider\Exception\ProviderResponseException (class) extends Netresearch\NrLlm\Provider\Exception\ProviderException
   constructor(string $message, int $httpStatus = …, ?Throwable $previous = …, string $responseBody = …, string $endpoint = …)
@@ -1769,6 +1779,7 @@ Netresearch\NrLlm\Provider\Middleware\TelemetrySignals (final class)
   method recordCacheHit(): void
   method recordCallUsage(Netresearch\NrLlm\Domain\ValueObject\ProviderCallUsage $usage): void
   method recordComplexity(Netresearch\NrLlm\Domain\ValueObject\RequestComplexity $complexity): void
+  method recordFailureReason(string $reason): void
   method recordFallbackAttempt(): void
   method recordRequestFacts(Netresearch\NrLlm\Domain\ValueObject\RequestFacts $facts): void
   method recordResolvedModel(string $configurationIdentifier, string $provider, string $modelId, ?Netresearch\NrLlm\Domain\Model\Model $record = …): void
@@ -1782,6 +1793,7 @@ Netresearch\NrLlm\Provider\Middleware\TelemetrySignals (final class)
   property cacheHit: bool
   property callUsage: ?Netresearch\NrLlm\Domain\ValueObject\ProviderCallUsage
   property complexity: ?Netresearch\NrLlm\Domain\ValueObject\RequestComplexity
+  property failureReason: ?string
   property fallbackAttempts: int
   property requestFacts: ?Netresearch\NrLlm\Domain\ValueObject\RequestFacts
   property resolvedModels: array

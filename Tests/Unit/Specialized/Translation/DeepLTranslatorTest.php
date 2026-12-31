@@ -999,10 +999,14 @@ class DeepLTranslatorTest extends AbstractUnitTestCase
             $this->createJsonResponseMock(['message' => 'Quota exceeded'], 456),
         );
 
-        $this->expectException(ServiceUnavailableException::class);
-        $this->expectExceptionMessage('quota exceeded');
-
-        $subject->translate('Hello', 'de');
+        try {
+            $subject->translate('Hello', 'de');
+            self::fail('The refusal was not raised.');
+        } catch (ServiceUnavailableException $refusal) {
+            self::assertStringContainsString('quota exceeded', $refusal->getMessage());
+            self::assertSame('insufficient_quota', $refusal->reason());
+            self::assertSame(456, $refusal->getStatusCode());
+        }
     }
 
     #[Test]

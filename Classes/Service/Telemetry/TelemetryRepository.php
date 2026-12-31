@@ -49,6 +49,7 @@ final readonly class TelemetryRepository implements TelemetryRepositoryInterface
             'be_user'                         => $record->beUser,
             'success'                         => $record->success ? 1 : 0,
             'error_class'                     => $record->errorClass,
+            'error_reason'                    => $record->errorReason,
             'latency_ms'                      => $record->latencyMs,
             'cache_hit'                       => $record->cacheHit ? 1 : 0,
             'fallback_attempts'               => $record->fallbackAttempts,

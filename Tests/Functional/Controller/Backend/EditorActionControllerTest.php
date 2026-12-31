@@ -25,6 +25,7 @@ use Netresearch\NrLlm\Domain\ValueObject\EditorActionOfferGroup;
 use Netresearch\NrLlm\Domain\ValueObject\ToolLoopResult;
 use Netresearch\NrLlm\Exception\BudgetExceededException;
 use Netresearch\NrLlm\Exception\GuardrailViolationException;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
 use Netresearch\NrLlm\Service\Agent\AgentRunRequest;
 use Netresearch\NrLlm\Service\Agent\AgentRunResult;
 use Netresearch\NrLlm\Service\Agent\AgentRuntimeInterface;
@@ -843,6 +844,22 @@ final class EditorActionControllerTest extends AbstractFunctionalTestCase
             'The AI budget for your account ran out, so the batch stopped. Nothing was written for the record it stopped on. These records were never started: 42',
             $this->flashMessages(),
         );
+    }
+
+    /**
+     * Said once for a batch, not once per record (ADR-339).
+     */
+    #[Test]
+    public function startBatchActionTellsOnceThatCreditIsUsedUp(): void
+    {
+        $this->signIn(1);
+        $runtime = $this->createMock(AgentRuntimeInterface::class);
+        $runtime->method('run')->willReturn(new AgentRunResult(AgentRunOutcome::FAILED, 'run-uuid', [], error: new ProviderCreditExhaustedException(429, 'Account acct_4711 has no credit')));
+        $controller = $this->makeController($this->catalogueOffering([41, 42]), $runtime);
+        $this->setRequest($controller, 'startBatch');
+        $controller->startBatchAction(self::TOOL, 'pages', '41,42');
+
+        self::assertSame(1, array_count_values($this->flashMessages())['The credit for the AI service is used up, or a spending limit is reached. An administrator has to act.'] ?? 0);
     }
 
     /**

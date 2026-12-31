@@ -9,8 +9,10 @@
 ADR-095: One failure taxonomy for retry and circuit-breaker decisions
 ============================================================================
 
-:Status: Accepted
+:Status: Accepted (the classes of failure amended by :ref:`ADR-339 <adr-339>`)
 :Date: 2026-07-20
+:Amended: 2026-12-31 by :ref:`ADR-339 <adr-339>` (used-up credit is a class of its
+    own: it falls back, and it neither trips the circuit nor returns to the queue)
 :Authors: Netresearch DTT GmbH
 
 .. _adr-095-context:

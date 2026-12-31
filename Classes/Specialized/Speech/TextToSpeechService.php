@@ -480,14 +480,9 @@ final class TextToSpeechService extends AbstractSpecializedService
                 return (string) $response->getBody();
             }
 
-            $errorMessage = $this->decodeErrorMessage((string) $response->getBody());
+            $responseBody = (string) $response->getBody();
 
-            $this->logger->error('TTS API error', [
-                'status_code' => $statusCode,
-                'error'       => $errorMessage,
-            ]);
-
-            throw $this->mapErrorStatus($statusCode, $errorMessage);
+            throw $this->refusal($statusCode, $responseBody, $this->decodeErrorMessage($responseBody), 'TTS');
         } catch (SpecializedServiceException $e) {
             // Pass any already-typed failure through unchanged — re-wrapping a 429
             // (ServiceQuotaExceededException) as a connection error below would

@@ -12,6 +12,7 @@ namespace Netresearch\NrLlm\Tests\Functional\Controller\Backend;
 use Netresearch\NrLlm\Controller\Backend\LlmModuleController;
 use Netresearch\NrLlm\Domain\Model\CompletionResponse;
 use Netresearch\NrLlm\Domain\Model\UsageStatistics;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
 use Netresearch\NrLlm\Service\LlmServiceManager;
 use Netresearch\NrLlm\Service\LlmServiceManagerInterface;
 use Netresearch\NrLlm\Service\Option\ChatOptions;
@@ -144,6 +145,20 @@ final class LlmModuleControllerTest extends AbstractFunctionalTestCase
         self::assertIsArray($body);
         self::assertIsString($body['error']);
         self::assertStringContainsString('No provider specified', $body['error']);
+    }
+
+    #[Test]
+    public function executeTestNamesUsedUpCredit(): void
+    {
+        $manager = self::createStub(LlmServiceManagerInterface::class);
+        $manager->method('complete')->willThrowException(new ProviderCreditExhaustedException(429, 'Account acct_4711 has no credit'));
+        $controller = $this->createControllerWithDependencies($manager);
+        $this->setPrivateProperty($controller, 'request', $this->createExtbaseRequest(['provider' => 'openai', 'prompt' => 'Hello']));
+
+        $body = json_decode((string) $controller->executeTestAction()->getBody(), true);
+
+        self::assertIsArray($body);
+        self::assertSame('The credit is used up, or a spending limit is reached. Top up the account or raise the spending limit at the provider.', $body['error']);
     }
 
     #[Test]

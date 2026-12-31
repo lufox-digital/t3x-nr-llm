@@ -163,6 +163,7 @@ final readonly class TelemetryMiddleware implements ProviderMiddlewareInterface
             throw $e;
         } catch (Throwable $e) {
             $errorClass = $e::class;
+            $context->telemetrySignals->recordFailureReason(FailureClassifier::reason($e));
 
             throw $e;
         } finally {
@@ -245,6 +246,7 @@ final readonly class TelemetryMiddleware implements ProviderMiddlewareInterface
                 // pre-feature row on purpose.
                 sourceExtension: $this->metadataString($context, self::METADATA_SOURCE_EXTENSION),
                 sourceOperation: $this->metadataString($context, self::METADATA_SOURCE_OPERATION),
+                errorReason: $signals->failureReason ?? '',
             ));
         } catch (Throwable $e) {
             // Observability must not break the call it observes. safeRecord()

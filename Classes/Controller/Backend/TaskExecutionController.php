@@ -83,6 +83,7 @@ final class TaskExecutionController extends ActionController
     use ModuleChromeTrait;
     use ProviderMisconfigurationTrait;
     use RequiresBackendAdminTrait;
+    use UsedUpCreditTrait;
 
     private const TABLE_NAME = 'tx_nrllm_task';
 
@@ -271,7 +272,7 @@ final class TaskExecutionController extends ActionController
                 'endpoint'    => $e->endpoint,
                 'task_uid'    => $task->getUid(),
             ]);
-            $payload = (new ErrorResponse('Upstream LLM provider returned an error.'))->jsonSerialize();
+            $payload = (new ErrorResponse($this->describeProviderFailure($e, 'Upstream LLM provider returned an error.')))->jsonSerialize();
         } catch (GuardrailPolicyException $e) {
             // Written for the person who asked (ADR-238); a guardrail stop is an
             // answer, not a failure to hide behind the generic message below.
@@ -294,7 +295,7 @@ final class TaskExecutionController extends ActionController
                 'exception' => $e,
                 'task_uid'  => $task->getUid(),
             ]);
-            $payload = (new ErrorResponse('LLM provider error. See system log for details.'))->jsonSerialize();
+            $payload = (new ErrorResponse($this->describeProviderFailure($e, 'LLM provider error. See system log for details.')))->jsonSerialize();
         } catch (Throwable $e) {
             // Stay on HTTP 200 (frontend AjaxRequest contract) but log the full
             // exception and surface a generic message — `$e->getMessage()` may

@@ -75,6 +75,9 @@ final readonly class TelemetryRecord
      * @param string             $sourceOperation               the operation inside the calling software
      *                                                          (ADR-177), e.g. "requestAi"; '' when the
      *                                                          caller named only itself.
+     * @param string             $errorReason                   the code of the limit that stopped the
+     *                                                          REQUESTED configuration (ADR-339), also
+     *                                                          when a sibling answered; '' for none
      */
     public function __construct(
         public string $correlationId,
@@ -99,5 +102,6 @@ final readonly class TelemetryRecord
         public ?int $providerRetries = null,
         public string $sourceExtension = '',
         public string $sourceOperation = '',
+        public string $errorReason = '',
     ) {}
 }

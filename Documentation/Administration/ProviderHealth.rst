@@ -67,6 +67,30 @@ configuration can still call it.
         ``half-open`` (cooldown elapsed, one probe due), plus the current
         consecutive-failure streak.
 
+..  _administration-provider-limits:
+
+Used-up credit and too many requests
+====================================
+
+Below the name of a provider the table shows what stopped the last call of a
+configuration (:ref:`adr-339`):
+
+-   **Credit used up** names the configurations whose account has no credit
+    left or reached a spending limit. Top up the account or raise the limit at
+    the provider. nr_llm does not repeat such a call. Images, speech and
+    translation call without a configuration, so the entry names none for them.
+-   **Too many requests** passes by itself. Ask the provider for a higher limit
+    when it happens often.
+
+The entry ends with the next call that the configuration answers itself. Without
+such a call, used-up credit is shown for a week, too many requests for the
+telemetry window. A configuration that was only called as a fallback is not shown here;
+the log names it. The log holds one of two codes, ``insufficient_quota`` or
+``rate_limit_exceeded``, for every provider, so a script can search for them.
+
+The range of the table
+======================
+
 Unlike the rest of this module the table ignores the date range selected
 above. Scores come from a rolling telemetry window (15 minutes by
 default, named on the page) and circuit state is live cache state — neither

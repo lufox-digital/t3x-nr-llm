@@ -23,6 +23,7 @@ use Netresearch\NrLlm\Exception\BudgetExceededException;
 use Netresearch\NrLlm\Exception\GuardrailPolicyException;
 use Netresearch\NrLlm\Exception\InputContextTrustZoneException;
 use Netresearch\NrLlm\Provider\Exception\InvalidDecisionResponseException;
+use Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException;
 use Netresearch\NrLlm\Provider\Exception\ProviderResponseException;
 use Netresearch\NrLlm\Provider\Exception\UnsupportedFeatureException;
 use Netresearch\NrLlm\Provider\Middleware\ProviderOperation;
@@ -344,7 +345,7 @@ final readonly class DecisionService implements DecisionServiceInterface
         }
 
         // Permanent provider refusals differ from retryable outages/rate limits.
-        if ($failure instanceof ProviderResponseException && $failure->httpStatus >= 400 && $failure->httpStatus < 500 && $failure->httpStatus !== 429) {
+        if ($failure instanceof ProviderResponseException && $failure->httpStatus >= 400 && $failure->httpStatus < 500 && $failure->httpStatus !== 429 && !$failure instanceof ProviderRateLimitException) {
             return DecisionException::rejected($configuration, $failure);
         }
 

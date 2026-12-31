@@ -23,7 +23,7 @@ final class FailureClassTest extends TestCase
         $retryable = array_values(array_filter(FailureClass::cases(), static fn (FailureClass $c): bool => $c->isRetryable()));
 
         self::assertEqualsCanonicalizing(
-            [FailureClass::CONNECTION, FailureClass::RATE_LIMIT, FailureClass::SERVER_ERROR, FailureClass::CIRCUIT_OPEN],
+            [FailureClass::CONNECTION, FailureClass::RATE_LIMIT, FailureClass::CREDIT_EXHAUSTED, FailureClass::SERVER_ERROR, FailureClass::CIRCUIT_OPEN],
             $retryable,
         );
     }

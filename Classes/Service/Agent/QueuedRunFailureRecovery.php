@@ -14,6 +14,8 @@ use Netresearch\NrLlm\Domain\Enum\AgentRunTerminationReason;
 use Netresearch\NrLlm\Domain\ValueObject\AgentRun;
 use Netresearch\NrLlm\Domain\ValueObject\RunStep;
 use Netresearch\NrLlm\Exception\TransientFailureInterface;
+use Netresearch\NrLlm\Provider\Exception\FallbackChainExhaustedException;
+use Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException;
 use Netresearch\NrLlm\Provider\Middleware\FailureClassifier;
 use Netresearch\NrLlm\Service\Agent\Exception\RunEnqueueFailedException;
 use Netresearch\NrLlm\Service\Agent\Queue\AgentRunQueuedMessage;
@@ -66,15 +68,18 @@ final readonly class QueuedRunFailureRecovery
     public function recover(AgentRunHandle $handle, string $runUuid, string $workerIdentity, Throwable $e, array $steps): AgentRunResult
     {
         try {
-            $class = FailureClassifier::classify($e);
+            $class    = FailureClassifier::classify($e);
+            $failures = self::failures($e);
 
-            // A class retrying cannot fix (auth, config, a 4xx client error):
+            // A class retrying cannot fix (auth, config, a 4xx client error,
+            // used-up credit, ADR-339):
             // dead-letter immediately, distinct from PROVIDER_FAILED so it never
-            // reads as retryable. A failure outside any provider call that a
+            // reads as retryable. Of a fallback chain, one configuration that
+            // can work later is enough. A failure outside any provider call that a
             // retry can fix (a store that could not be read, ADR-228) is
             // retried; it is marked rather than classified, so the provider
             // circuit and fallback never count it.
-            if (!$class->isRetryable() && !$e instanceof TransientFailureInterface) {
+            if (!self::canWorkLater($failures) && !$e instanceof TransientFailureInterface) {
                 // Ownership-guarded like the requeue branch below: if this worker
                 // no longer owns the run (reaper reclaimed it), do NOT settle —
                 // return LEASE_LOST and leave the row to its current owner.
@@ -181,7 +186,7 @@ final readonly class QueuedRunFailureRecovery
             // retrying in-process would spend the whole retry budget in seconds,
             // inside the tick, and a rate limit is still there.
             if (!($currentRun instanceof AgentRun && $currentRun->origin !== '' && !QueueRouting::leavesTheProcess())) {
-                $this->dispatchRequeue($handle->uuid, $count);
+                $this->dispatchRequeue($handle->uuid, $count, self::shortestNamedTime($failures));
             }
 
             return new AgentRunResult(outcome: AgentRunOutcome::REQUEUED, runUuid: $runUuid, steps: $steps, error: $e);
@@ -205,12 +210,50 @@ final readonly class QueuedRunFailureRecovery
     }
 
     /**
+     * The failure, or that of each configuration of a fallback chain.
+     *
+     * @return list<Throwable>
+     */
+    private static function failures(Throwable $e): array
+    {
+        return $e instanceof FallbackChainExhaustedException
+            ? array_merge(...array_map(static fn (array $attempt): array => self::failures($attempt['error']), $e->getAttemptErrors()))
+            : [$e];
+    }
+
+    /**
+     * @param list<Throwable> $failures
+     */
+    private static function canWorkLater(array $failures): bool
+    {
+        return array_filter($failures, static fn (Throwable $failure): bool => FailureClassifier::classify($failure)->isRetryableLater()) !== [];
+    }
+
+    /**
+     * The shortest time in seconds that a provider named, 0 for none: one
+     * configuration that works again is enough.
+     *
+     * @param list<Throwable> $failures
+     */
+    private static function shortestNamedTime(array $failures): int
+    {
+        $times = array_filter(
+            array_map(static fn (Throwable $failure): ?int => $failure instanceof ProviderRateLimitException ? $failure->retryAfter : null, $failures),
+            is_int(...),
+        );
+
+        return $times === [] ? 0 : min($times);
+    }
+
+    /**
      * Dispatch a delayed wake-up for a requeued run (ADR-104). Throws when no
      * bus is wired — unreachable in practice (a queued run only exists when
      * enqueue() dispatched, which requires the bus) but surfaced so the caller
      * dead-letters rather than stranding a QUEUED row.
+     *
+     * @param int $retryAfter the seconds a provider named, 0 for none
      */
-    private function dispatchRequeue(string $uuid, int $priorRequeueCount): void
+    private function dispatchRequeue(string $uuid, int $priorRequeueCount, int $retryAfter): void
     {
         if (!$this->messageBus instanceof MessageBusInterface) {
             throw RunEnqueueFailedException::forRun($uuid);
@@ -218,7 +261,7 @@ final readonly class QueuedRunFailureRecovery
 
         // 2 ** $n widens to int|float under static analysis; the cap keeps the
         // result well inside int range, so the cast is exact, not lossy.
-        $delayMs = (int) min(AgentRuntime::REQUEUE_BACKOFF_MS * (2 ** $priorRequeueCount), AgentRuntime::REQUEUE_BACKOFF_CAP_MS);
+        $delayMs = (int) min(max(AgentRuntime::REQUEUE_BACKOFF_MS * (2 ** $priorRequeueCount), 1000 * $retryAfter), AgentRuntime::REQUEUE_BACKOFF_CAP_MS);
         $this->messageBus->dispatch(new AgentRunQueuedMessage($uuid), [new DelayStamp($delayMs)]);
     }
 }

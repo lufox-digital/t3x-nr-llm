@@ -24,6 +24,7 @@ use Netresearch\NrLlm\Domain\ValueObject\Decision\ProbabilityKind;
 use Netresearch\NrLlm\Domain\ValueObject\Decision\YesNoQuestion;
 use Netresearch\NrLlm\Provider\Contract\DecisionCapableInterface;
 use Netresearch\NrLlm\Provider\Contract\ProviderInterface;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
 use Netresearch\NrLlm\Provider\ProviderAdapterRegistryInterface;
 use Netresearch\NrLlm\Service\TestPromptResolverInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -278,6 +279,23 @@ final class ModelTestControllerTest extends TestCase
         self::assertFalse($data['success']);
         self::assertIsString($data['message']);
         self::assertStringContainsString('See system log', $data['message']);
+    }
+
+    #[Test]
+    public function testModelActionNamesUsedUpCredit(): void
+    {
+        $model    = $this->createModel(1, true);
+        $provider = new Provider();
+        $provider->setAdapterType('openai');
+        $model->setProvider($provider);
+        $this->modelRepository->method('findByUid')->willReturn($model);
+        $adapter = self::createStub(ProviderInterface::class);
+        $adapter->method('complete')->willThrowException(new ProviderCreditExhaustedException(429, 'Account acct_4711 has no credit'));
+        $this->providerAdapterRegistry->method('createAdapterFromModel')->willReturn($adapter);
+
+        $data = $this->decodeJsonResponse($this->subject->testModelAction($this->createRequest(['uid' => 1])));
+
+        self::assertSame('The credit is used up, or a spending limit is reached. Top up the account or raise the spending limit at the provider.', $data['message']);
     }
 
     #[Test]

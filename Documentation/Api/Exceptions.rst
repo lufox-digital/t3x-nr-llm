@@ -85,6 +85,32 @@ Exceptions
    Extends
    :php:class:`Netresearch\\NrLlm\\Provider\\Exception\\ProviderException`
 
+.. php:class:: ProviderRateLimitException
+
+   Thrown when the provider refuses because of too many requests.
+   ``retryAfter`` holds the seconds the provider names, or ``null``, and
+   ``reason()`` a code for a log: ``rate_limit_exceeded``.
+
+   Extends
+   :php:class:`Netresearch\\NrLlm\\Provider\\Exception\\ProviderResponseException`
+
+.. php:class:: ProviderCreditExhaustedException
+
+   Thrown when the credit of the account is used up or a spending limit is
+   reached (:ref:`ADR-339 <adr-339>`). Waiting does not help; an administrator
+   has to act. ``reason()`` is ``insufficient_quota``. The HTTP status is the
+   one the provider sent, which is not always 429. When OpenAI reports the
+   failure inside an answer with the status 200, the exception has the status
+   429. Catch it before its parent where you repeat a request.
+
+   Extends
+   :php:class:`Netresearch\\NrLlm\\Provider\\Exception\\ProviderRateLimitException`
+
+   .. php:method:: causeOf(Throwable $failure): ?ProviderCreditExhaustedException
+
+      Finds the refusal behind a wrapped failure or a fallback chain in which
+      every configuration failed.
+
 .. php:class:: UnsupportedFeatureException
 
    Thrown when a requested feature is not

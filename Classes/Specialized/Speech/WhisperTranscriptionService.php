@@ -432,14 +432,7 @@ final class WhisperTranscriptionService extends AbstractSpecializedService
                 return $decoded;
             }
 
-            $errorMessage = $this->decodeErrorMessage($responseBody);
-
-            $this->logger->error('Whisper API error', [
-                'status_code' => $statusCode,
-                'error'       => $errorMessage,
-            ]);
-
-            throw $this->mapErrorStatus($statusCode, $errorMessage);
+            throw $this->refusal($statusCode, $responseBody, $this->decodeErrorMessage($responseBody));
         } catch (SpecializedServiceException $e) {
             // Pass any already-typed failure through unchanged — re-wrapping a 429
             // (ServiceQuotaExceededException) as a connection error below would

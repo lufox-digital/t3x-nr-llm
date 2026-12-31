@@ -86,7 +86,10 @@ interface ProviderAdapterRegistryInterface
      * Sanitises any secrets that might appear in upstream error messages
      * before returning them.
      *
-     * @return array{success: bool, message: string, models?: array<string, string>}
+     * A failure carries the code of its reason, '' for one that is no limit
+     * (ADR-339).
+     *
+     * @return array{success: bool, message: string, models?: array<string, string>, reason?: string}
      */
     public function testProviderConnection(Provider $provider): array;
 }

@@ -31,6 +31,7 @@ use Netresearch\NrLlm\Domain\ValueObject\SuspendedRunState;
 use Netresearch\NrLlm\Domain\ValueObject\ToolCall;
 use Netresearch\NrLlm\Domain\ValueObject\ToolLoopResult;
 use Netresearch\NrLlm\Exception\GuardrailViolationException;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
 use Netresearch\NrLlm\Service\Agent\AgentRunResult;
 use Netresearch\NrLlm\Service\Agent\AgentRuntimeInterface;
 use Netresearch\NrLlm\Service\Agent\ApprovalDecision;
@@ -610,6 +611,26 @@ final class AgentRunControllerTest extends AbstractFunctionalTestCase
 
         self::assertSame('waiting_for_approval', $this->persister->findRun($approvalUuid)?->status);
         self::assertSame('waiting_for_input', $this->persister->findRun($inputUuid)?->status);
+    }
+
+    /**
+     * The person who approved reads that an administrator has to act (ADR-339).
+     */
+    #[Test]
+    public function anApprovedRunThatUsedUpCreditStoppedSaysSo(): void
+    {
+        $this->suspendApproval('delete_thing', ['uid' => 42]);
+        $uuid    = $this->lastUuid();
+        $runtime = $this->createMock(AgentRuntimeInterface::class);
+        $runtime->method('approve')->willReturn(new AgentRunResult(AgentRunOutcome::FAILED, $uuid, [], error: new ProviderCreditExhaustedException(429, 'Account acct_4711 has no credit')));
+        $controller = $this->makeController(new ToolRegistry([new FakeTool('delete_thing')]), $runtime, new ProcessPinProbeStub());
+
+        $this->setRequest($controller, 'approve');
+        $controller->approveAction($uuid, true, 'a-digest');
+
+        $messages = $this->queuedFlashMessages();
+        self::assertCount(1, $messages);
+        self::assertStringEndsWith(' The credit for the AI service is used up, or a spending limit is reached. An administrator has to act.', $messages[0]->getMessage());
     }
 
     #[Test]

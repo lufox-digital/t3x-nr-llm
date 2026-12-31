@@ -1215,6 +1215,21 @@
             <trans-unit id="analytics.health.circuit.failures">
                 <source>%s consecutive failures</source>
             </trans-unit>
+            <trans-unit id="analytics.health.limit.credit">
+                <source>Credit used up</source>
+            </trans-unit>
+            <trans-unit id="analytics.health.limit.credit.todo">
+                <source>The last call was refused. Top up the account or raise the spending limit at the provider.</source>
+            </trans-unit>
+            <trans-unit id="analytics.health.limit.configurations">
+                <source>Configurations: %s</source>
+            </trans-unit>
+            <trans-unit id="analytics.health.limit.rate">
+                <source>Too many requests</source>
+            </trans-unit>
+            <trans-unit id="analytics.health.limit.rate.todo">
+                <source>The last call was refused. It works again after a while. If it happens often, ask the provider for a higher limit.</source>
+            </trans-unit>
             <trans-unit id="analytics.health.circuit.offShort">
                 <source>not evaluated</source>
             </trans-unit>
@@ -2980,6 +2995,12 @@
             </trans-unit>
             <trans-unit id="error.provider.toggleFailed">
                 <source>Failed to toggle provider status. See system log for details.</source>
+            </trans-unit>
+            <trans-unit id="error.provider.creditExhausted">
+                <source>The credit for the AI service is used up, or a spending limit is reached. An administrator has to act.</source>
+            </trans-unit>
+            <trans-unit id="error.provider.creditExhausted.todo">
+                <source>The credit is used up, or a spending limit is reached. Top up the account or raise the spending limit at the provider.</source>
             </trans-unit>
             <trans-unit id="error.provider.testUpstreamError">
                 <source>Upstream LLM provider returned an error during connection test.</source>

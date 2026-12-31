@@ -13,6 +13,7 @@ use ArrayObject;
 use Netresearch\NrLlm\Attribute\AsTranslator;
 use Netresearch\NrLlm\Domain\Repository\LlmConfigurationRepository;
 use Netresearch\NrLlm\Domain\Repository\ModelRepository;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
 use Netresearch\NrLlm\Provider\Middleware\MiddlewarePipeline;
 use Netresearch\NrLlm\Provider\Middleware\ProviderCallContext;
 use Netresearch\NrLlm\Provider\Middleware\ProviderOperation;
@@ -31,7 +32,6 @@ use Netresearch\NrVault\Service\VaultServiceInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Log\LoggerInterface;
-use Throwable;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 
 /**
@@ -737,20 +737,16 @@ final class DeepLTranslator extends AbstractSpecializedService implements Transl
     }
 
     /**
-     * DeepL surfaces a custom 456 quota-exceeded status that's worth
-     * a distinct exception payload so consumers can branch on it.
+     * HTTP 456 of DeepL. It stays a {@see ServiceUnavailableException}, which
+     * callers catch to go on with another translator.
      */
-    protected function mapErrorStatus(int $statusCode, string $errorMessage): Throwable
+    protected function creditExhausted(int $statusCode): ServiceUnavailableException
     {
-        if ($statusCode === 456) {
-            return new ServiceUnavailableException(
-                'DeepL API quota exceeded',
-                $this->getServiceDomain(),
-                ['provider' => $this->getServiceProvider()],
-            );
-        }
-
-        return parent::mapErrorStatus($statusCode, $errorMessage);
+        return new ServiceUnavailableException(
+            'DeepL API quota exceeded',
+            $this->getServiceDomain(),
+            ['provider' => $this->getServiceProvider(), 'reason' => ProviderCreditExhaustedException::REASON, 'statusCode' => $statusCode],
+        );
     }
 
     /**
