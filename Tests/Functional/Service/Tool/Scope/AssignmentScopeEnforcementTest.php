@@ -33,6 +33,7 @@ use Netresearch\NrLlm\Domain\ValueObject\ToolCall;
 use Netresearch\NrLlm\Domain\ValueObject\ToolLoopResult;
 use Netresearch\NrLlm\Domain\ValueObject\ToolResult;
 use Netresearch\NrLlm\Event\AfterAiRecordWrittenEvent;
+use Netresearch\NrLlm\Exception\AssignmentScopeNotEnforceableException;
 use Netresearch\NrLlm\Service\Governance\DataClassEnforcementResolver;
 use Netresearch\NrLlm\Service\Governance\TrustZoneResolver;
 use Netresearch\NrLlm\Service\LlmServiceManagerInterface;
@@ -1739,22 +1740,57 @@ final class AssignmentScopeEnforcementTest extends AbstractFunctionalTestCase
     {
         $connection = $this->connectionPool->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
         $connection->executeStatement('COMMIT');
-        // PDO before PHP 8.4 keeps its own flag for an open transaction and cannot
-        // roll back once the database has none; a transaction opened by hand keeps
-        // the flag true, as on the databases that end one on their own.
-        $connection->executeStatement('BEGIN');
     }
 
     /**
      * A statement that rolls the transaction back behind DBAL's back, as a hook
-     * of the installation could. A transaction is opened by hand afterwards, for
-     * the reason {@see self::commitBehindTheBack()} gives.
+     * of the installation could, and as SQLite does when the disk is full.
      */
     private function rollBackBehindTheBack(): void
     {
         $connection = $this->connectionPool->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
         $connection->executeStatement('ROLLBACK');
-        $connection->executeStatement('BEGIN');
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function endsOfALostTransaction(): iterable
+    {
+        yield 'committed, then the call commits' => ['COMMIT', true];
+        yield 'committed, then the call rolls back' => ['COMMIT', false];
+        yield 'rolled back, then the call commits' => ['ROLLBACK', true];
+        yield 'rolled back, then the call rolls back' => ['ROLLBACK', false];
+    }
+
+    /**
+     * A long-lived worker goes on with the same connection, so the next call
+     * must get a transaction of its own (PDO with SQLite before PHP 8.4).
+     */
+    #[Test]
+    #[DataProvider('endsOfALostTransaction')]
+    public function theNextCallHasATransactionOfItsOwnAfterTheDatabaseEndedOne(string $statement, bool $commits): void
+    {
+        $connection  = $this->connectionPool->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
+        $transaction = AssignmentScopeTransaction::begin();
+        $connection->executeStatement($statement);
+        $stored = true;
+        try {
+            $commits ? $transaction->commit() : $transaction->rollBack();
+        } catch (AssignmentScopeNotEnforceableException) {
+            $stored = false;
+        }
+
+        self::assertSame($statement === 'COMMIT' && $commits, $stored);
+        self::assertFalse($this->transactionIsOpen());
+
+        $next = AssignmentScopeTransaction::begin();
+        $connection->update('tt_content', ['header' => 'Taken back'], ['uid' => self::IN_SCOPE_ELEMENT]);
+        $next->rollBack();
+
+        self::assertFalse($this->transactionIsOpen());
+        self::assertNotSame('Taken back', $this->header(self::IN_SCOPE_ELEMENT));
+        $this->assertNothingLeftArmed();
     }
 
     /**

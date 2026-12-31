@@ -11,6 +11,7 @@ namespace Netresearch\NrLlm\Service\Tool\Scope;
 
 use Closure;
 use Netresearch\NrLlm\Exception\AssignmentScopeNotEnforceableException;
+use PDO;
 use Throwable;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
@@ -308,6 +309,27 @@ final class AssignmentScopeTransaction
             $this->connection->rollBack();
         } catch (Throwable) {
             // Nothing is left to roll back; DBAL's count is what mattered.
+            $this->clearStaleTransactionFlag();
+        }
+    }
+
+    /**
+     * PDO for SQLite asks the database for an open transaction from PHP 8.4 on.
+     * Before that it keeps a flag of its own, which stays set when the database
+     * ended the transaction, and refuses the next one of this connection. Only
+     * a rollback that succeeds clears it, so it gets an empty transaction to
+     * roll back.
+     */
+    private function clearStaleTransactionFlag(): void
+    {
+        try {
+            $native = $this->connection->getNativeConnection();
+            if ($native instanceof PDO && $native->inTransaction()) {
+                $native->exec('BEGIN');
+                $native->rollBack();
+            }
+        } catch (Throwable) {
+            // The connection is lost or still in a transaction; the next call says so.
         }
     }
 }
