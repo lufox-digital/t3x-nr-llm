@@ -1,5 +1,5 @@
 .. SPDX-License-Identifier: CC-BY-4.0
-   SPDX-FileCopyrightText: Netresearch DTT GmbH
+   SPDX-FileCopyrightText: Lufox Digital GmbH
 
 .. include:: /Includes.rst.txt
 
@@ -11,7 +11,7 @@ ADR-327: A proposal is stored as a workspace version before approval
 
 :Status: Proposed
 :Date: 2026-11-24
-:Authors: Netresearch DTT GmbH
+:Authors: Lufox Digital GmbH
 
 .. _adr-327-summary:
 
@@ -24,9 +24,10 @@ of that version, and the approval publishes exactly that version without running
 the tool again. The product owner chose this on 2026-11-24.
 
 The first stage covers field changes by ``update_content_element`` and
-``update_page_metadata`` in live chats. It is off until an administrator names a
-workspace for proposals. Four steps make it work from the card to the published
-page, a fifth offers the setting (:ref:`build plan <adr-327-plan>`).
+``update_page_metadata`` in live chats, for records with images and with
+translations too. It is off until an administrator names a workspace for
+proposals. Five steps make it work from the card to the published page, a sixth
+offers the setting (:ref:`build plan <adr-327-plan>`).
 
 Showing the proposal without storing it was examined and is rejected: it wrote
 the proposed page title into a cache that visitors read
@@ -51,6 +52,12 @@ them (:ref:`ADR-184 <adr-184>`) and executes the calls.
 :php:`DataHandler::process_datamap()` changes an existing version in place.
 Measured: two runs that change two fields of one element end in one version with
 both changes.
+
+**One call makes several versions.** Measured for a changed heading or page
+title: core also makes a version of every file reference of the record, and of
+every translation with the file references of that translation. Publishing or
+discarding the record's version takes its file references along and leaves the
+versions of the translations behind.
 
 **A workspace preview shows the whole workspace.** Measured: with two proposals
 on one page the preview shows both, and publishing one makes only that one live.
@@ -102,44 +109,76 @@ Design
 
 "Today's path" means: the card shows text, and the approval runs the tool.
 
-**When a proposal is stored.** The run works in live and is not background work,
-the turn holds exactly one call that needs approval, and that call is one of the
-two tools. The named workspace exists and publishes only from its publish stage.
-The run's user is a member and may publish from it. The workspace holds no
-version on that page. All tables lie on one database connection. In every other
-case the call takes today's path, and the card says why it has no preview.
+**When a proposal is stored.** All of this holds; in every other case the call
+takes today's path, and the card says why it has no preview.
 
-**Storing.** When the run suspends, the same tool runs once in the proposal
-workspace. If it reports a value that did not take, or if more than the one
-version came into being, the versions are discarded and the call takes today's
-path. Otherwise the run row keeps one new column: record, version, and a keyed
-digest of each. The column is written before the version and completed after it,
-so a crash between the two is found. It holds no text.
+- The caller asks for it. Only the live chat does, not the tool playground, an
+  editor action or background work.
+- The run works in live and is not bound to an assignment scope
+  (:ref:`ADR-295 <adr-295>`).
+- The turn holds exactly one call that needs approval, and that call is one of
+  the two tools.
+- The named workspace exists and publishes only from its publish stage.
+- The run's user is a member and may publish from it. In a workspace with stages
+  of its own, only an owner or an administrator can move a version to the
+  publish stage, so the user must be one (measured).
+- The workspace holds nothing on that page.
+- All tables lie on one database connection, and the new column exists.
+
+**What belongs to a proposal.** The version of the record and the versions of
+its file references. The versions of the translations are copies without a
+change; they are discarded at once. A user who may not change file references
+gets no preview for a record that has some, because the publication would leave
+their versions behind. Everything else is unexpected: a new row, a version of
+another table, or a translation that takes over a changed value. Then nothing is
+stored. Measured on both core versions: after publishing and after discarding
+such a proposal no version was left in any versioned table.
+
+**Storing.** The same tool runs once in the proposal workspace, inside one
+transaction. One new column of the run names the workspace and the record first,
+and then every version of the proposal, each with a keyed digest, and one digest
+of the live rows under them. Nothing is stored either when another proposal
+appeared on the page at the same moment. A value that did not take or an
+unexpected version rolls everything back. The column holds no text. On MySQL and
+MariaDB a hook can commit in the middle; the clean-up then finds the record that
+the column already names.
 
 **Preview.** An address of our own shows the page in the proposal workspace, for
 one request. :php:`BackendUserAuthentication::setTemporaryWorkspace()` lets only
-members in; everybody else gets the live page (measured). The address names the
-run and shows the workspace only while that run holds a stored version.
+members in. It does not ask whether the member may see the page (measured), so
+the address also asks the card's question,
+:php:`ToolPreviewInterface::mayViewerReadPreview()`. Everybody else gets the
+live page. The address names the run and shows the workspace only while that run
+holds a stored proposal.
 
 **Approval.** The run is claimed, gated and audited as today. Where today's code
 calls the tool, it publishes instead: inside one transaction it compares both
-digests, moves the version to the publish stage, publishes it as the run's user,
-reads the whole live row back and compares it with the version. A difference
-rolls everything back. The write fence, the audit step and the provenance event
-of :ref:`ADR-187 <adr-187>` stay where they are.
+digests, moves the record's version to the publish stage, publishes it as the
+run's user, reads every live row of the proposal back whole and compares it with
+its version. A difference, or a version that stays behind, rolls everything
+back. The write fence, the audit step and the provenance event of
+:ref:`ADR-187 <adr-187>` stay where they are.
 
 **When a digest differs.** Nothing is published, and the card comes back with
-the reason. If the live row changed, the version is discarded and the proposal
-is stored anew. If a person changed the version, it stays, and the call takes
-today's path.
+the reason. If a live row changed, the versions are discarded and the proposal
+is stored anew. If a person changed a version, all of them stay, and the call
+takes today's path.
 
-**Discarding.** The version is discarded when the approver refuses, and whenever
-the run settles, as the run's user (measured for a member). The service that
-settles runs does this in one place. A refusal stands even when discarding
-fails. ``nrllm:agent:reap-stale`` discards what a crash left: a stored version
-whose run does not wait. ``nrllm:privacy:purge`` discards before it deletes a
-waiting run. A version whose digest is not the stored one belongs to a person
-and is kept.
+**Discarding.** The filled column decides, never the setting, so switching the
+setting off leaves nothing behind.
+
+- A refusal and the end of a run discard at once, as the run's user. The four
+  methods that end a run call one new method for it.
+- ``nrllm:agent:reap`` discards for ended runs what was left. If the run's user
+  is gone or no longer a member, it does so as core's command line
+  administrator, as core's own publishing command does. It never touches a run
+  that waits, is queued or is running.
+- ``nrllm:privacy:purge`` discards before it deletes a run, finished or not, and
+  keeps a run whose proposal it could not discard.
+- Both commands work before the database update has added the column.
+- Versions that a person changed since are kept, and the column is cleared.
+
+A refusal stands even when discarding fails.
 
 **Caches.** After storing and after discarding a page, the cache entries tagged
 with that page are flushed. Core's own flush does not reach all of them.
@@ -165,7 +204,9 @@ the overlay of the rejected way.
 Hooks that act before the approval
 ----------------------------------
 
-**Recommended: name them in the manual, build nothing.** Core has no switch that
+**Recommended: say it plainly, build nothing.** The manual and the release notes
+of the version that offers the setting say: storing runs the hooks of all
+installed extensions before a person has read the text. Core has no switch that
 keeps foreign hooks out of one write. The Configuration module of EXT:lowlevel
 lists the registered hooks, and the manual says to read that list before naming
 a workspace. Cost: the risk is the administrator's to judge. Alternative: a list
@@ -193,19 +234,20 @@ when a site needs it.
 Who opens the preview
 ---------------------
 
-**Recommended: only a backend session of a member.** Cost: a second approver has
-to be a member too, and there is no preview where the site has another host than
-the backend and no cookie domain covers both. Alternative: core's preview link,
-which anybody who gets it can open and which shows all waiting proposals.
+**Recommended: only a backend session of a member who may read the card.** Cost:
+a second approver has to be a member too and gets no link otherwise, and there
+is no preview where the site has another host than the backend and no cookie
+domain covers both. Alternative: core's preview link, which anybody who gets it
+can open and which shows all waiting proposals.
 
 What counts as a live change
 ----------------------------
 
-**Recommended: every column of the live row** except ``tstamp``,
-``SYS_LASTCHANGED``, the sort order and the version columns. Measured: a visitor
-changes ``SYS_LASTCHANGED`` by opening the page. Cost: an unrelated edit of the
-record also asks again. Alternative: only the fields of the call, which would
-overwrite the unrelated edit.
+**Recommended: every column of the live rows of the proposal**, the record and
+its file references, except ``tstamp``, ``SYS_LASTCHANGED``, the sort order and
+the version columns. Measured: a visitor changes ``SYS_LASTCHANGED`` by opening
+the page. Cost: an unrelated edit of the record also asks again. Alternative:
+only the fields of the call, which would overwrite the unrelated edit.
 
 How long a proposal waits
 -------------------------
@@ -277,13 +319,14 @@ Reading a proposal before the approval
    restrictions shows the version to visitors (measured). On 13.4.42 a preview
    fills ``stdWrap.cache``, and the next visitor gets the proposed text
    (measured).
-:Measure: Core's membership decides. We create no core preview link. A listener
-   adds the workspace to the key of ``stdWrap.cache`` (measured, closes that
-   way).
+:Measure: Core's membership and the card's question decide. We create no core
+   preview link. A listener adds the workspace to the key of ``stdWrap.cache``
+   (measured, closes that way).
 :Test: With the caches ``rootline``, ``pages`` and ``hash`` on a real backend,
    empty and filled: after a preview no entry a visitor reads holds the proposed
    text, and the visitor's page is unchanged. Again after a refusal. The test
-   first proves that it finds a text a visitor's page did store.
+   first proves that it finds a text a visitor's page did store. A member
+   without a right on the page gets the live page.
 
 Blocking the version of a record
 --------------------------------
@@ -302,7 +345,7 @@ Many proposals from one run
 :Today: Many calls in one turn make one long card.
 :Change: Each call would be one write with its hooks and history entries.
 :Measure: Only a turn with one call is stored, and a run waits at its first
-   card. So a run holds at most one version.
+   card. So a run holds at most one proposal.
 :Test: A turn with two writes stores nothing. The test counts attempts to write.
 
 Publishing something else than was shown
@@ -313,11 +356,12 @@ Publishing something else than was shown
 :Change: A member can change the version, an editor the live row, a hook the
    published row, and another proposal the rest of the page.
 :Measure: One proposal per page; both digests, compared inside the transaction;
-   the whole row read back; rollback on a difference. Measured on SQLite: a hook
-   that changed a column nobody proposed was rolled back, and the version was
-   still there.
-:Test: One test per cause. Each asserts that the live row is unchanged and that
-   the answer names the cause.
+   every row of the proposal read back whole; rollback on a difference. Measured
+   on SQLite: a hook that changed a column nobody proposed was rolled back, and
+   the version was still there.
+:Test: One test per cause, each also for an element with an image and one with a
+   translation. Each asserts that the live rows are unchanged and that the
+   answer names the cause.
 
 Publication by somebody else than the approval
 ----------------------------------------------
@@ -335,10 +379,12 @@ What stays after a refusal, a cancelled run or a crash
 :Today: The settled run. Its suspended state is cleared.
 :Change: The version until it is discarded, and for good the entries in
    ``sys_history`` and ``sys_log``.
-:Measure: Discarding in the one place that settles runs, the reaper, and the
-   privacy purge.
-:Test: Refusal, cancellation, a failed run and the purge, each reading the
-   version table back. A crash between storing and suspending, then the reaper.
+:Measure: Discarding on a refusal and whenever a run ends, the clean-up command,
+   and the privacy purge.
+:Test: Refusal, cancellation, a failed run and the purge, for a text element, an
+   element with an image, one with a translation, one with both, and a page.
+   Each reads every versioned table back. A crash at each point of storing and
+   discarding, then the clean-up command.
 
 .. _adr-327-not-stopped:
 
@@ -357,8 +403,8 @@ What is not stopped
   flushes a database cache. That ends the transaction, and the rollback fails.
   The answer then says that the change is live and differs.
 - A live edit in the moment between the comparison and the write.
-- Changes outside the row: file references, child records, categories, the
-  visibility of the page. They do not ask again.
+- Live changes outside the record and its file references: categories, other
+  elements, the visibility of the page. They do not ask again.
 - Fields with no visible effect on the page, such as the description for search
   engines. The card's text shows them.
 - The history and log entries of a refused proposal.
@@ -369,14 +415,17 @@ What is not stopped
 Build plan
 ==========
 
-Each step is one pull request with its tests. Lines are estimated, tests
-included, and not measured. "Touches" names the sensitive areas. Step 1 also
-brings the specification under ``specs/`` that names the suite for each
+Each step is one pull request with its tests. "Touches" names the sensitive
+areas. Lines are estimated, tests included. The estimate rests on eight merged
+pull requests of this kind in this repository: seven had more than 1,200 added
+lines, the largest 2,495, and more than half of the lines were tests. Step 1
+also brings the specification under ``specs/`` that names the suite for each
 requirement.
 
 The switch is ``tools.proposalWorkspace``, the uid of the workspace, 0 by
 default. The code reads it from step 2 on; the settings form offers it with step
-5, so no release offers half of the path.
+6, so no release offers half of the path. With 0, no header and no cache key
+changes.
 
 .. list-table::
    :header-rows: 1
@@ -388,37 +437,44 @@ default. The code reads it from step 2 on; the settings form offers it with step
      - Touches
    * - 1
      - Store and discard one proposal: the column, the service with its
-       conditions, the cache flush, reaper and privacy purge. No caller. Tests
-       as a member who is no administrator, one per condition.
-     - 700
+       conditions, the cache flush, clean-up command and privacy purge. No
+       caller. Tests as a member who is no administrator, one per condition, per
+       kind of record and per crash point.
+     - 1,500
      - access, database
    * - 2
-     - Store when the run suspends, publish on approval, discard on refusal and
-       settlement. Digests, transaction, read-back. One test per exit and per
-       cause of a difference.
-     - 750
+     - Store when the run waits, for a caller that asks; discard on a refusal
+       and at the end of a run. One test per exit.
+     - 1,400
      - access, approval flow, database
    * - 3
-     - Preview address with the member check, the header for the whole
-       workspace, the key of ``stdWrap.cache``. Test of the three caches on both
-       core versions; browser test for script and foreign host.
-     - 400
-     - access
+     - Publish on approval: digests, transaction, read-back, the reason on the
+       card. One test per cause of a difference.
+     - 1,600
+     - access, approval flow, database
    * - 4
-     - Link on the card, and the reason where there is no preview
-       (nr_mcp_agent).
-     - 200
-     - approval flow (display)
+     - Preview address with both access questions, the header, the key of
+       ``stdWrap.cache``. Address and reason in :php:`PendingCallView`, and the
+       link in the approvals inbox of this extension. Test of the three caches
+       on both core versions; browser test for script and foreign host.
+     - 1,300
+     - access, approval flow (display)
    * - 5
-     - Setting offered, manual, acceptance test over all four criteria in a
-       browser. This record accepted, ADR-133, ADR-134, ADR-136, ADR-172 and
-       ADR-198 amended.
-     - 350
+     - Link on the card of the chat, and the reason where there is no preview
+       (nr_mcp_agent).
+     - 400
+     - approval flow (display)
+   * - 6
+     - Setting offered, manual, release notes, acceptance test over all four
+       criteria in a browser, for text, image and translation. This record
+       accepted, ADR-133, ADR-134, ADR-136, ADR-172 and ADR-198 amended.
+     - 700
      - approval flow
 
-**Smallest usable set: steps 1 to 4.** After them a person sees the proposal in
-the preview and publishes exactly that version, and a refusal leaves no version.
-None of the four can be left out. Step 5 lets an administrator switch it on.
+**Smallest usable set: steps 1 to 5.** After them a person sees the proposal in
+the preview and publishes exactly that proposal, and a refusal leaves no
+version. Steps 3 and 4 do not depend on each other. Step 6 lets an administrator
+switch it on.
 
 Cards that wait when the update is installed have an empty column and take
 today's path. Installations that name no workspace change nothing.
@@ -435,7 +491,10 @@ Not measured
 - MySQL, MariaDB and PostgreSQL. The prototype ran on SQLite. The failing
   rollback is described by :php:`AssignmentScopeTransaction` and was not tried.
 - A real site package, and how its pages look with this header.
-- Records with translations, and whether storing makes further versions of them.
+- Records with child records of other extensions, such as the items of an
+  accordion. They count as unexpected, so such a record has no preview.
+- How often a record has a translation that takes over a value, or no longer
+  matches its original. Such a record has no preview.
 - The extension for automatic translation while storing. Its code was read.
 - Two runs that store on one page at the same moment.
 
@@ -456,9 +515,11 @@ Consequences
 
 ✕ An editor without the right to publish keeps today's path.
 
-✕✕ A write happens before a person has seen it. Live content does not change,
-but rows, hooks and history do. This changes what :ref:`ADR-134 <adr-134>` and
-:ref:`ADR-136 <adr-136>` promise, and step 5 amends them.
+✕✕ A write happens before a person has seen it. No text a visitor reads changes,
+but core writes the time of change of the live file references, and on 13.4 also
+the page of a reference that belongs to a translated page (measured). Hooks run,
+and the history gets entries. This changes what :ref:`ADR-134 <adr-134>` and
+:ref:`ADR-136 <adr-136>` promise, and step 6 amends them.
 
 .. _adr-327-alternatives:
 

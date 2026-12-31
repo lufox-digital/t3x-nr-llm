@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
-<!-- SPDX-FileCopyrightText: Netresearch DTT GmbH -->
+<!-- SPDX-FileCopyrightText: Lufox Digital GmbH -->
 # Evidence for ADR-327: a proposal is seen before it is approved
 
 ADR-327 names no line numbers, because a record outlives them. This file holds
@@ -59,12 +59,13 @@ result.
 - read: an ordinary chat leaves the run waiting when a new message comes:
   [ChatService.php:1075](https://github.com/lufox-digital/t3x-nr-mcp-agent/blob/2f8d9777bf22aea64f4733223c8232d5fff68aba/Classes/Service/ChatService.php#L1075).
 
-- read: settling, cancelling and dead-lettering a run go through the run persister and
-  there through one method, [AgentRunPersister.php:1624](https://github.com/lufox-digital/t3x-nr-llm/blob/962bc1fe05cccfc317a33c35526d10993b42bcf1/Classes/Service/Tool/AgentRunPersister.php#L1624); one caller, the completion store, does the
+- read: settling, cancelling and dead-lettering a run are four methods of the run
+  persister. They share one method that every change of state uses, [AgentRunPersister.php:1624](https://github.com/lufox-digital/t3x-nr-llm/blob/962bc1fe05cccfc317a33c35526d10993b42bcf1/Classes/Service/Tool/AgentRunPersister.php#L1624); one caller, the completion store, does the
   transition itself, [AgentRunPersister.php:1580](https://github.com/lufox-digital/t3x-nr-llm/blob/962bc1fe05cccfc317a33c35526d10993b42bcf1/Classes/Service/Tool/AgentRunPersister.php#L1580).
 - read: a tool is executed at one place, [ToolLoopService.php:3425](https://github.com/lufox-digital/t3x-nr-llm/blob/962bc1fe05cccfc317a33c35526d10993b42bcf1/Classes/Service/Tool/ToolLoopService.php#L3425), inside a transaction only when
   the run has an assignment scope, [ToolLoopService.php:3400](https://github.com/lufox-digital/t3x-nr-llm/blob/962bc1fe05cccfc317a33c35526d10993b42bcf1/Classes/Service/Tool/ToolLoopService.php#L3400).
-- read: background runs carry an origin, a chat run does not:
+- read: background runs carry an origin. A chat run does not, but neither does a run
+  of the tool playground or of an editor action:
   [AgentRunRequest.php:86](https://github.com/lufox-digital/t3x-nr-llm/blob/962bc1fe05cccfc317a33c35526d10993b42bcf1/Classes/Service/Agent/AgentRunRequest.php#L86).
 
 ## One version per record
@@ -79,6 +80,43 @@ result.
   [DataHandler.php:5391 at 13.4.42](https://github.com/TYPO3/typo3/blob/v13.4.42/typo3/sysext/core/Classes/DataHandling/DataHandler.php#L5391), [:5499 at 14.3.12](https://github.com/TYPO3/typo3/blob/v14.3.12/typo3/sysext/core/Classes/DataHandling/DataHandler.php#L5499).
 - read: `delete_record` refuses a record with a draft in any workspace:
   [DeleteRecordTool.php:640](https://github.com/lufox-digital/t3x-nr-llm/blob/962bc1fe05cccfc317a33c35526d10993b42bcf1/Classes/Service/Tool/Builtin/DeleteRecordTool.php#L640).
+
+## The versions of one call
+
+A changed heading or page title, stored and published or discarded by a member who is
+no administrator, on 13.4.42 and 14.3.14. Every versioned table was read before and
+after.
+
+| Record | Versions core made | Kept in the proposal | Left after publishing or discarding |
+|---|---|---|---|
+| Element with an image | element, its reference | both | none |
+| Element with a translation | element, translation | element | none |
+| Element with an image, translation with an image of its own | two elements, two references | element, its reference | none |
+| Page with an image, translation with the same or its own image | two pages, two references | page, its reference | none |
+| Element whose translation takes the changed column over | element, translation with the new value | nothing is stored | none |
+| Page with an image, translation without one | two pages, a reference, a **new** reference | nothing is stored | none |
+
+- measured: publishing or discarding the record's version takes its references along. It
+  leaves the versions of the translations; discarding such a version takes its own
+  references along.
+- measured: the versions of the translations held the live value in the changed column,
+  except where the column is set up to follow the original. Publishing only the
+  original then left the translation on the old value.
+- measured: in the last row of the table, dropping the translation's version left a new
+  reference that core attached to the original page when it was published. The same
+  call in live attaches it to the translated page.
+- measured: storing changed `tstamp` of the live references of the record and of its
+  translations, on 13.4.42 also `pid` of a reference of a translated page. A discard
+  does not undo this.
+- measured: without the right to change `sys_file_reference` the publication changed the
+  live heading and left the version of the reference.
+- measured: in a workspace with a stage of its own, a member could store and discard,
+  and core refused to move the version to the publish stage. An owner could.
+- measured: a member without any right on the page sees the proposal through an address
+  that only calls `setTemporaryWorkspace()`.
+- measured: a user who is no member any more cannot discard and gets no error; core's
+  command line administrator can. read: core's own publishing command uses that user:
+  [AutoPublishCommand.php:62 at 14.3.14](https://github.com/TYPO3/typo3/blob/v14.3.14/typo3/sysext/workspaces/Classes/Command/AutoPublishCommand.php#L62).
 
 ## Publishing
 
@@ -297,3 +335,19 @@ one record. This way is rejected, for the first result below.
 | Rollback on MySQL and MariaDB | Yes, can fail there (read) | Reported as live and different; named as not stopped |
 | Cards that already wait, partial writes, mapped tables | Cards: empty column. Partial writes and mapped tables: yes | Today's path in all three |
 | Decision with the ticket's text in view | Decided for storing | None needed |
+
+## Conditions of the second check
+
+| Condition | Answer |
+|---|---|
+| Several versions of one call | Taken over: a set, see [the versions of one call](#the-versions-of-one-call) |
+| Workspace and whole set in the column, one transaction | Taken over |
+| Clean-up leaves queued runs and runs with a valid lease alone | Taken over: it looks at ended runs only |
+| Purge discards for every run with a filled column | Taken over; a run it cannot discard for is kept |
+| Who discards when the user is gone | The clean-up command, as core's command line administrator |
+| Workspace with stages of its own | Refused, except for owners and administrators |
+| Only a caller that asks | Taken over: the live chat |
+| Runs with an assignment scope | Today's path |
+| The preview asks the card's question | Taken over |
+| Address and reason in this extension's card view | Taken over into the step of the preview address |
+| Larger estimates, a split of the second step | Taken over |
