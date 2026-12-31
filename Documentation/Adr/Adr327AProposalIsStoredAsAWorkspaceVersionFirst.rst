@@ -33,8 +33,8 @@ Showing the proposal without storing it was examined and is rejected: it wrote
 the proposed page title into a cache that visitors read
 (:ref:`alternatives <adr-327-alternatives>`).
 
-Nothing of this is built. What this record says about TYPO3 and this extension
-has its file, line and version in
+Step 1 of the build plan is built, and nothing calls it yet. What this record
+says about TYPO3 and this extension has its file, line and version in
 ``specs/evidence/adr-327-proposal-preview.md``, marked *read* or *measured*. The
 measurements ran on TYPO3 13.4.42 and 14.3.14 with a throw-away prototype.
 
