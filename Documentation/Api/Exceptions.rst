@@ -99,8 +99,9 @@ Exceptions
    Thrown when the credit of the account is used up or a spending limit is
    reached (:ref:`ADR-339 <adr-339>`). Waiting does not help; an administrator
    has to act. ``reason()`` is ``insufficient_quota``. The HTTP status is the
-   one the provider sent, which is not always 429. Catch it before its parent
-   where you repeat a request.
+   one the provider sent, which is not always 429. When OpenAI reports the
+   failure inside an answer with the status 200, the exception has the status
+   429. Catch it before its parent where you repeat a request.
 
    Extends
    :php:class:`Netresearch\\NrLlm\\Provider\\Exception\\ProviderRateLimitException`
