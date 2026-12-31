@@ -318,6 +318,7 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
 
         yield 'a chat in a workspace' => [ProposalRefusal::NOT_LIVE, $nothing, [$text], 0, AiActorContext::backendUser(self::EDITOR, workspaceId: self::WORKSPACE)];
         yield 'a workspace nobody recorded' => [ProposalRefusal::NOT_LIVE, $nothing, [$text], 0, AiActorContext::backendUser(self::EDITOR)];
+        yield 'a run bound to an assignment' => [ProposalRefusal::ASSIGNMENT_SCOPE, $nothing, [$text], 0, AiActorContext::backendUser(self::EDITOR, workspaceId: 0)->withAssignmentScope(new AssignmentScope([new ScopedPage(2, 0)]))];
         yield 'two writes in one turn' => [ProposalRefusal::SEVERAL_CALLS, $nothing, [$text, new ToolCall('c2', 'update_page_metadata', ['uid' => 1, 'title' => self::SECRET])]];
         yield 'a record that is not there' => [ProposalRefusal::RECORD, $nothing, [new ToolCall('c1', 'update_content_element', ['uid' => 999, 'fields' => ['header' => self::SECRET]])], 1];
         yield 'the page holds the proposal of a colleague' => [ProposalRefusal::PAGE_OCCUPIED, static function (self $test): void {
