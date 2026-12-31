@@ -9,8 +9,13 @@
 ADR-327: A proposal is stored as a workspace version before approval
 =====================================================================
 
-:Status: Proposed
+:Status: Accepted
 :Date: 2026-11-24
+:Amends: :ref:`ADR-133 <adr-133>` (what the approver releases),
+         :ref:`ADR-134 <adr-134>` (a write before the approval),
+         :ref:`ADR-136 <adr-136>` (what the card shows),
+         :ref:`ADR-172 <adr-172>` (what the second approver sees),
+         :ref:`ADR-198 <adr-198>` (two writers can write a version first)
 :Authors: Lufox Digital GmbH
 
 .. _adr-327-summary:
@@ -33,8 +38,8 @@ Showing the proposal without storing it was examined and is rejected: it wrote
 the proposed page title into a cache that visitors read
 (:ref:`alternatives <adr-327-alternatives>`).
 
-Steps 1 to 4 of the build plan and the conditions for a caller are built. No
-caller asks for storing yet.
+All six steps of the build plan are built. The live chat of nr_mcp_agent asks
+for storing. :ref:`What remains <adr-327-remains>` is listed below the plan.
 
 What this record says about TYPO3 and this extension has its file, line and
 version in ``specs/evidence/adr-327-proposal-preview.md``, marked *read* or
@@ -250,6 +255,18 @@ with that page are flushed. Core's own flush does not reach all of them.
 Measured: without it the preview's breadcrumb kept the old title after storing
 and could show a discarded title later. The live page is rendered again once.
 
+**A wrong setting is told to the administrator.** The Tools module says whether
+the named workspace works, and what to do when it does not: no number, no such
+workspace, a missing extension, a missing database update, or a workspace that
+publishes from every stage. It asks the method that storing asks first, so the
+two cannot disagree. A wrong value stores nothing.
+
+**Switching off lets waiting proposals finish.** Nothing new is stored. The link
+of a waiting card, its approval and its refusal work as before. The workspace
+counts as one for proposals as long as a run holds a proposal in it, so a member
+at work there and core's preview link keep the headers and the separate cache
+key. That costs one query, only for a request that shows a workspace.
+
 .. _adr-327-decisions:
 
 Open points and recommendations
@@ -332,6 +349,14 @@ Traces after a refusal
 the manual. Cost: refused text stays readable for people with access to the
 history. Alternative: delete those rows, which removes the record of what the
 model wrote.
+
+A card that can never have a preview
+------------------------------------
+
+**Open.** While a workspace is named, the card of a tool that this record does
+not cover, such as a new page, says "There is no preview for this kind of change.
+Decide with the text on this card." The product owner decides whether this
+sentence stays there, after seeing the card.
 
 .. _adr-327-attacker:
 
@@ -495,9 +520,8 @@ also brings the specification under ``specs/`` that names the suite for each
 requirement.
 
 The switch is ``tools.proposalWorkspace``, the uid of the workspace, 0 by
-default. The code reads it from step 2 on; the settings form offers it with step
-6, so no release offers half of the path. With 0, no header and no cache key
-changes.
+default. The settings form offers it only together with the whole path. With 0,
+and no proposal that is still stored, no header and no cache key changes.
 
 .. list-table::
    :header-rows: 1
@@ -590,11 +614,20 @@ Later stages, each with its own measurement: the other field writers, new
 elements, then relations, moves, deletions and translations. Tables without
 versions, such as ``sys_redirect``, files and remote tools never take part.
 
+.. _adr-327-remains:
+
+**What remains.** The open sentence on the card
+(:ref:`adr-327-decisions`), the later stages, and what the next section lists as
+not measured. The acceptance test in a browser ran on TYPO3 14.3.14 for text,
+image and translation: the approver sees the change, visitors do not, the
+approval publishes it, and a refusal leaves no version.
+
 .. _adr-327-unmeasured:
 
 Not measured
 ============
 
+- The whole path in a browser on TYPO3 13.4. The tests of each step ran there.
 - MySQL, MariaDB and PostgreSQL beyond storing and publishing. A cache flush of
   an extension that ends the transaction was played with a ``COMMIT``.
 - A real site package, and how its pages look with this header.
@@ -626,7 +659,7 @@ Consequences
 but core writes the time of change of the live file references, and on 13.4 also
 the page of a reference that belongs to a translated page (measured). Hooks run,
 and the history gets entries. This changes what :ref:`ADR-134 <adr-134>` and
-:ref:`ADR-136 <adr-136>` promise, and step 6 amends them.
+:ref:`ADR-136 <adr-136>` promise.
 
 .. _adr-327-alternatives:
 

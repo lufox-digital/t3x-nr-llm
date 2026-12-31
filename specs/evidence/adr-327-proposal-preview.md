@@ -384,6 +384,21 @@ one record. This way is rejected, for the first result below.
   changes gone, and with rows that cannot be read; a commit of an extension before, between
   and after the versions. The lost transaction was played with `COMMIT` and `ROLLBACK`.
 
+## The setting, switched on and off
+
+- measured on 13.4.42 and 14.3.14: with a proposal waiting and the setting back at 0,
+  a member at work in the workspace and core's preview link got the page without the
+  headers of the preview, because the workspace was compared with the setting alone. It
+  now counts as long as a run holds a proposal in it.
+- measured on both: after switching off, or after naming another workspace, the approval
+  publishes the stored version and a refusal discards it. After the workspace was deleted,
+  an approval changes nothing, and the versions stay.
+- measured in Chromium on 14.3.14, with the chat of nr_mcp_agent and a scripted model, for
+  a text element, one with an image and one with a translation, each refused once and
+  approved once: the preview shows the change, the page of a visitor stays as it is while
+  the proposal waits and after a refusal, and shows the change after the approval. The
+  translation stays. No version is left. 20 of 20 comparisons.
+
 ## Conditions found for the rejected way, checked against storing
 
 | Condition | Applies to storing | Answer |

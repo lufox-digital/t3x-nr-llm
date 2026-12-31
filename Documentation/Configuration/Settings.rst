@@ -222,6 +222,28 @@ text, for ``_cli_`` or an import, for a copy or a translation made by TYPO3, or
 for a user who may not use the default configuration. The record's text is sent
 to the provider of the default configuration.
 
+.. _configuration-proposals:
+
+Preview of proposed changes
+===========================
+
+.. confval:: tools.proposalWorkspace
+   :name: ext-nr-llm-tools-proposal-workspace
+   :type: integer
+   :default: 0
+
+   The number of the workspace where a proposed change waits for its approval, so
+   the approval card can link to the page with the change
+   (:ref:`ADR-327 <adr-327>`). ``0`` switches it off. The live workspace cannot be
+   named.
+
+   Other extensions that react to a saved record get the text when it is stored,
+   before the approval.
+
+   A wrong value stores nothing and is reported in the module
+   :guilabel:`AI > Operation > Tools`. What to prepare, the limits and how to
+   switch it off: :ref:`administration-proposal-preview-setup`.
+
 .. _configuration-vision:
 
 Vision editor actions

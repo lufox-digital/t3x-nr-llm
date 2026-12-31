@@ -17,7 +17,7 @@ ADR-136: The write preview is produced when the run suspends
 :Date: 2026-08-09
 :Amends: :ref:`ADR-122 <adr-122>` (the deferred preview)
 :Amended: 2026-08-31 by :ref:`ADR-184 <adr-184>`; 2026-10-08 by
-    :ref:`ADR-214 <adr-214>` (structured pending target)
+    :ref:`ADR-214 <adr-214>` (structured pending target); 2026-12-31 by :ref:`ADR-327 <adr-327>` (beside the lines, the card can link to the page with the stored change)
 :Authors: Netresearch DTT GmbH
 
 .. _adr-136-context:
