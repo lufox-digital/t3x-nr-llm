@@ -331,31 +331,31 @@
             </trans-unit>
             <trans-unit id="proposal.works">
                 <source>It is switched on. A change that the assistant proposes in the chat waits in the workspace “%s” until somebody decides, and the card links to the page with it.</source>
-                <target>Sie ist eingeschaltet. Eine Änderung, die der Assistent im Chat vorschlägt, wartet im Workspace „%s“, bis jemand entscheidet. Die Karte verlinkt so lange auf die Seite mit der Änderung.</target>
+                <target>Sie ist eingeschaltet. Eine Änderung, die der Assistent im Chat vorschlägt, wartet in der Arbeitsumgebung „%s“, bis jemand entscheidet. Die Karte verlinkt so lange auf die Seite mit der Änderung.</target>
             </trans-unit>
             <trans-unit id="proposal.nobody">
                 <source>This workspace has no owners and no members, so only administrators get a preview. Add the people who use the chat as members.</source>
-                <target>Dieser Workspace hat keine Besitzer und keine Mitglieder. Deshalb bekommen nur Administratoren eine Vorschau. Tragen Sie die Personen, die den Chat benutzen, als Mitglieder ein.</target>
+                <target>Diese Arbeitsumgebung hat keine Besitzer und keine Mitglieder. Deshalb bekommen nur Administratoren eine Vorschau. Tragen Sie die Personen, die den Chat benutzen, als Mitglieder ein.</target>
             </trans-unit>
             <trans-unit id="proposal.ownersOnly">
                 <source>In this workspace only owners may publish, or it has stages of its own. Its other members get no preview.</source>
-                <target>In diesem Workspace dürfen nur Besitzer veröffentlichen, oder er hat eigene Stufen. Seine übrigen Mitglieder bekommen keine Vorschau.</target>
+                <target>In dieser Arbeitsumgebung dürfen nur Besitzer veröffentlichen, oder sie hat eigene Stufen. Ihre übrigen Mitglieder bekommen keine Vorschau.</target>
             </trans-unit>
             <trans-unit id="proposal.noNumber">
                 <source>There is no preview: the setting “Workspace for proposals” holds “%s”. Enter the number of a workspace there, or 0 to switch the preview off.</source>
-                <target>Es gibt keine Vorschau: In der Einstellung „Workspace for proposals“ steht „%s“. Tragen Sie dort die Nummer eines Workspace ein oder 0, um die Vorschau auszuschalten.</target>
+                <target>Es gibt keine Vorschau: In der Einstellung „Workspace for proposals“ steht „%s“. Tragen Sie dort die Nummer einer Arbeitsumgebung ein oder 0, um die Vorschau auszuschalten.</target>
             </trans-unit>
             <trans-unit id="proposal.noWorkspace">
                 <source>There is no preview: no workspace has the number %s. Check the number in the setting “Workspace for proposals”, or create the workspace.</source>
-                <target>Es gibt keine Vorschau: Kein Workspace hat die Nummer %s. Prüfen Sie die Nummer in der Einstellung „Workspace for proposals“, oder legen Sie den Workspace an.</target>
+                <target>Es gibt keine Vorschau: Keine Arbeitsumgebung hat die Nummer %s. Prüfen Sie die Nummer in der Einstellung „Workspace for proposals“, oder legen Sie die Arbeitsumgebung an.</target>
             </trans-unit>
             <trans-unit id="proposal.noExtension">
                 <source>There is no preview: the system extension “workspaces” is not installed. Install it and create a workspace, or enter 0 in the setting “Workspace for proposals”.</source>
-                <target>Es gibt keine Vorschau: Die System-Extension „workspaces“ ist nicht installiert. Installieren Sie sie und legen Sie einen Workspace an, oder tragen Sie in der Einstellung „Workspace for proposals“ 0 ein.</target>
+                <target>Es gibt keine Vorschau: Die System-Extension „workspaces“ ist nicht installiert. Installieren Sie sie und legen Sie eine Arbeitsumgebung an, oder tragen Sie in der Einstellung „Workspace for proposals“ 0 ein.</target>
             </trans-unit>
             <trans-unit id="proposal.publishStage">
                 <source>There is no preview: a proposal in the workspace “%s” could go live without its approval. Edit the workspace and switch on “Publish only content in publish stage” on the tab “Publishing / Access”.</source>
-                <target>Es gibt keine Vorschau: Ein Vorschlag im Workspace „%s“ könnte ohne Freigabe live gehen. Bearbeiten Sie den Workspace und schalten Sie unter „Veröffentlichung/Zugriff“ die Option „Nur Inhalte aus der Stufe ‚Fertig zum Veröffentlichen‘ veröffentlichen“ ein.</target>
+                <target>Es gibt keine Vorschau: Ein Vorschlag in der Arbeitsumgebung „%s“ könnte ohne Freigabe live gehen. Bearbeiten Sie die Arbeitsumgebung und schalten Sie unter „Veröffentlichung/Zugriff“ die Option „Nur Inhalte aus der Stufe ‚Fertig zum Veröffentlichen‘ veröffentlichen“ ein.</target>
             </trans-unit>
             <trans-unit id="proposal.noColumn">
                 <source>There is no preview: the database update is missing. Run it in the module “Maintenance” with “Analyze Database Structure”.</source>
