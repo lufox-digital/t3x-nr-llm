@@ -85,9 +85,9 @@ final class ReapStaleAgentRunsCommand extends Command
         // What a run that ended left in the proposal workspace (ADR-327). A run
         // that waits, is queued or is running keeps its proposal. Needs no
         // message bus.
-        [$discarded, $stayed] = $this->proposals?->discardOfRuns(AgentRunStatus::terminalValues()) ?? [0, 0];
-        if ($discarded + $stayed > 0) {
-            $io->writeln(sprintf('Stored proposals of ended runs: %d discarded, %d could not be discarded.', $discarded, $stayed));
+        [$discarded, $stayed] = $this->proposals?->discardOfRuns(AgentRunStatus::terminalValues()) ?? [0, []];
+        if ($discarded > 0 || $stayed !== []) {
+            $io->writeln(sprintf('Stored proposals of ended runs: %d discarded, %d could not be discarded.', $discarded, count($stayed)));
         }
 
         if (!$this->messageBus instanceof MessageBusInterface) {

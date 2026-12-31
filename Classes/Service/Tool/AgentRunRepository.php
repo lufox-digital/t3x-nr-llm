@@ -16,6 +16,7 @@ use Netresearch\NrLlm\Domain\Enum\ToolOutcome;
 use Netresearch\NrLlm\Domain\ValueObject\AgentRun;
 use Netresearch\NrLlm\Domain\ValueObject\AgentRunEvent;
 use Netresearch\NrLlm\Domain\ValueObject\RunStep;
+use Netresearch\NrLlm\Domain\ValueObject\StoredProposal;
 use Netresearch\NrLlm\Exception\InvalidArgumentException;
 use Netresearch\NrLlm\Service\Agent\Timeline\ApprovedCallFailure;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore;
@@ -1314,6 +1315,11 @@ final readonly class AgentRunRepository implements AgentRunRepositoryInterface, 
      * the cutoff but recorded events after it. Both deletes are chunked so a
      * long-neglected installation does not build one unbounded IN() list.
      *
+     * A run whose stored proposal could not be discarded loses its texts as
+     * well (ADR-327). Only the note that names the versions comes back, in a
+     * row of its own, so a later purge can discard them. A new row and no list
+     * of columns to clear: a column added later is gone without a change here.
+     *
      * @param list<string> $statuses
      */
     private function purgeRuns(int $timestamp, array $statuses): int
@@ -1325,28 +1331,22 @@ final readonly class AgentRunRepository implements AgentRunRepositoryInterface, 
         $runConnection   = $this->connectionPool->getConnectionForTable(self::TABLE_RUN);
         $eventConnection = $this->connectionPool->getConnectionForTable(self::TABLE_EVENT);
         $deleted         = 0;
-        $hasProposals    = ProposalStore::hasColumn($runConnection);
+        $last            = 0;
+        $columns         = ProposalStore::hasColumn($runConnection) ? ['uid', 'uuid', 'crdate', 'proposal'] : ['uid'];
 
         // Select AND delete in bounded chunks. Materialising every matching uid
         // up front would exhaust memory on exactly the long-neglected install
         // the chunking exists to protect (millions of rows accrued because the
-        // purge never ran). Each pass reads at most one chunk of ids; the just
-        // deleted rows drop out of the next pass's WHERE, so no OFFSET is needed
+        // purge never ran). Each pass reads at most one chunk of ids and goes on
+        // after the last one, so a note that comes back is read once per purge
         // and the loop terminates when a short (or empty) chunk comes back.
         do {
             $selectBuilder = $runConnection->createQueryBuilder();
-            if ($hasProposals) {
-                // The only pointer to the versions a run stored (ADR-327).
-                $selectBuilder->andWhere($selectBuilder->expr()->or(
-                    $selectBuilder->expr()->eq('proposal', $selectBuilder->createNamedParameter('')),
-                    $selectBuilder->expr()->isNull('proposal'),
-                ));
-            }
-
-            $rows = $selectBuilder
-                ->select('uid')
+            $rows          = $selectBuilder
+                ->select(...$columns)
                 ->from(self::TABLE_RUN)
-                ->andWhere(
+                ->where(
+                    $selectBuilder->expr()->gt('uid', $selectBuilder->createNamedParameter($last, Connection::PARAM_INT)),
                     $selectBuilder->expr()->lt('crdate', $selectBuilder->createNamedParameter($timestamp, Connection::PARAM_INT)),
                     $selectBuilder->expr()->in('status', $selectBuilder->createNamedParameter($statuses, Connection::PARAM_STR_ARRAY)),
                 )
@@ -1360,6 +1360,7 @@ final readonly class AgentRunRepository implements AgentRunRepositoryInterface, 
                 break;
             }
 
+            $last         = max($chunk);
             $eventBuilder = $eventConnection->createQueryBuilder();
             $eventBuilder
                 ->delete(self::TABLE_EVENT)
@@ -1371,14 +1372,45 @@ final readonly class AgentRunRepository implements AgentRunRepositoryInterface, 
             $this->purgeA2aTasks($chunk);
             $this->purgePushRegistrations($chunk);
 
-            $deleteBuilder = $runConnection->createQueryBuilder();
-            $deleted += $deleteBuilder
-                ->delete(self::TABLE_RUN)
-                ->where($deleteBuilder->expr()->in('uid', $deleteBuilder->createNamedParameter($chunk, Connection::PARAM_INT_ARRAY)))
-                ->executeStatement();
+            $deleted += $runConnection->transactional(function (Connection $connection) use ($chunk, $rows): int {
+                $deleteBuilder = $connection->createQueryBuilder();
+                $gone          = $deleteBuilder
+                    ->delete(self::TABLE_RUN)
+                    ->where($deleteBuilder->expr()->in('uid', $deleteBuilder->createNamedParameter($chunk, Connection::PARAM_INT_ARRAY)))
+                    ->executeStatement();
+
+                return $gone - $this->keepNotes($connection, $rows);
+            });
         } while (count($chunk) === self::PURGE_CHUNK_SIZE);
 
         return $deleted;
+    }
+
+    /**
+     * A note nobody can read names no version, and nobody can say that it holds
+     * no text, so it does not come back.
+     *
+     * @param list<array<string, mixed>> $rows the runs that were deleted
+     */
+    private function keepNotes(Connection $connection, array $rows): int
+    {
+        $kept = 0;
+        foreach ($rows as $row) {
+            $proposal = StoredProposal::fromJson(self::toStr($row['proposal'] ?? ''));
+            if (!$proposal instanceof StoredProposal) {
+                continue;
+            }
+
+            $kept += $connection->insert(self::TABLE_RUN, [
+                'uid'      => self::toInt($row['uid'] ?? 0),
+                'uuid'     => self::toStr($row['uuid'] ?? ''),
+                'crdate'   => self::toInt($row['crdate'] ?? 0),
+                'status'   => AgentRunStatus::CANCELLED->value,
+                'proposal' => $proposal->toJson(),
+            ]);
+        }
+
+        return $kept;
     }
 
     /**

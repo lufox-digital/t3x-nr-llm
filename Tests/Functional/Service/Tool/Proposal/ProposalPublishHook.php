@@ -27,6 +27,16 @@ final class ProposalPublishHook
     /** @var (Closure(string, array<mixed>): void)|null */
     public static ?Closure $saved = null;
 
+    /** @var (Closure(): void)|null */
+    public static ?Closure $discarding = null;
+
+    public function processCmdmap_preProcess(string $command, string $table, int|string $id, mixed $value): void
+    {
+        if (self::$discarding instanceof Closure && $command === 'version' && is_array($value) && ($value['action'] ?? '') === 'clearWSID') {
+            (self::$discarding)();
+        }
+    }
+
     /**
      * @param array<mixed> $fields
      */

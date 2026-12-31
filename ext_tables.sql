@@ -1247,7 +1247,8 @@ CREATE TABLE tx_nrllm_agentrun (
 
     -- The versions of a waiting proposal in the proposal workspace (ADR-327):
     -- where they are and keyed digests, never a text. '' or NULL = none stored.
-    -- What is noted here is discarded before the run is deleted.
+    -- What is noted here is discarded before the run is deleted. If that fails,
+    -- the privacy purge deletes the run and keeps only this note.
     proposal text,
 
     -- Standard TYPO3 fields

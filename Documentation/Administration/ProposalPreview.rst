@@ -25,3 +25,22 @@ discarded, and not when its publication is taken back or stays. TYPO3 13.4 and
 command names. This extension names none, whatever the notification settings of
 the workspace say. Whoever wants to know about a published proposal finds it in
 the history of the record and in the run.
+
+.. _administration-proposal-preview-purge:
+
+When a stored proposal cannot be discarded
+==========================================
+
+``nrllm:privacy:purge`` discards the stored proposal of a run and then deletes the
+run. Discarding can fail, for example because the workspace was deleted or an
+extension refuses. The texts of the run are deleted at the deadline all the same:
+messages, steps, arguments of the tool calls, previews and answers.
+
+What stays is one row without any text. It names the workspace, the record and
+the versions. The command lists it as a warning each time it runs, and discards
+the versions as soon as that is possible. The versions themselves hold the
+proposed text. Remove them in the Workspaces module if the warning comes back.
+
+If the note about the versions cannot be read, the run is deleted completely, and
+the command says so once. Look for versions that nobody needs in the workspace
+for proposals then.

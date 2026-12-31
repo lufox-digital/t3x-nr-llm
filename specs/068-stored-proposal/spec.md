@@ -29,8 +29,9 @@ field changes by `update_content_element` and `update_page_metadata` in live cha
   of the file references of both are discarded.
 - **R5 Clean-up.** `nrllm:agent:reap` discards for ended runs. It leaves runs alone that
   wait, are queued or are running.
-- **R6 Purge.** `nrllm:privacy:purge` discards before it deletes a run, finished or not,
-  and keeps a run whose proposal it could not discard.
+- **R6 Purge.** `nrllm:privacy:purge` discards before it deletes a run, finished or not.
+  The texts of the run are gone at the deadline in every case. Of a run whose proposal it
+  could not discard only the readable note stays, and the command names it.
 - **R7 Before the database update** both commands work as before.
 - **R8 No text** of a proposal is in the column or in a log entry of the store.
 - **R9 Page caches.** Storing and discarding a page flush the entries tagged with it.
@@ -103,7 +104,7 @@ the setting, the manual and the release notes. ADR-327 holds the plan.
 | R3 all or nothing | `ProposalStoreTest`: a tool that throws after its write, a commit in the middle, a proposal stored at the same moment |
 | R4 discard | `ProposalStoreTest`: a user who left, was disabled or lost the right; a changed version; an unreadable column; a cut-off store beside a person's version |
 | R5 clean-up | `ProposalStoreTest`: each state a crash can leave; a waiting run, a queued run, a run with a valid lease |
-| R6 purge | `ProposalStoreTest`: a finished and a waiting run, discarded and not discardable |
+| R6 purge | `ProposalStoreTest`: a finished and a waiting run, discarded; and with a deleted workspace, a hook that refuses and an unreadable note, reading every table of this extension |
 | R7 before the update | `ProposalStoreTest`: the column is missing |
 | R8 no text | `ProposalStoreTest`: the column and every log entry of every case |
 | R9 page caches | `ProposalStoreTest`: the root line cache on the database backend |

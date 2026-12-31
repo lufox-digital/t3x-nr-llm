@@ -115,18 +115,20 @@ final class PurgePrivacyDataCommand extends Command
         [$days, $cutoff] = $window(PrivacyDataCategory::CONVERSATION);
         $purged[]        = sprintf('Conversation sessions (%d d): %d', $days, $this->sessions->purgeInactiveSince($cutoff));
 
-        // The repository keeps a run whose proposal is still noted, because the
-        // note is the only pointer to its versions (ADR-327).
+        // What cannot be discarded stays in the workspace. The texts of its run
+        // go at the deadline all the same (ADR-327).
         [$days, $cutoff] = $window(PrivacyDataCategory::AGENT_RUN);
-        [, $kept]        = $this->proposals?->discardOfRuns(AgentRunStatus::terminalValues(), $cutoff) ?? [0, 0];
+        [, $stayed]      = $this->proposals?->discardOfRuns(AgentRunStatus::terminalValues(), $cutoff) ?? [0, []];
         $purged[]        = sprintf('Finished agent runs (%d d): %d', $days, $this->agentRuns->purgeOlderThan($cutoff));
 
-        [$days, $cutoff]    = $window(PrivacyDataCategory::APPROVAL);
-        [, $keptUnfinished] = $this->proposals?->discardOfRuns(AgentRunStatus::nonTerminalValues(), $cutoff) ?? [0, 0];
-        $purged[]           = sprintf('Unfinished agent runs (%d d): %d', $days, $this->agentRuns->purgeUnfinishedOlderThan($cutoff));
+        [$days, $cutoff]      = $window(PrivacyDataCategory::APPROVAL);
+        [, $stayedUnfinished] = $this->proposals?->discardOfRuns(AgentRunStatus::nonTerminalValues(), $cutoff) ?? [0, []];
+        $purged[]             = sprintf('Unfinished agent runs (%d d): %d', $days, $this->agentRuns->purgeUnfinishedOlderThan($cutoff));
 
-        if ($kept + $keptUnfinished > 0) {
-            $io->warning(sprintf('%d agent run(s) kept: their stored proposal could not be discarded.', $kept + $keptUnfinished));
+        $stayed = [...$stayed, ...$stayedUnfinished];
+        if ($stayed !== []) {
+            $io->warning(sprintf('The stored proposal of %d agent run(s) could not be discarded. The texts of these runs are deleted, but their versions may still be in the workspace:', count($stayed)));
+            $io->listing($stayed);
         }
 
         [$days, $cutoff] = $window(PrivacyDataCategory::GOVERNANCE);

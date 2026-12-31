@@ -217,13 +217,13 @@ final readonly class ProposalStore implements ProposalStoreInterface
      *
      * @param list<string> $statuses
      *
-     * @return array{int, int} runs whose proposal is gone, runs whose proposal stayed
+     * @return array{int, list<string>} runs whose proposal is gone, and each run whose proposal stayed with what it left where
      */
     public function discardOfRuns(array $statuses, ?int $createdBefore = null): array
     {
         $connection = $this->connectionPool->getConnectionForTable(self::RUNS);
         if ($statuses === [] || !self::hasColumn($connection)) {
-            return [0, 0];
+            return [0, []];
         }
 
         $query = $connection->createQueryBuilder();
@@ -236,12 +236,26 @@ final readonly class ProposalStore implements ProposalStoreInterface
         }
 
         $gone   = 0;
-        $stayed = 0;
+        $stayed = [];
         foreach ($query->executeQuery()->fetchFirstColumn() as $uid) {
-            $this->discard(self::toInt($uid), true) ? ++$gone : ++$stayed;
+            if ($this->discard(self::toInt($uid), true)) {
+                ++$gone;
+            } else {
+                $stayed[] = $this->whatStays(self::toInt($uid));
+            }
         }
 
         return [$gone, $stayed];
+    }
+
+    private function whatStays(int $runUid): string
+    {
+        $note     = $this->connectionPool->getConnectionForTable(self::RUNS)->select(['proposal'], self::RUNS, ['uid' => $runUid])->fetchOne();
+        $proposal = StoredProposal::fromJson(self::toStr($note));
+
+        return $proposal instanceof StoredProposal
+            ? sprintf('run %d: workspace %d, record %s:%d, versions %s', $runUid, $proposal->workspace, $proposal->table, $proposal->uid, implode(', ', array_map(static fn (array $version): string => $version[0] . ':' . $version[1], $proposal->versions)) ?: 'not known')
+            : sprintf('run %d: its note cannot be read, so its versions are not known', $runUid);
     }
 
     /**

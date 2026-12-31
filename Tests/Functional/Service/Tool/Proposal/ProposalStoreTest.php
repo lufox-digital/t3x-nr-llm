@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace Netresearch\NrLlm\Tests\Functional\Service\Tool\Proposal;
 
 use Closure;
+use Doctrine\DBAL\Types\StringType;
+use Doctrine\DBAL\Types\TextType;
 use Netresearch\NrLlm\Command\PurgePrivacyDataCommand;
 use Netresearch\NrLlm\Command\ReapStaleAgentRunsCommand;
 use Netresearch\NrLlm\Domain\Enum\ProposalRefusal;
@@ -21,6 +23,7 @@ use Netresearch\NrLlm\Domain\ValueObject\ToolSpec;
 use Netresearch\NrLlm\Service\Tool\ActingBackendUserResolver;
 use Netresearch\NrLlm\Service\Tool\ActingBackendUserResolverInterface;
 use Netresearch\NrLlm\Service\Tool\AgentRunRepository;
+use Netresearch\NrLlm\Service\Tool\AgentRunRepositoryInterface;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalRows;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore;
 use Netresearch\NrLlm\Service\Tool\Scope\AssignmentScopeTransaction;
@@ -110,6 +113,7 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
     protected function tearDown(): void
     {
         self::assertStringNotContainsString(self::SECRET, implode("\n", $this->logged), 'a text of the proposal was logged');
+        ProposalPublishHook::$discarding = null;
         unset($GLOBALS['LANG'], $GLOBALS['BE_USER']);
         parent::tearDown();
     }
@@ -485,16 +489,74 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
         self::assertSame(0, $this->runs());
     }
 
+    /**
+     * The deadline holds whatever happens to the versions: afterwards no table
+     * of this extension holds a text of the run, and the command names what
+     * stays in the workspace.
+     *
+     * @param Closure(self): void $arrange
+     */
     #[Test]
-    #[DataProvider('purgedStates')]
-    public function thePurgeKeepsARunWhoseProposalItCannotDiscard(string $status): void
+    #[DataProvider('proposalsThePurgeCannotDiscard')]
+    public function noTextOfARunOutlivesTheDeadline(string $status, Closure $arrange, bool $readable, string $named): void
     {
-        $this->change('tx_nrllm_agentrun', ['status' => $status, 'proposal' => 'not readable'], ['uid' => self::RUN]);
+        self::assertNull($this->storeFor('tt_content', self::IMAGE));
+        $note = $this->column();
+        $this->fillWithTexts();
+        $this->change('tx_nrllm_agentrun', ['status' => $status], ['uid' => self::RUN]);
         $this->insertRun(8, $status);
+        $arrange($this);
+        $versions = $this->versions();
+        self::assertCount(2, $versions);
+        self::assertContains('tx_nrllm_agentrun', $this->tablesWithTheText());
 
-        self::assertStringContainsString('1 agent run(s) kept', $this->purge());
+        $output = preg_replace('/\s+/', ' ', $this->purge()) ?? '';
+
+        self::assertSame([], $this->tablesWithTheText());
+        self::assertSame(['tx_nrllm_a2a_event' => 0, 'tx_nrllm_a2a_task' => 0, 'tx_nrllm_agentrun_event' => 0], $this->rowsOf(['tx_nrllm_a2a_event', 'tx_nrllm_a2a_task', 'tx_nrllm_agentrun_event']));
+        self::assertSame($versions, $this->versions());
+        self::assertStringContainsString($named, $output);
+        self::assertStringNotContainsString(self::SECRET, $output);
+        if (!$readable) {
+            self::assertSame(0, $this->runs());
+
+            return;
+        }
+
+        foreach (array_keys($versions) as $version) {
+            self::assertStringContainsString($version, $output);
+        }
+
+        $kept = $this->pool->getConnectionForTable('tx_nrllm_agentrun')->select(['*'], 'tx_nrllm_agentrun')->fetchAllAssociative();
+        self::assertCount(1, $kept);
+        self::assertSame(
+            ['uid' => (string) self::RUN, 'uuid' => 'run-7', 'status' => 'cancelled', 'proposal' => $note, 'crdate' => '1'],
+            array_map(static fn (mixed $value): string => is_scalar($value) ? (string) $value : '', array_filter($kept[0], static fn (mixed $value): bool => !in_array($value, [null, '', 0, '0', 0.0, '0.000000'], true))),
+        );
+
+        // As long as the versions stay, each run says so. Then the rest goes.
+        self::assertStringContainsString($named, preg_replace('/\s+/', ' ', $this->purge()) ?? '');
         self::assertSame(1, $this->runs());
-        self::assertSame('not readable', $this->column());
+        ProposalPublishHook::$discarding = null;
+        $this->change('sys_workspace', ['deleted' => 0], ['uid' => 1]);
+        $this->purge();
+        self::assertSame([], $this->versions());
+        self::assertSame(0, $this->runs());
+    }
+
+    /**
+     * @return iterable<string, array{string, Closure(self): void, bool, string}>
+     */
+    public static function proposalsThePurgeCannotDiscard(): iterable
+    {
+        foreach (self::purgedStates() as $name => [$status]) {
+            yield $name . ', the workspace is deleted' => [$status, static fn (self $test) => $test->change('sys_workspace', ['deleted' => 1], ['uid' => 1]), true, 'run 7: workspace 1, '];
+            yield $name . ', a hook refuses' => [$status, static function (self $test): void {
+                $test->configure('TYPO3_CONF_VARS', ['SC_OPTIONS' => ['t3lib/class.t3lib_tcemain.php' => ['processCmdmapClass' => ['proposal_test' => ProposalPublishHook::class]]]]);
+                ProposalPublishHook::$discarding = static fn (): never => throw new RuntimeException(self::SECRET, 1799990011);
+            }, true, 'run 7: workspace 1, '];
+            yield $name . ', the note is not readable' => [$status, static fn (self $test) => $test->change('tx_nrllm_agentrun', ['proposal' => self::SECRET], ['uid' => self::RUN]), false, 'run 7: its note cannot be read'];
+        }
     }
 
     /**
@@ -504,6 +566,70 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
     {
         yield 'finished' => ['completed'];
         yield 'waiting' => ['waiting_for_approval'];
+    }
+
+    /**
+     * The purge reads the runs in chunks, and a note it wrote anew is as old as
+     * its run.
+     */
+    #[Test]
+    public function aFullChunkOfNotesIsReadOnce(): void
+    {
+        $connection = $this->pool->getConnectionForTable('tx_nrllm_agentrun');
+        $note       = (new StoredProposal(self::WORKSPACE, 'tt_content', self::TEXT, 2))->toJson();
+        $connection->bulkInsert('tx_nrllm_agentrun', array_map(static fn (int $uid): array => [$uid, 'completed', 1, $note], range(1001, 1500)), ['uid', 'status', 'crdate', 'proposal']);
+
+        // Run 7 holds no note.
+        self::assertSame(1, $this->getService(AgentRunRepositoryInterface::class)->purgeOlderThan(2));
+        self::assertSame(500, $this->runs());
+    }
+
+    /**
+     * A text in every column of the run that can hold one, and in the rows the
+     * purge deletes with it.
+     */
+    private function fillWithTexts(): void
+    {
+        $texts = [];
+        foreach ($this->pool->getConnectionForTable('tx_nrllm_agentrun')->createSchemaManager()->listTableColumns('tx_nrllm_agentrun') as $column) {
+            if (!in_array($column->getName(), ['uuid', 'status', 'proposal'], true) && ($column->getType() instanceof StringType || $column->getType() instanceof TextType)) {
+                $texts[$column->getName()] = substr(self::SECRET, 0, $column->getLength() > 0 ? $column->getLength() : null);
+            }
+        }
+
+        self::assertArrayHasKey('suspended_state', $texts);
+        self::assertArrayHasKey('queued_request', $texts);
+        self::assertArrayHasKey('answer', $texts);
+        $this->change('tx_nrllm_agentrun', $texts, ['uid' => self::RUN]);
+        $this->pool->getConnectionForTable('tx_nrllm_agentrun_event')->insert('tx_nrllm_agentrun_event', ['run' => self::RUN, 'payload' => self::SECRET]);
+        $this->pool->getConnectionForTable('tx_nrllm_a2a_task')->insert('tx_nrllm_a2a_task', ['uid' => 1, 'task_id' => 't', 'run_uid' => self::RUN, 'history' => self::SECRET]);
+        $this->pool->getConnectionForTable('tx_nrllm_a2a_event')->insert('tx_nrllm_a2a_event', ['task_uid' => 1, 'payload' => self::SECRET]);
+    }
+
+    /**
+     * @return list<string> every table of this extension with a row that holds the text
+     */
+    private function tablesWithTheText(): array
+    {
+        $found = [];
+        foreach ($this->pool->getConnectionForTable('tx_nrllm_agentrun')->createSchemaManager()->listTableNames() as $table) {
+            if (str_starts_with($table, 'tx_nrllm_')
+                && str_contains(serialize($this->pool->getConnectionForTable($table)->executeQuery('SELECT * FROM ' . $table)->fetchAllAssociative()), substr(self::SECRET, 0, 10))) {
+                $found[] = $table;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * @param list<string> $tables
+     *
+     * @return array<string, int>
+     */
+    private function rowsOf(array $tables): array
+    {
+        return array_combine($tables, array_map(fn (string $table): int => $this->pool->getConnectionForTable($table)->count('*', $table, []), $tables));
     }
 
     #[Test]

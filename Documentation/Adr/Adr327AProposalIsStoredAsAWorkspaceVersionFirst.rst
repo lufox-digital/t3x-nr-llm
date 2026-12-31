@@ -199,8 +199,12 @@ setting off leaves nothing behind.
   is gone or no longer a member, it does so as core's command line
   administrator, as core's own publishing command does. It never touches a run
   that waits, is queued or is running.
-- ``nrllm:privacy:purge`` discards before it deletes a run, finished or not, and
-  keeps a run whose proposal it could not discard.
+- ``nrllm:privacy:purge`` discards before it deletes a run, finished or not. If
+  that fails, the run is deleted all the same: the texts of a run are gone at
+  the deadline in every case. Only the note stays, with the workspace, the
+  record, the versions and their keyed digests, and the command names it until
+  a later run can discard the versions. A note that cannot be read goes with
+  the run, because nobody can say that it holds no text.
 - Both commands work before the database update has added the column.
 - Versions that a person changed since are kept, and the column is cleared.
 
