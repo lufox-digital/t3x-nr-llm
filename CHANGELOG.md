@@ -8,6 +8,94 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-31
+
+### Upgrading from 0.55
+
+- **Run the database update directly after the code update** (`vendor/bin/typo3 extension:setup`). Until then the telemetry of calls is not stored, and on MariaDB the Analytics module answers with error 500. The update adds the columns `error_reason` to `tx_nrllm_telemetry` and `proposal` to `tx_nrllm_agentrun`.
+- **Code that catches `ProviderConfigurationException` for used-up credit at OpenRouter has to catch `ProviderCreditExhaustedException`.** This is the answer with HTTP 402.
+- **A fallback configuration now answers when the credit or a spending limit at a provider is used up.** This is new for OpenRouter, Claude, Gemini, Mistral, Ollama and Groq; for OpenAI it was so before. The request then goes to the provider of the fallback configuration. Check that this provider may receive the data.
+- **Texts of image analysis can differ from before,** because the temperature of the `VisionOptions` is sent now.
+- Restart workers after the update, as after every update. This matters most for a worker on SQLite with PHP 8.2 or 8.3.
+- **A delete that waits for its approval during the update is shown once more.** Until then, only the person who started the run sees the lines on its card.
+
+### Added
+
+- The approval card of `delete_record` names the redirects that lose their
+  target with the page: how many, and which addresses (ADR-340). A user who is
+  no administrator sees only the redirects for every host and for the hosts of
+  their own sites, and only with the right to read `sys_redirect`. When these
+  redirects change while the approval waits, the card is shown again. A delete
+  that waits for its approval during the upgrade is shown once more, too.
+
+- **Groundwork for a preview of a proposed change (ADR-327).** A new column
+  `proposal` on `tx_nrllm_agentrun` can note the workspace versions of a waiting
+  proposal; run the database update. Nothing stores a proposal yet.
+  `nrllm:agent:reap` and `nrllm:privacy:purge` already discard noted versions, and
+  the purge keeps a run whose versions it cannot discard.
+
+- `ProviderCreditExhaustedException` for used-up credit and spending limits, a
+  child of `ProviderRateLimitException`. Both have `reason()` with a code for
+  programs, and `ProviderRateLimitException` has `retryAfter`, the seconds the
+  provider names. `TelemetrySignals` has `failureReason` and
+  `recordFailureReason()`. The result of
+  `ProviderAdapterRegistryInterface::testProviderConnection()` can hold the
+  code in `reason` (ADR-339).
+
+- `VisionResponse` carries the finish reason of the provider in `finishReason`,
+  with the values of `CompletionResponse`, and has `isComplete()`,
+  `wasTruncated()` and `wasFiltered()`. A caller of
+  `VisionServiceInterface::analyzeImageFull()` can now tell a complete answer
+  from one that was cut at the token limit. `null` means that the provider
+  reported no reason (#1473).
+
+### Changed
+
+- **BREAKING: used-up credit at OpenRouter is a `ProviderCreditExhaustedException`
+  and no longer a `ProviderConfigurationException`.** This is its answer with
+  HTTP 402. Code that catches `ProviderConfigurationException` for it has to
+  catch `ProviderCreditExhaustedException`. OpenRouter also answers with HTTP 402
+  while running requests hold the budget. That is a `ProviderRateLimitException`,
+  so a catch of this parent class covers both (ADR-339).
+- **A fallback configuration answers when the credit or a spending limit at a
+  provider is used up.** Before, the call failed at OpenRouter, Claude, Gemini,
+  Mistral, Ollama and Groq; at OpenAI the fallback answered already. The request
+  goes to the provider of the fallback configuration, so check that this provider
+  may receive the data (ADR-339).
+
+### Fixed
+
+- **A process on SQLite with PHP 8.2 or 8.3 goes on after the database has ended
+  a transaction of a tool call.** SQLite does that when the disk is full, and a
+  hook of the installation can do it. The next transaction of the process was
+  refused. If that was the one that stores the step of a tool call, the run was
+  marked as failed: the change stays, but the run shows no step for it. The
+  history of the record and the system log show the change. If a later transaction
+  of the same process failed too, what the process wrote after that was lost when
+  it ended. MySQL and MariaDB are not affected.
+- **A tool call that cannot begin or commit on SQLite reports the cause.** With a
+  full disk it reported "no transaction is active" instead, on every version of
+  PHP. After a commit that failed, the transaction stayed open and the next call
+  was refused; it is taken back now.
+
+- Used-up credit is told apart from too many requests, for every provider that
+  documents a sign for it. The person reads that an administrator has to act, the
+  table of provider health names the configurations, and the log and the telemetry
+  hold `insufficient_quota` or `rate_limit_exceeded`. The database needs the
+  schema update for the new column (ADR-339).
+- A request that a provider refuses because of too many requests is sent again after the time the provider names. It is not sent again when the provider names no time, or when the waiting would take more than 10 seconds in all.
+- Too many requests that OpenAI reports inside an answer count like those with
+  HTTP 429, so a fallback configuration answers.
+- The log of the speech services masks keys as well.
+
+- Image analysis sends the temperature of the `VisionOptions` to OpenAI, Claude,
+  Gemini and OpenRouter. It was dropped before, so a caller that sets one, or
+  uses a preset such as `VisionOptions::altText()`, can get other texts than
+  before. OpenAI and Claude models that refuse a temperature still get none;
+  Gemini and OpenRouter get the value as given. A call without a temperature in
+  its options is sent without one, as before. The manual lists which adapters
+  use the temperature and the detail level (#1474).
+
 ## [0.55.8] - 2026-12-30
 
 ### Upgrading from 0.55
@@ -5743,7 +5831,8 @@ setting now either works or is gone. Three breaking changes — see below.
 
 Initial public release. See git history for prior commits.
 
-[Unreleased]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.8...HEAD
+[Unreleased]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.56.0...HEAD
+[0.56.0]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.8...v0.56.0
 [0.55.8]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.7...v0.55.8
 [0.55.7]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.6...v0.55.7
 [0.55.6]: https://github.com/lufox-digital/t3x-nr-llm/compare/v0.55.5...v0.55.6
