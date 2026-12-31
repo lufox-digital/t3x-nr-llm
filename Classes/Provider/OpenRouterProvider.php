@@ -849,6 +849,15 @@ final class OpenRouterProvider extends AbstractProvider implements
     }
 
     /**
+     * A 402 that is no used-up credit is a budget that running requests hold: it
+     * is free again when they end (ADR-339).
+     */
+    protected function isRateLimit(int $statusCode): bool
+    {
+        return $statusCode === 402 || parent::isRateLimit($statusCode);
+    }
+
+    /**
      * Handle OpenRouter-specific errors.
      */
     private function handleOpenRouterError(ResponseInterface $response, string $responseBody, string $endpoint): never
@@ -866,25 +875,23 @@ final class OpenRouterProvider extends AbstractProvider implements
         // Sanitize the error message to prevent leaking sensitive data from raw API responses
         $message = $this->sanitizeErrorMessage($rawMessage);
 
-        match ($statusCode) {
+        match (true) {
             // 401/429 use the typed HTTP subclasses (ADR-080) for consistency
             // with AbstractProvider; 503 (unavailable) keeps its connection class.
-            // A 402 that is no used-up credit is a budget that running requests
-            // hold: it is free again when they end (ADR-339).
-            401 => throw new ProviderAuthenticationException(
+            $statusCode === 401 => throw new ProviderAuthenticationException(
                 message: 'Invalid OpenRouter API key',
                 httpStatus: $statusCode,
                 responseBody: $responseBody,
                 endpoint: $endpoint,
             ),
-            402, 429 => throw $this->logged(new ProviderRateLimitException(
+            $this->isRateLimit($statusCode) => throw $this->logged(new ProviderRateLimitException(
                 message: 'Rate limit exceeded',
                 httpStatus: $statusCode,
                 responseBody: $responseBody,
                 endpoint: $endpoint,
                 retryAfter: RetryAfter::secondsOf($response),
             )),
-            503 => throw new ProviderConnectionException(
+            $statusCode === 503 => throw new ProviderConnectionException(
                 'Model or provider unavailable',
                 $statusCode,
             ),

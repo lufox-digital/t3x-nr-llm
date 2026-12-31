@@ -794,10 +794,10 @@ abstract class AbstractProvider implements ProviderInterface
             return $this->logged(new ProviderCreditExhaustedException($statusCode, $responseBody, $endpoint));
         }
 
-        return match ($statusCode) {
-            401     => new ProviderAuthenticationException(message: $message, httpStatus: $statusCode, responseBody: $responseBody, endpoint: $endpoint),
-            429     => $this->logged(new ProviderRateLimitException(message: $message, httpStatus: $statusCode, responseBody: $responseBody, endpoint: $endpoint, retryAfter: RetryAfter::secondsOf($response))),
-            default => new ProviderResponseException(message: $message, httpStatus: $statusCode, responseBody: $responseBody, endpoint: $endpoint),
+        return match (true) {
+            $statusCode === 401             => new ProviderAuthenticationException(message: $message, httpStatus: $statusCode, responseBody: $responseBody, endpoint: $endpoint),
+            $this->isRateLimit($statusCode) => $this->logged(new ProviderRateLimitException(message: $message, httpStatus: $statusCode, responseBody: $responseBody, endpoint: $endpoint, retryAfter: RetryAfter::secondsOf($response))),
+            default                         => new ProviderResponseException(message: $message, httpStatus: $statusCode, responseBody: $responseBody, endpoint: $endpoint),
         };
     }
 
@@ -808,6 +808,14 @@ abstract class AbstractProvider implements ProviderInterface
     protected function isUsedUpCredit(int $statusCode, string $responseBody): bool
     {
         return UsedUpCredit::isMeant($this->getIdentifier(), $statusCode, $responseBody);
+    }
+
+    /**
+     * Whether a status that is no used-up credit means too many requests.
+     */
+    protected function isRateLimit(int $statusCode): bool
+    {
+        return $statusCode === 429;
     }
 
     /**

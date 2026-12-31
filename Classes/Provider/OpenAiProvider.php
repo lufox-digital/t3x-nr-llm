@@ -362,11 +362,17 @@ class OpenAiProvider extends AbstractProvider implements
 
             return $this->toolsViaResponses($messages, $tools, $options, $model, $effort);
         } catch (ProviderRateLimitException $e) {
-            if ($opened || !$this->waitsFor($e, $this->waitedBefore)) {
+            if ($opened || $this->maxRetries < 1 || !$this->waitsFor($e, $this->waitedBefore)) {
                 throw $e;
             }
 
-            return $this->toolsViaResponses($messages, $tools, $options, $model, $effort);
+            // The refused stream was the first try of this call.
+            --$this->maxRetries;
+            try {
+                return $this->toolsViaResponses($messages, $tools, $options, $model, $effort);
+            } finally {
+                ++$this->maxRetries;
+            }
         } catch (ProviderConnectionException|ProviderResponseException|ClientExceptionInterface|VaultException $e) {
             $timeout = $this->resolveRequestTimeout($options) ?? $this->timeout;
             if ($opened || ($timeout > 0 && microtime(true) - $sentAt >= $timeout - 0.5)) {
@@ -435,7 +441,7 @@ class OpenAiProvider extends AbstractProvider implements
                     $this->assertNotOverloaded($this->getArray($final, 'error'));
                 } elseif ($type === 'error') {
                     $this->assertNotOverloaded($event);
-                    $this->assertCreditLeft($event);
+                    $this->assertNoLimit($event);
 
                     throw new ProviderResponseException(
                         sprintf('OpenAI Responses stream failed: %s', $this->redactSecretShapes($this->getString($event, 'message', 'no reason given'))),
@@ -484,10 +490,18 @@ class OpenAiProvider extends AbstractProvider implements
      *
      * @param array<string, mixed> $error
      */
-    private function assertCreditLeft(array $error): void
+    private function assertNoLimit(array $error): void
     {
         if ($this->isUsedUpCredit(429, json_encode($error, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE))) {
             throw $this->logged(new ProviderCreditExhaustedException(429, '', self::ENDPOINT_RESPONSES));
+        }
+
+        if ($this->getString($error, 'code') === ProviderRateLimitException::REASON) {
+            throw $this->logged(new ProviderRateLimitException(
+                message: sprintf('OpenAI Responses request failed: %s', $this->redactSecretShapes($this->getString($error, 'message', 'no reason given'))),
+                httpStatus: 429,
+                endpoint: self::ENDPOINT_RESPONSES,
+            ));
         }
     }
 
@@ -727,7 +741,7 @@ class OpenAiProvider extends AbstractProvider implements
      */
     private function responsesCompletion(array $response, array $options, string $model, ?ReasoningEffort $effort): CompletionResponse
     {
-        $this->assertCreditLeft($this->getArray($response, 'error'));
+        $this->assertNoLimit($this->getArray($response, 'error'));
         $result = (new ResponsesResultParser())->parse($response, $model);
 
         $metadata = [
