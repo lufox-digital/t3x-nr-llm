@@ -327,7 +327,7 @@ one record. This way is rejected, for the first result below.
 | Condition | Applies to storing | Answer |
 |---|---|---|
 | No proposed value in the root line cache of visitors | No, the key holds the workspace (measured) | The test with real caches stays; page tags are flushed |
-| One call per turn | Yes | Only a turn with exactly one call is stored |
+| One call per turn | Yes | Only a turn with exactly one call that needs approval is stored |
 | A reader who may not set every field sees less | No, the preview is the stored version | None needed |
 | Limit where the page may load from | Yes | `default-src 'self'` beside `sandbox` |
 | Digest without `SYS_LASTCHANGED`, compared inside the transaction | Yes, for the live row (measured) | Taken over |

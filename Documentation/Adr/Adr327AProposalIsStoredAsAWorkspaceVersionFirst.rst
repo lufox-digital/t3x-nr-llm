@@ -346,8 +346,8 @@ Many proposals from one run
 
 :Today: Many calls in one turn make one long card.
 :Change: Each call would be one write with its hooks and history entries.
-:Measure: Only a turn with one call is stored, and a run waits at its first
-   card. So a run holds at most one proposal.
+:Measure: Only a turn with one call that needs approval is stored, and a run
+   waits at its first card. So a run holds at most one proposal.
 :Test: A turn with two writes stores nothing. The test counts attempts to write.
 
 Publishing something else than was shown
