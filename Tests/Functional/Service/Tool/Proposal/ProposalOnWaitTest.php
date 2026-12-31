@@ -809,6 +809,28 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
     }
 
     /**
+     * Nobody can say any more whether the stored proposal is what was shown. The
+     * card comes back without a preview, and approving that card runs the tool.
+     */
+    #[Test]
+    public function aProposalThatCannotBeComparedShowsTheCardAgain(): void
+    {
+        $run      = $this->waiting(self::TEXT);
+        $versions = $this->versions();
+        $this->configure('TYPO3_CONF_VARS', ['SYS' => ['encryptionKey' => 'another key']]);
+
+        self::assertSame(AgentRunOutcome::AWAITING_APPROVAL, $this->decide($run, true)->outcome);
+        $again = $this->stateOf($this->reread($run));
+        self::assertSame(ProposalRefusal::NOT_COMPARABLE->value, $again->proposalLost);
+        self::assertSame(ProposalRefusal::PAGE_OCCUPIED->value, $again->proposalRefusal);
+        self::assertSame('Old 30', $this->header(self::TEXT));
+
+        self::assertSame(AgentRunOutcome::COMPLETED, $this->decide($run, true)->outcome);
+        self::assertSame(self::SECRET, $this->header(self::TEXT));
+        self::assertSame($versions, $this->versions());
+    }
+
+    /**
      * Publishing that fails is the result of the call. Nothing is live, and
      * the end of the run discards.
      */

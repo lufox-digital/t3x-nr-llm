@@ -43,15 +43,30 @@ When a stored proposal cannot be discarded
 ==========================================
 
 ``nrllm:privacy:purge`` discards the stored proposal of a run and then deletes the
-run. Discarding can fail, for example because the workspace was deleted or an
-extension refuses. The texts of the run are deleted at the deadline all the same:
+run. Discarding can fail, for example because the workspace was deleted, because
+the encryption key of the installation changed, or because an extension refuses.
+The texts of the run are deleted at the deadline all the same:
 messages, steps, arguments of the tool calls, previews and answers.
 
 What stays is one row without any text. It names the workspace, the record and
 the versions. The command lists it as a warning each time it runs, and discards
 the versions as soon as that is possible. The versions themselves hold the
 proposed text. Remove them in the Workspaces module if the warning comes back.
+The next run of the command then removes the row.
 
 If the note about the versions cannot be read, the run is deleted completely, and
 the command says so once. Look for versions that nobody needs in the workspace
 for proposals then.
+
+.. _administration-proposal-preview-update:
+
+Updates while a proposal waits
+==============================
+
+An update that adds a column to a table does not stop a waiting proposal. The
+approval publishes exactly what was shown. If somebody used the new column in
+the record since, the approver sees the card again.
+
+After a change of the encryption key, a waiting proposal cannot be compared with
+what was shown. The approver sees the card again, without a preview. The versions
+stay in the workspace until somebody removes them there.
