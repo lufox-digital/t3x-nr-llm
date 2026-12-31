@@ -232,10 +232,10 @@ final class OpenAiResponsesStreamingTest extends AbstractUnitTestCase
     public function anOverloadAfterTextIsAConnectionFailureThePipelineCanAnswer(): void
     {
         $body = 'data: ' . json_encode(['type' => 'response.output_text.delta', 'delta' => 'Hal'], JSON_THROW_ON_ERROR) . "\n\n"
-            . 'data: ' . json_encode(['type' => 'error', 'code' => 'rate_limit_exceeded', 'message' => 'slow down'], JSON_THROW_ON_ERROR) . "\n\n";
+            . 'data: ' . json_encode(['type' => 'error', 'code' => 'server_error', 'message' => 'busy'], JSON_THROW_ON_ERROR) . "\n\n";
 
         $this->expectException(ProviderConnectionException::class);
-        $this->expectExceptionMessage('slow down');
+        $this->expectExceptionMessage('busy');
 
         $this->streamingSubject($body)->chatCompletionWithToolsStreamingText(...$this->call());
     }

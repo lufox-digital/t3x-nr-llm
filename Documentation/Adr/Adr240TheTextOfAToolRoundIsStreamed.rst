@@ -72,9 +72,10 @@ stream has opened goes blocking, with the retries of :php:`sendRequest()`, as do
 a provider that answers the request for a stream with an error, and so
 does an overload the provider reports inside the stream before the first text
 (`rate_limit_exceeded`, `server_error`, which arrive after HTTP 200 and would
-otherwise be nothing the pipeline retries). A timeout is not sent again, as on the
-blocking path. Anything after the stream opened stands, and the pipeline's fallback
-restarts the round as above.
+otherwise be nothing the pipeline retries). After a rate limit or an overload the
+stream counts as the first try, so `max_retries` = 0 sends nothing again. A timeout
+is not sent again, as on the blocking path. Anything after the stream opened stands,
+and the pipeline's fallback restarts the round as above.
 
 **The time to the first text is telemetry.** The relay measures it and it lands in
 `time_to_first_token_ms`, which the Verlauf of a run shows as `ttftMs`.

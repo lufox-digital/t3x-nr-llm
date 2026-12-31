@@ -17,4 +17,13 @@ use Netresearch\NrLlm\Exception\RuntimeException;
  *
  * @internal
  */
-final class StreamRefusedByProviderException extends RuntimeException {}
+final class StreamRefusedByProviderException extends RuntimeException
+{
+    /**
+     * @param array<string, mixed> $error the error object of the provider
+     */
+    public function __construct(string $message, int $code, public readonly array $error)
+    {
+        parent::__construct($message, $code);
+    }
+}
