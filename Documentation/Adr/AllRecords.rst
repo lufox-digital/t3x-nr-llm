@@ -330,3 +330,4 @@ All decision records
    Adr336ACircuitBelongsToAnEndpoint
    Adr337TheAdapterBaseClassesAreExtensionPoints
    Adr338TheScaledImageOfAnEditorActionIsPrivate
+   Adr339UsedUpCreditHasAReasonOfItsOwn

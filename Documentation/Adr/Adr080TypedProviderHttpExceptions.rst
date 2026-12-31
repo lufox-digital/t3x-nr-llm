@@ -9,8 +9,10 @@
 ADR-080: Typed provider HTTP exceptions (authentication 401, rate-limit 429)
 ============================================================================
 
-:Status: Accepted
+:Status: Accepted (the exception of a refused request amended by :ref:`ADR-339 <adr-339>`)
 :Date: 2026-07-18
+:Amended: 2026-12-31 by :ref:`ADR-339 <adr-339>` (used-up credit has a class of
+    its own below the one for rate limits)
 :Authors: Netresearch DTT GmbH
 
 .. _adr-080-context:
