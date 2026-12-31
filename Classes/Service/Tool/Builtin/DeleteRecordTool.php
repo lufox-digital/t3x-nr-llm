@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Service\Tool\Builtin;
 
+use Closure;
 use Netresearch\NrLlm\Domain\Enum\ToolEffect;
 use Netresearch\NrLlm\Domain\Enum\WriteCompleteness;
 use Netresearch\NrLlm\Domain\Enum\WriteKind;
@@ -19,7 +20,9 @@ use Netresearch\NrLlm\Domain\ValueObject\ToolSpec;
 use Netresearch\NrLlm\Service\Tool\ApprovalPreviewLabel;
 use Netresearch\NrLlm\Service\Tool\ApprovalPreviewTranslator;
 use Netresearch\NrLlm\Service\Tool\Exception\PlanRefusedException;
+use Netresearch\NrLlm\Service\Tool\PageRedirectReader;
 use Netresearch\NrLlm\Service\Tool\PendingTargetInterface;
+use Netresearch\NrLlm\Service\Tool\PreviewPlanInterface;
 use Netresearch\NrLlm\Service\Tool\RefusesBeforeApprovalInterface;
 use Netresearch\NrLlm\Service\Tool\Scope\ScopedWrite;
 use Netresearch\NrLlm\Service\Tool\Scope\ScopedWriteInterface;
@@ -81,9 +84,11 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
  *
  * The card also names how many other records still point at the one being
  * deleted (the reference index), so a link or a shortcut that will break is
- * visible before the approval rather than after.
+ * visible before the approval rather than after. For a page it names the
+ * redirects that will lead nowhere, as far as the acting user may see them
+ * ({@see PageRedirectReader}, ADR-340).
  */
-final readonly class DeleteRecordTool implements ToolInterface, ToolEffectInterface, ToolPreviewInterface, PendingTargetInterface, ScopedWriteInterface, RefusesBeforeApprovalInterface
+final readonly class DeleteRecordTool implements ToolInterface, ToolEffectInterface, ToolPreviewInterface, PreviewPlanInterface, PendingTargetInterface, ScopedWriteInterface, RefusesBeforeApprovalInterface
 {
     use SafeCastTrait;
     // The errands, not the decisions (ADR-135).
@@ -121,8 +126,14 @@ final readonly class DeleteRecordTool implements ToolInterface, ToolEffectInterf
     /** `t3ver_state` of a record's move version in a workspace. */
     private const WORKSPACE_MOVE_POINTER = 4;
 
-    /** How many subpage uids the approval card lists before it says "and N more". */
+    /** How many subpage uids or redirects the approval card lists before it says "and N more". */
     private const LISTED_UIDS = 10;
+
+    /** The most characters of redirect addresses on the card, below what the loop stores of a line. */
+    private const LISTED_ADDRESSES_LENGTH = 320;
+
+    /** Before the uid of a redirect in the plan stored with the card; the value is its host, a space and its path. */
+    private const PLAN_REDIRECT = 'redirect:';
 
     /** How a record is named in an answer or a refusal: table and uid. */
     private const RECORD_NAME = '%s [%d]';
@@ -130,6 +141,7 @@ final readonly class DeleteRecordTool implements ToolInterface, ToolEffectInterf
     public function __construct(
         private ConnectionPool $connectionPool,
         private ApprovalPreviewTranslator $translator,
+        private PageRedirectReader $redirects,
     ) {}
 
     public function getSpec(): ToolSpec
@@ -323,9 +335,7 @@ final readonly class DeleteRecordTool implements ToolInterface, ToolEffectInterf
 
         // ADR-213 and the editorial guidelines' rule for destructive actions:
         // the object, where it is, its language versions, what goes with it,
-        // what points at it, whether it can come back. Only what this tool
-        // already reads for the plan; there is no redirect line because the
-        // tool does not look at redirects.
+        // what points at it, whether it can come back.
         $lines = [
             $t($isPage ? ApprovalPreviewLabel::DeletePageHeading : ApprovalPreviewLabel::DeleteContentHeading),
             $t($isPage ? ApprovalPreviewLabel::DeletePageObject : ApprovalPreviewLabel::DeleteContentObject, $q($plan['label'])),
@@ -363,9 +373,25 @@ final readonly class DeleteRecordTool implements ToolInterface, ToolEffectInterf
             }
         }
 
-        $lines[] = $plan['referencedBy'] === 0
+        // A redirect named on its own line is not counted as a reference too.
+        $redirects    = $this->redirectsLosingTheirTarget($plan, $user);
+        $referencedBy = $this->referencingRecordCount($plan['table'], $plan['uid'], [
+            [$plan['table'], $plan['uid']],
+            ...$plan['translations'],
+            ...$plan['subpages'],
+            ...array_map(static fn (int $redirect): array => ['sys_redirect', $redirect], array_keys($redirects)),
+        ]);
+        $lines[] = $referencedBy === 0
             ? $t(ApprovalPreviewLabel::DeleteReferencesNone)
-            : $t(ApprovalPreviewLabel::DeleteReferencesSome, $plan['referencedBy']);
+            : $t(ApprovalPreviewLabel::DeleteReferencesSome, $referencedBy);
+        if ($redirects !== []) {
+            $lines[] = $t(
+                $plan['translationOf'] > 0 ? ApprovalPreviewLabel::DeleteTranslationRedirect : ApprovalPreviewLabel::DeleteRedirects,
+                count($redirects),
+                $this->addressesOnCard($t, $redirects),
+            );
+        }
+
         // In a draft workspace the delete is a mark there, undone by
         // discarding it; the recycler has nothing to restore (ADR-266).
         $lines[] = $user->workspace > 0
@@ -394,6 +420,106 @@ final readonly class DeleteRecordTool implements ToolInterface, ToolEffectInterf
         $lines[] = $this->translator->technical($user, $details);
 
         return $lines;
+    }
+
+    /**
+     * The redirects behind the line on the card, stored with it (ADR-340): the
+     * comparison at resume sees a change behind the cut of the list, and
+     * {@see self::mayViewerReadStoredPreview()} knows what another person
+     * would read. A refused call has a plan too, without redirects, so that
+     * whoever may read the record can read the refusal.
+     *
+     * @return non-empty-array<string, string>
+     */
+    public function previewPlan(array $arguments, ToolExecutionContext $context): array
+    {
+        return $this->inTheActingUsersWorkspace($context, function () use ($arguments, $context): array {
+            $stored = ['record' => self::toStr($arguments['table'] ?? '') . ':' . self::toInt($arguments['uid'] ?? 0)];
+            $user   = $this->actingUserForTheCard($arguments, $context);
+            if (!$user instanceof BackendUserAuthentication) {
+                return $stored;
+            }
+
+            $plan = $this->plan($arguments, $user);
+            foreach (is_array($plan) ? $this->redirectsLosingTheirTarget($plan, $user) : [] as $uid => $redirect) {
+                $stored[self::PLAN_REDIRECT . $uid] = $redirect['host'] . ' ' . $redirect['path'];
+            }
+
+            return $stored;
+        });
+    }
+
+    /**
+     * A viewer who could have made the call and may see every redirect the
+     * card names.
+     */
+    public function mayViewerReadStoredPreview(array $arguments, ?array $plan, BackendUserAuthentication $viewer): bool
+    {
+        if ($plan === null || is_string($this->plan($arguments, $viewer))) {
+            return false;
+        }
+
+        $hosts = [];
+        foreach ($plan as $key => $value) {
+            if (str_starts_with($key, self::PLAN_REDIRECT)) {
+                $hosts[] = explode(' ', $value, 2)[0];
+            }
+        }
+
+        return $this->redirects->maySeeHosts($hosts, $viewer);
+    }
+
+    /**
+     * Without the stored plan nothing says which redirects the card names, so
+     * only a viewer who may see every one gets a yes.
+     *
+     * @param array<string, mixed> $arguments
+     */
+    public function mayViewerReadPreview(array $arguments, BackendUserAuthentication $viewer): bool
+    {
+        return $viewer->isAdmin() && !is_string($this->plan($arguments, $viewer));
+    }
+
+    /**
+     * The redirects whose target goes with this delete, as far as the user may
+     * see them: those to the page, its translations and its branch, or those
+     * to one translation.
+     *
+     * @param array{table: string, uid: int, translationOf: int, language: int, translations: list<array{non-empty-string, int}>, subpages: list<array{non-empty-string, int}>, subpageTranslations: list<array{non-empty-string, int}>} $plan
+     *
+     * @return array<int, array{host: string, path: string}>
+     */
+    private function redirectsLosingTheirTarget(array $plan, BackendUserAuthentication $user): array
+    {
+        return match (true) {
+            $plan['table'] !== self::PAGES_TABLE => [],
+            $plan['translationOf'] > 0           => $this->redirects->leadingToTranslation($plan['uid'], $plan['translationOf'], $plan['language'], $user),
+            default                              => $this->redirects->leadingTo([$plan['uid'], ...array_column([...$plan['translations'], ...$plan['subpages'], ...$plan['subpageTranslations']], 1)], $user),
+        };
+    }
+
+    /**
+     * The addresses that are redirected, as many as fit on the card, then how
+     * many are left out.
+     *
+     * @param Closure(ApprovalPreviewLabel, int|string...): string $t
+     * @param array<int, array{host: string, path: string}>        $redirects
+     */
+    private function addressesOnCard(Closure $t, array $redirects): string
+    {
+        $listed = [];
+        foreach ($redirects as $redirect) {
+            $address = $this->excerpt(($redirect['host'] === '*' ? '' : $redirect['host']) . $redirect['path']);
+            if (count($listed) === self::LISTED_UIDS || mb_strlen(implode(', ', [...$listed, $address])) > self::LISTED_ADDRESSES_LENGTH) {
+                break;
+            }
+
+            $listed[] = $address;
+        }
+
+        $more = count($redirects) - count($listed);
+
+        return implode(', ', $listed) . ($more > 0 ? ' ' . $t(ApprovalPreviewLabel::TechnicalMore, $more) : '');
     }
 
     /**
@@ -460,7 +586,7 @@ final readonly class DeleteRecordTool implements ToolInterface, ToolEffectInterf
      *
      * @param array<string, mixed> $arguments
      *
-     * @return array{table:'pages'|'tt_content', uid:int, label:string, page:int, pageTitle:string, language:int, translations:list<array{non-empty-string, int}>, subpages:list<array{non-empty-string, int}>, subpageTranslations:list<array{non-empty-string, int}>, pageUids:list<int>, recordCounts:array<string, int>, translationOf:int, contentCount:int, referencedBy:int}|string
+     * @return array{table:'pages'|'tt_content', uid:int, label:string, page:int, pageTitle:string, language:int, translations:list<array{non-empty-string, int}>, subpages:list<array{non-empty-string, int}>, subpageTranslations:list<array{non-empty-string, int}>, pageUids:list<int>, recordCounts:array<string, int>, translationOf:int, contentCount:int}|string
      */
     private function plan(array $arguments, BackendUserAuthentication $user): array|string
     {
@@ -473,7 +599,7 @@ final readonly class DeleteRecordTool implements ToolInterface, ToolEffectInterf
      *
      * @param array<string, mixed> $arguments
      *
-     * @return array{table:'pages'|'tt_content', uid:int, label:string, page:int, pageTitle:string, language:int, translations:list<array{non-empty-string, int}>, subpages:list<array{non-empty-string, int}>, subpageTranslations:list<array{non-empty-string, int}>, pageUids:list<int>, recordCounts:array<string, int>, translationOf:int, contentCount:int, referencedBy:int}
+     * @return array{table:'pages'|'tt_content', uid:int, label:string, page:int, pageTitle:string, language:int, translations:list<array{non-empty-string, int}>, subpages:list<array{non-empty-string, int}>, subpageTranslations:list<array{non-empty-string, int}>, pageUids:list<int>, recordCounts:array<string, int>, translationOf:int, contentCount:int}
      *
      * @throws PlanRefusedException
      */
@@ -663,7 +789,6 @@ final readonly class DeleteRecordTool implements ToolInterface, ToolEffectInterf
                 $parent > 0                  => $this->contentCountOn([$parent], $workspace, $language),
                 default                      => $this->contentCountOn($pageUids, $workspace),
             },
-            'referencedBy'        => $this->referencingRecordCount($table, $uid, [[$table, $uid], ...$translations, ...$subpages]),
             'subpageTranslations' => $subpageTranslations,
             'translationOf'       => $table === self::PAGES_TABLE ? $parent : 0,
             'pageUids'            => $table === self::PAGES_TABLE && $parent === 0 ? $pageUids : [],

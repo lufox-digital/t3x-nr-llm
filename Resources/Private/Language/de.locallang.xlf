@@ -5686,6 +5686,14 @@
                 <source>Important: references from other records: %d. Those links or relations will point at a deleted record.</source>
                 <target>Wichtig: Verweise von anderen Datensätzen: %d. Diese Links oder Verknüpfungen führen danach auf einen gelöschten Datensatz.</target>
             </trans-unit>
+            <trans-unit id="approvalPreview.deleteRecord.redirects">
+                <source>Important: redirects whose target is deleted: %d. Those addresses will then lead to no page: %s</source>
+                <target>Wichtig: Weiterleitungen, deren Ziel gelöscht wird: %d. Diese Adressen führen danach zu keiner Seite mehr: %s</target>
+            </trans-unit>
+            <trans-unit id="approvalPreview.deleteRecord.redirectsToTranslation">
+                <source>Important: redirects that lead to this translation: %d. Those addresses will then no longer lead to it: %s</source>
+                <target>Wichtig: Weiterleitungen, die zu dieser Übersetzung führen: %d. Diese Adressen führen danach nicht mehr dorthin: %s</target>
+            </trans-unit>
             <trans-unit id="approvalPreview.deleteRecord.recoverable">
                 <source>Recoverable: yes, from the recycler</source>
                 <target>Wiederherstellbar: ja, über den Papierkorb</target>
@@ -6319,8 +6327,8 @@
                 <target>Nicht angezeigte Zeilen: %d</target>
             </trans-unit>
             <trans-unit id="approvalPreview.card.withheld">
-                <source>The preview is not shown: you hold no permission on the record it describes.</source>
-                <target>Die Vorschau wird nicht angezeigt: Sie haben keine Berechtigung für den Datensatz, den sie beschreibt.</target>
+                <source>The preview is not shown: you hold no permission on a record it describes.</source>
+                <target>Die Vorschau wird nicht angezeigt: Sie haben keine Berechtigung für einen Datensatz, den sie beschreibt.</target>
             </trans-unit>
             <trans-unit id="approvalPreview.technical.languagePair">
                 <source>language codes %s to %s</source>

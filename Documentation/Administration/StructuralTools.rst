@@ -48,7 +48,11 @@ Updating and managing records
    call sets ``include_subpages``; a branch of more than 50 pages is refused
    outright, and a site root is never deleted. The card also counts the records
    the reference index says still point at the record — links and shortcuts that
-   will break. Needs delete rights on a page (and on every page of its branch),
+   will break. For a page it names the redirects whose target is deleted, with
+   their number and addresses, and for a page translation those that lead to
+   it. A user who is no administrator sees the redirects for every host and for
+   the hosts of their own sites, and needs the right to read ``sys_redirect``
+   (:ref:`ADR-340 <adr-340>`). Needs delete rights on a page (and on every page of its branch),
    content-edit rights for an element, and the right to edit every translation
    that goes along; for a page, also ``tables_modify`` for every table with
    records on it and the languages of the content on it. A delete that would

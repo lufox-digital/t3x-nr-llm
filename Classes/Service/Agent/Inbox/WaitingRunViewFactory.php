@@ -205,7 +205,7 @@ final readonly class WaitingRunViewFactory
                 $previewFailed = true;
             } elseif ($preview !== null && $preview['tool'] === $call->name) {
                 if ($this->viewerStartedTheRun($run, $viewer)
-                    || ($this->viewerMayWorkIn($runWorkspace, $viewer) && $this->viewerMayRead($tool, $call->arguments, $preview['plan'] ?? null, $viewer))
+                    || ($this->viewerMayWorkIn($runWorkspace, $viewer) && $this->viewerMayRead($tool, $call->arguments, $preview['plan'] ?? null, $preview['failed'], $viewer))
                 ) {
                     $previewLines  = $preview['lines'];
                     $previewFailed = $preview['failed'];
@@ -415,12 +415,14 @@ final readonly class WaitingRunViewFactory
      *
      * A tool whose stored preview names more than its arguments decides on
      * the plan stored with the preview, never on its lines
-     * ({@see PreviewPlanInterface}).
+     * ({@see PreviewPlanInterface}). A preview that failed has no plan and
+     * says only that it failed, so the tool is asked with a plan that names
+     * nothing.
      *
      * @param array<string, mixed>       $arguments
      * @param array<string, string>|null $plan
      */
-    private function viewerMayRead(?ToolInterface $tool, array $arguments, ?array $plan, ?BackendUserAuthentication $viewer): bool
+    private function viewerMayRead(?ToolInterface $tool, array $arguments, ?array $plan, bool $failed, ?BackendUserAuthentication $viewer): bool
     {
         if (!$viewer instanceof BackendUserAuthentication) {
             return false;
@@ -428,6 +430,10 @@ final readonly class WaitingRunViewFactory
 
         if (!$tool instanceof ToolPreviewInterface) {
             return false;
+        }
+
+        if ($plan === null && $failed) {
+            $plan = [];
         }
 
         try {

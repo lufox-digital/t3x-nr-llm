@@ -331,3 +331,4 @@ All decision records
    Adr337TheAdapterBaseClassesAreExtensionPoints
    Adr338TheScaledImageOfAnEditorActionIsPrivate
    Adr339UsedUpCreditHasAReasonOfItsOwn
+   Adr340TheDeleteCardNamesTheRedirectsItBreaks

@@ -256,7 +256,7 @@ final class WritePathAcceptanceTest extends AbstractFunctionalTestCase
         $germanApprover               = $this->viewer(self::APPROVER);
         $germanApprover->user['lang'] = 'de';
         self::assertSame(
-            ['Die Vorschau wird nicht angezeigt: Sie haben keine Berechtigung für den Datensatz, den sie beschreibt.'],
+            ['Die Vorschau wird nicht angezeigt: Sie haben keine Berechtigung für einen Datensatz, den sie beschreibt.'],
             $this->cardFor($suspended, $germanApprover)->pendingCalls[0]->previewLines,
         );
         // The digest is the run's, not the viewer's: both operators name the

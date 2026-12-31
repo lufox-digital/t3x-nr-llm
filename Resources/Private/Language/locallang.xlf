@@ -4274,6 +4274,12 @@
             <trans-unit id="approvalPreview.deleteRecord.referencesSome">
                 <source>Important: references from other records: %d. Those links or relations will point at a deleted record.</source>
             </trans-unit>
+            <trans-unit id="approvalPreview.deleteRecord.redirects">
+                <source>Important: redirects whose target is deleted: %d. Those addresses will then lead to no page: %s</source>
+            </trans-unit>
+            <trans-unit id="approvalPreview.deleteRecord.redirectsToTranslation">
+                <source>Important: redirects that lead to this translation: %d. Those addresses will then no longer lead to it: %s</source>
+            </trans-unit>
             <trans-unit id="approvalPreview.deleteRecord.recoverable">
                 <source>Recoverable: yes, from the recycler</source>
             </trans-unit>
@@ -4749,7 +4755,7 @@
                 <source>Lines not shown: %d</source>
             </trans-unit>
             <trans-unit id="approvalPreview.card.withheld">
-                <source>The preview is not shown: you hold no permission on the record it describes.</source>
+                <source>The preview is not shown: you hold no permission on a record it describes.</source>
             </trans-unit>
             <trans-unit id="approvalPreview.technical.languagePair">
                 <source>language codes %s to %s</source>

@@ -287,6 +287,8 @@ enum ApprovalPreviewLabel: string
     case DeleteTranslationContent  = 'approvalPreview.deleteRecord.translationContent';
     case DeleteReferencesNone      = 'approvalPreview.deleteRecord.referencesNone';
     case DeleteReferencesSome      = 'approvalPreview.deleteRecord.referencesSome';
+    case DeleteRedirects           = 'approvalPreview.deleteRecord.redirects';
+    case DeleteTranslationRedirect = 'approvalPreview.deleteRecord.redirectsToTranslation';
     case DeleteRecoverable         = 'approvalPreview.deleteRecord.recoverable';
     case DeleteInWorkspace         = 'approvalPreview.deleteRecord.inWorkspace';
 

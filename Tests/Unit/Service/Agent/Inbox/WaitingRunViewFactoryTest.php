@@ -18,13 +18,16 @@ use Netresearch\NrLlm\Domain\ValueObject\FieldProposal;
 use Netresearch\NrLlm\Domain\ValueObject\PendingWriteTarget;
 use Netresearch\NrLlm\Domain\ValueObject\SuspendedRunState;
 use Netresearch\NrLlm\Domain\ValueObject\ToolCall;
+use Netresearch\NrLlm\Domain\ValueObject\ToolSpec;
 use Netresearch\NrLlm\Service\Agent\Inbox\InputFieldView;
 use Netresearch\NrLlm\Service\Agent\Inbox\PendingCallView;
 use Netresearch\NrLlm\Service\Agent\Inbox\WaitingRunView;
 use Netresearch\NrLlm\Service\Agent\Inbox\WaitingRunViewFactory;
 use Netresearch\NrLlm\Service\Agent\PendingTurnDigest;
+use Netresearch\NrLlm\Service\Tool\PreviewPlanInterface;
 use Netresearch\NrLlm\Service\Tool\SchemaPropertyClassifier;
 use Netresearch\NrLlm\Service\Tool\ToolInterface;
+use Netresearch\NrLlm\Service\Tool\ToolPreviewInterface;
 use Netresearch\NrLlm\Service\Tool\ToolRegistry;
 use Netresearch\NrLlm\Tests\Unit\Language\EnglishPreviewTranslatorTrait;
 use Netresearch\NrLlm\Tests\Unit\Service\Tool\Fixtures\FakeTool;
@@ -33,6 +36,7 @@ use Netresearch\NrLlm\Tests\Unit\Service\Tool\Fixtures\StructuredPreviewingTool;
 use Netresearch\NrLlm\Tests\Unit\Service\Tool\Fixtures\TargetNamingWriteTool;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -456,7 +460,7 @@ final class WaitingRunViewFactoryTest extends TestCase
             ->buildWaiting([$this->makeRun('a', $this->previewState())], $this->viewer())[0];
 
         self::assertSame(
-            ['The preview is not shown: you hold no permission on the record it describes.'],
+            ['The preview is not shown: you hold no permission on a record it describes.'],
             $view->pendingCalls[0]->previewLines,
         );
         // Flagged, so the card says the decision is being made without a
@@ -549,7 +553,7 @@ final class WaitingRunViewFactoryTest extends TestCase
             ->buildWaiting([$this->makeRun('a', $this->previewState(), beUser: 7)], $approver)[0];
 
         self::assertSame(
-            ['The preview is not shown: you hold no permission on the record it describes.'],
+            ['The preview is not shown: you hold no permission on a record it describes.'],
             $view->pendingCalls[0]->previewLines,
         );
     }
@@ -568,7 +572,7 @@ final class WaitingRunViewFactoryTest extends TestCase
             ->buildWaiting([$this->makeRun('a', $this->previewState(), beUser: 0)], $viewer)[0];
 
         self::assertSame(
-            ['The preview is not shown: you hold no permission on the record it describes.'],
+            ['The preview is not shown: you hold no permission on a record it describes.'],
             $view->pendingCalls[0]->previewLines,
         );
     }
@@ -583,7 +587,7 @@ final class WaitingRunViewFactoryTest extends TestCase
 
         self::assertTrue($view->pendingCalls[0]->previewFailed);
         self::assertSame(
-            ['The preview is not shown: you hold no permission on the record it describes.'],
+            ['The preview is not shown: you hold no permission on a record it describes.'],
             $view->pendingCalls[0]->previewLines,
         );
     }
@@ -601,7 +605,7 @@ final class WaitingRunViewFactoryTest extends TestCase
 
         self::assertTrue($view->pendingCalls[0]->previewFailed);
         self::assertSame(
-            ['The preview is not shown: you hold no permission on the record it describes.'],
+            ['The preview is not shown: you hold no permission on a record it describes.'],
             $view->pendingCalls[0]->previewLines,
         );
     }
@@ -624,6 +628,31 @@ final class WaitingRunViewFactoryTest extends TestCase
         // knows they are deciding blind instead of seeing an empty section.
         self::assertTrue($view->pendingCalls[0]->previewFailed);
         self::assertSame(['The preview for this call failed (RuntimeException).'], $view->pendingCalls[0]->previewLines);
+    }
+
+    /**
+     * The loop stores no plan with a preview that failed. Its lines only say
+     * that it failed, so a planning tool is asked with a plan that names
+     * nothing. A preview that did not fail and has no plan stays withheld.
+     */
+    #[Test]
+    #[TestWith([true, 'The preview for this call failed (RuntimeException).'])]
+    #[TestWith([false, 'The preview is not shown: you hold no permission on a record it describes.'])]
+    public function aPlanningToolIsAskedWithAnEmptyPlanOnlyAboutAFailedPreview(bool $failed, string $line): void
+    {
+        $tool = self::createStubForIntersectionOfInterfaces([ToolInterface::class, ToolPreviewInterface::class, PreviewPlanInterface::class]);
+        $tool->method('getSpec')->willReturn(ToolSpec::function('write_thing', 'plans', ['type' => 'object', 'properties' => []]));
+        $tool->method('mayViewerReadPreview')->willReturn(false);
+        $tool->method('mayViewerReadStoredPreview')->willReturnCallback(static fn (array $arguments, ?array $plan): bool => $plan === []);
+
+        $state = json_encode(
+            (new SuspendedRunState([], [ToolCall::function('c1', 'write_thing', [])->toArray()], 1, 0, 0, null, [], null, [], [
+                ['index' => 0, 'tool' => 'write_thing', 'lines' => ['The preview for this call failed (RuntimeException).'], 'failed' => $failed],
+            ]))->toArray(),
+            JSON_THROW_ON_ERROR,
+        );
+
+        self::assertSame([$line], $this->factory($tool)->buildWaiting([$this->makeRun('a', $state)], $this->viewer())[0]->pendingCalls[0]->previewLines);
     }
 
     /**
