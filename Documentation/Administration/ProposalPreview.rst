@@ -53,6 +53,9 @@ maps and videos from other hosts are missing. Web fonts are missing too, also
 those of the site itself: the text appears in a standard font. The live page is
 not affected.
 
+A page that is only for a group of website users has no preview: TYPO3 answers
+that there is no such page.
+
 .. _administration-proposal-preview-caches:
 
 Caches in front of TYPO3
@@ -63,6 +66,13 @@ in the caches that visitors read. A proxy or a content delivery network must
 keep to that header. It must also not drop the parameter ``tx_nrllm_proposal``
 from the address, or the approver gets the live page from its cache and sees no
 change.
+
+Only the caches of TYPO3 are tested. An extension with a cache of its own that
+does not know the workspace can show the proposal to visitors after a preview.
+
+A plugin that prints its output and ends the request itself gets the protection
+too. If it also sends a cache header of its own, that header counts, and a proxy
+can keep the page. The browser still runs no script.
 
 .. _administration-proposal-preview-extensions:
 

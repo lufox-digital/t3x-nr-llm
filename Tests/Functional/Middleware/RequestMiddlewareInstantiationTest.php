@@ -73,6 +73,8 @@ final class RequestMiddlewareInstantiationTest extends AbstractFunctionalTestCas
         ProposalPreviewAccess::class => [
             Context::class,
             ProposalPreviewAccess::class,
+            ProposalWorkspace::class,
+            ExtensionConfiguration::class,
         ],
         ProposalPreviewHeaders::class => [
             Context::class,

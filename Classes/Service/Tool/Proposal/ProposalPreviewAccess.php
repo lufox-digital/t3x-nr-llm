@@ -38,6 +38,7 @@ final readonly class ProposalPreviewAccess implements MiddlewareInterface
      */
     public function __construct(
         private Context $context,
+        private ProposalWorkspace $workspace,
         #[AutowireServiceClosure(ProposalPreview::class)]
         private Closure $preview,
         #[AutowireServiceClosure(ProposalPreviewRefusal::class)]
@@ -48,7 +49,7 @@ final readonly class ProposalPreviewAccess implements MiddlewareInterface
     {
         $query = $request->getQueryParams();
         if (!array_key_exists(ProposalPreview::PARAMETER, $query)) {
-            return $handler->handle($request);
+            return $this->show($request, $handler);
         }
 
         $run       = $query[ProposalPreview::PARAMETER];
@@ -65,8 +66,21 @@ final readonly class ProposalPreviewAccess implements MiddlewareInterface
         // The page is the one without the parameter, so it needs no cHash.
         unset($query[ProposalPreview::PARAMETER]);
 
-        return $handler->handle($request
+        return $this->show($request
             ->withQueryParams($query)
-            ->withUri($request->getUri()->withQuery(http_build_query($query))));
+            ->withUri($request->getUri()->withQuery(http_build_query($query))), $handler);
+    }
+
+    /**
+     * From here on it is known which workspace the page shows, also for a member
+     * at work and for a preview link of TYPO3.
+     */
+    private function show(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
+    {
+        if ($this->workspace->isShown()) {
+            ProposalPreviewHeaders::sendAhead();
+        }
+
+        return $handler->handle($request);
     }
 }

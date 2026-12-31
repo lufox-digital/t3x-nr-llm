@@ -263,6 +263,17 @@ caches a visitor had filled.
   - The same answer without `Content-Security-Policy`: the script and the handler ran, the
     form was sent, all requests to the backend carried the cookie, and the second host was
     asked for its image with the address of the site as referrer.
+- measured, 13.4.42 and 14.3.14, real requests to PHP's own web server: a plugin that
+  prints and ends the request with `exit`, one that throws an
+  `ImmediateResponseException`, and one that breaks with an `Error` all answered with both
+  headers, for the preview address; `exit` also for a member at work. Without the headers
+  that are sent ahead, `exit` and `Error` answered without them. With the policy of the site
+  switched on, the answer had both policies, once each. A visitor's answer had neither
+  header of ours. A plugin that sent a `Cache-Control` of its own before `exit` kept that
+  one, and the sandbox stayed.
+- read: core's page resolving returns the answer for a page with restricted access and
+  throws no `PropagateResponseException`, on both versions. measured: the error page of the
+  site had both headers. A visitor got 403, an approver outside of the group 404.
 - measured, 13.4.42 and 14.3.14, Chromium: a web font from the site's own host was not
   used in the preview. The page has the origin `null`, so the browser asks for
   `Access-Control-Allow-Origin`, and the text appeared in a standard font. Without the

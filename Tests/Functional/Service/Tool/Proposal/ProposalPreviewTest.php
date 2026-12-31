@@ -26,6 +26,7 @@ use Netresearch\NrLlm\Service\Agent\Inbox\WaitingRunViewFactory;
 use Netresearch\NrLlm\Service\Tool\ActingBackendUserResolver;
 use Netresearch\NrLlm\Service\Tool\AgentRunPersister;
 use Netresearch\NrLlm\Service\Tool\AgentStateCodec;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalPreviewHeaders;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStoreInterface;
 use Netresearch\NrLlm\Service\Tool\ToolExecutionContext;
 use Netresearch\NrLlm\Service\Tool\ToolInterface;
@@ -35,6 +36,7 @@ use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Server\RequestHandlerInterface;
 use TYPO3\CMS\Backend\Routing\Route;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Cache\Backend\Typo3DatabaseBackend;
@@ -42,7 +44,10 @@ use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
+use TYPO3\CMS\Core\Http\HtmlResponse;
+use TYPO3\CMS\Core\Http\ImmediateResponseException;
 use TYPO3\CMS\Core\Http\NormalizedParams;
+use TYPO3\CMS\Core\Http\PropagateResponseException;
 use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 use TYPO3\CMS\Core\Session\UserSessionManager;
@@ -115,6 +120,8 @@ final class ProposalPreviewTest extends AbstractFunctionalTestCase
     {
         parent::setUp();
         $this->importProposalFixture();
+        // The cases share one file of settings, and some change it.
+        $this->getService(ExtensionConfiguration::class)->set('nr_llm', ['tools' => ['proposalWorkspace' => self::WORKSPACE]]);
         $this->setUpFrontendRootPage(1, [], ['config' => self::TYPOSCRIPT]);
 
         // Group 1 may edit page 2, group 2 may not even see it.
@@ -133,6 +140,7 @@ final class ProposalPreviewTest extends AbstractFunctionalTestCase
 
     protected function tearDown(): void
     {
+        ProposalPreviewPlugin::$act = null;
         unset($GLOBALS['LANG'], $GLOBALS['BE_USER'], $GLOBALS['TYPO3_REQUEST']);
         parent::tearDown();
     }
@@ -480,7 +488,7 @@ final class ProposalPreviewTest extends AbstractFunctionalTestCase
         $this->storeProposal();
         $this->storePageTitle();
         $this->change('be_users', ['workspace_id' => $workspace], ['uid' => $user]);
-        $this->pool->getConnectionForTable('sys_preview')->insert('sys_preview', ['keyword' => str_repeat('ab', 16), 'tstamp' => time(), 'endtime' => time() + 3600, 'config' => json_encode(['fullWorkspace' => self::WORKSPACE], JSON_THROW_ON_ERROR)]);
+        $this->insertPreviewLink();
         if ($filled) {
             $this->open(0, '');
         }
@@ -525,6 +533,101 @@ final class ProposalPreviewTest extends AbstractFunctionalTestCase
         foreach ([self::MEMBER, 0] as $user) {
             self::assertStringNotContainsString('sandbox', implode("\n", $this->whole($this->open($user, ''))[1]));
         }
+    }
+
+    /**
+     * A plugin can end the page with an exception that carries a response. The
+     * frontend passes it around the middlewares.
+     *
+     * @param class-string<ImmediateResponseException> $exception
+     */
+    #[Test]
+    #[DataProvider('answersPastTheMiddlewares')]
+    public function anAnswerOfAPluginHasTheHeadersToo(string $exception, int $user, int $workspace, string $run, string $query): void
+    {
+        $this->putThePluginOnThePage(static fn (): never => throw new $exception(new HtmlResponse('<b>Of a plugin</b>', 200, ['Cache-Control' => 'public, max-age=60']), 1799990020));
+        $this->storeProposal();
+        $this->change('be_users', ['workspace_id' => $workspace], ['uid' => $user]);
+        $this->insertPreviewLink();
+
+        $preview = $this->open($user, $run, '/second' . $query);
+        self::assertSame('<b>Of a plugin</b>', (string) $preview->getBody());
+        self::assertSame(['no-store'], $preview->getHeader('Cache-Control'));
+        self::assertStringContainsString(self::POLICY, $preview->getHeaderLine('Content-Security-Policy'));
+
+        $visitor = $this->open(0, '');
+        self::assertSame('<b>Of a plugin</b>', (string) $visitor->getBody());
+        self::assertSame(['public, max-age=60'], $visitor->getHeader('Cache-Control'));
+        self::assertStringNotContainsString('sandbox', $visitor->getHeaderLine('Content-Security-Policy'));
+    }
+
+    /**
+     * @return iterable<string, array{class-string<ImmediateResponseException>, int, int, string, string}>
+     */
+    public static function answersPastTheMiddlewares(): iterable
+    {
+        foreach ([ImmediateResponseException::class, PropagateResponseException::class] as $exception) {
+            $name = substr((string) strrchr($exception, '\\'), 1);
+            yield $name . ', preview address' => [$exception, self::APPROVER, 0, self::UUID, ''];
+            yield $name . ', member who works in the workspace' => [$exception, self::MEMBER, self::WORKSPACE, '', ''];
+            yield $name . ', preview link of TYPO3' => [$exception, 0, 0, '', '?ADMCMD_prev=' . str_repeat('ab', 16)];
+        }
+    }
+
+    /**
+     * @param class-string<ImmediateResponseException> $exception
+     */
+    #[Test]
+    #[DataProvider('exceptionsWithAResponse')]
+    public function theExceptionOfAVisitorsPageGoesOnUnchanged(string $exception): void
+    {
+        $thrown  = new $exception(new HtmlResponse('Of a plugin'), 1799990021);
+        $handler = self::createStub(RequestHandlerInterface::class);
+        $handler->method('handle')->willThrowException($thrown);
+        $headers = $this->getService(ProposalPreviewHeaders::class);
+
+        try {
+            $headers->process(new ServerRequest('http://localhost/second'), $handler);
+            self::fail('The exception was swallowed.');
+        } catch (ImmediateResponseException $caught) {
+            self::assertSame($thrown, $caught);
+        }
+
+        $response = $headers->process((new ServerRequest('http://localhost/second'))->withQueryParams(['tx_nrllm_proposal' => self::UUID]), $handler);
+        self::assertSame('Of a plugin', (string) $response->getBody());
+        self::assertSame(self::POLICY, $response->getHeaderLine('Content-Security-Policy'));
+    }
+
+    /**
+     * @return iterable<string, array{class-string<ImmediateResponseException>}>
+     */
+    public static function exceptionsWithAResponse(): iterable
+    {
+        yield 'a response at once' => [ImmediateResponseException::class];
+        yield 'a response through the middlewares' => [PropagateResponseException::class];
+    }
+
+    /**
+     * The page is for a frontend group, and the site has an error page. TYPO3
+     * tells an approver outside of the group that there is no such page.
+     */
+    #[Test]
+    public function theErrorPageOfARestrictedPageHasTheHeadersToo(): void
+    {
+        $this->configureSite(['en_US.UTF-8', 'de_DE.UTF-8'], "errorHandling:\n  -\n    errorCode: 403\n    errorHandler: Page\n    errorContentSource: 't3://page?uid=1'\n  -\n    errorCode: 404\n    errorHandler: Page\n    errorContentSource: 't3://page?uid=1'\n");
+        $this->storeProposal();
+        $this->change('pages', ['fe_group' => '1'], ['uid' => 2]);
+
+        $preview = $this->open(self::APPROVER);
+        self::assertSame(404, $preview->getStatusCode());
+        self::assertStringContainsString('<nav>', (string) $preview->getBody());
+        self::assertSame(['no-store'], $preview->getHeader('Cache-Control'));
+        self::assertStringContainsString(self::POLICY, $preview->getHeaderLine('Content-Security-Policy'));
+
+        $visitor = $this->open(0, '');
+        self::assertSame(403, $visitor->getStatusCode());
+        self::assertStringContainsString('<nav>', (string) $visitor->getBody());
+        self::assertStringNotContainsString('sandbox', $visitor->getHeaderLine('Content-Security-Policy'));
     }
 
     /**
@@ -636,6 +739,21 @@ final class ProposalPreviewTest extends AbstractFunctionalTestCase
      * A proposed page title beside the proposal: it reaches the menu and the
      * cache of the root line.
      */
+    private function insertPreviewLink(): void
+    {
+        $this->pool->getConnectionForTable('sys_preview')->insert('sys_preview', ['keyword' => str_repeat('ab', 16), 'tstamp' => time(), 'endtime' => time() + 3600, 'config' => json_encode(['fullWorkspace' => self::WORKSPACE], JSON_THROW_ON_ERROR)]);
+    }
+
+    /**
+     * @param Closure(): string $act
+     */
+    private function putThePluginOnThePage(Closure $act): void
+    {
+        ProposalPreviewPlugin::$act = $act;
+        $this->change('sys_template', ['config' => self::TYPOSCRIPT . "\npage.5 = USER\npage.5.userFunc = " . ProposalPreviewPlugin::class . '->render'], ['pid' => 1]);
+        $this->emptyTheCaches();
+    }
+
     private function storePageTitle(): void
     {
         $user = (new ActingBackendUserResolver())->resolve(AiActorContext::backendUser(self::EDITOR, workspaceId: self::WORKSPACE));

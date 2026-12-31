@@ -112,7 +112,8 @@ does not offer it.
   has stored.
 - **R29 No script, no foreign host.** Every response that shows the proposal workspace has
   `Content-Security-Policy: sandbox; default-src 'self' 'unsafe-inline' data:` beside the
-  site's own policy.
+  site's own policy, and `no-store`. That includes a response that an exception carries past
+  the middlewares, and a page that a plugin ends itself.
 - **R30 The card** offers the address only to a person who may open it. The link names the
   page and says that it opens a new window. A card without a preview, and one that came
   back, says why in a complete sentence with the next step, in German or English. When the
@@ -161,7 +162,7 @@ the setting, the manual and the release notes. ADR-327 holds the plan.
 | R26 who opens it | `ProposalPreviewTest`: a real backend session through the whole frontend; one case per person and per state |
 | R27 one refusal | `ProposalPreviewTest`: whole answers of all reasons compared; the languages; an `errorHandling` entry for 403 |
 | R28 no shared cache | `ProposalPreviewTest`: visitor first and preview first, for this address, a member at work and a core preview link, on both core versions; the headers |
-| R29 no script | `ProposalPreviewTest`: the header, and beside a policy of the site; a browser run with and without it, in the evidence |
+| R29 no script | `ProposalPreviewTest`: the header, and beside a policy of the site; a plugin that throws each kind of response, an error page of the site, and a visitor for whom the exception goes on; real requests to a plugin that ends the page, and a browser run with and without it, in the evidence |
 | R30 the card | `ProposalPreviewTest`: every reason in both languages; the rendered partial |
 | R31 off by default | `ProposalPreviewTest`: headers and answer without a named workspace |
 | Final checks | `make gate`; GitHub matrix |

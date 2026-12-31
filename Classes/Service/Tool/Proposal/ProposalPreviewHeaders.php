@@ -13,6 +13,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use TYPO3\CMS\Core\Http\ImmediateResponseException;
 
 /**
  * The headers of every page that shows the proposal workspace (ADR-327), and of
@@ -38,9 +39,16 @@ final readonly class ProposalPreviewHeaders implements MiddlewareInterface
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        $response = $handler->handle($request);
+        $past = null;
+        try {
+            $response = $handler->handle($request);
+        } catch (ImmediateResponseException $past) {
+            // An answer that goes past all middlewares, for example of a plugin.
+            $response = $past->getResponse();
+        }
+
         if (!array_key_exists(ProposalPreview::PARAMETER, $request->getQueryParams()) && !$this->workspace->isShown()) {
-            return $response;
+            return $past instanceof ImmediateResponseException ? throw $past : $response;
         }
 
         foreach (['Expires', 'Last-Modified', 'Pragma', 'ETag'] as $header) {
@@ -51,5 +59,17 @@ final readonly class ProposalPreviewHeaders implements MiddlewareInterface
             ->withHeader('Cache-Control', 'no-store')
             // Beside a policy of the site: the browser applies both.
             ->withAddedHeader('Content-Security-Policy', self::POLICY);
+    }
+
+    /**
+     * For a plugin that prints and ends the request itself, so there is no
+     * answer to change. Every other answer replaces these two with its own.
+     */
+    public static function sendAhead(): void
+    {
+        if (!headers_sent()) {
+            header('Cache-Control: no-store');
+            header('Content-Security-Policy: ' . self::POLICY);
+        }
     }
 }
