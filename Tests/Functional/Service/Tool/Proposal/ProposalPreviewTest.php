@@ -358,7 +358,7 @@ final class ProposalPreviewTest extends AbstractFunctionalTestCase
         $this->storeProposal();
         $this->saveState(true, refusal: $refusal, lost: $lost);
         $texts = [];
-        foreach (['default' => '~\b(Decide|decide|Deny|Check|Sign)\b~', 'de' => '~\b(Entscheiden|entscheiden|Lehnen|Prüfen|Melden)\b~u'] as $language => $todo) {
+        foreach (['default' => '~\b(Decide|decide|Deny|Check|Sign)\b~', 'de' => '~\b(Maßgeblich|maßgeblich|entscheiden|ablehnen|prüfen|Anmeldung|Freigabe)\b~u'] as $language => $todo) {
             $this->change('be_users', ['lang' => $language], ['uid' => self::APPROVER]);
             $notices = $this->card(self::APPROVER)->proposalNotices;
             self::assertCount($lost === '' ? 1 : 2, $notices);

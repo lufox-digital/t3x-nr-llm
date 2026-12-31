@@ -90,6 +90,23 @@ final class ApprovalPreviewCatalogueTest extends TestCase
         }
     }
 
+    /**
+     * The card stands in surfaces that say "Sie" and in others that say "du", so
+     * its sentences about the preview use neither.
+     */
+    #[Test]
+    #[DataProvider('labels')]
+    public function theGermanSentencesAboutThePreviewAddressNobody(ApprovalPreviewLabel $label): void
+    {
+        $german = (string) LabelCatalogue::target($label->reference());
+
+        self::assertSame(
+            0,
+            str_starts_with($label->value, self::PREFIX . 'proposal.') ? preg_match('/\b(?:Sie|Ihnen|Ihr(?:e[mnrs]?)?|du|dich|dir|dein(?:e[mnrs]?)?)\b/u', $german) : 0,
+            $label->value . ' addresses the reader: ' . $german,
+        );
+    }
+
     #[Test]
     public function everyCatalogueEntryOfThisFamilyIsALabel(): void
     {
