@@ -43,6 +43,12 @@ enum ProposalRefusal: string
     case UNEXPECTED_VERSION = 'unexpected_version';
     // The record has file references, and the user may not change any.
     case FILE_REFERENCES = 'file_references';
+    // The run does not work in live, or nobody recorded where it works.
+    case NOT_LIVE = 'not_live';
+    // The run is bound to an assignment scope.
+    case ASSIGNMENT_SCOPE = 'assignment_scope';
+    // More than one call of the turn waits for the approval.
+    case SEVERAL_CALLS = 'several_calls';
     // Storing failed; the log names the exception class.
     case FAILED = 'failed';
 }

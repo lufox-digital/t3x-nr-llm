@@ -19,6 +19,7 @@ use Netresearch\NrLlm\Domain\ValueObject\ToolCall;
 use Netresearch\NrLlm\Domain\ValueObject\ToolResult;
 use Netresearch\NrLlm\Domain\ValueObject\ToolSpec;
 use Netresearch\NrLlm\Service\Tool\ActingBackendUserResolver;
+use Netresearch\NrLlm\Service\Tool\ActingBackendUserResolverInterface;
 use Netresearch\NrLlm\Service\Tool\AgentRunRepository;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore;
 use Netresearch\NrLlm\Service\Tool\Scope\AssignmentScopeTransaction;
@@ -33,13 +34,10 @@ use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\AbstractLogger;
 use RuntimeException;
 use Stringable;
-use Symfony\Component\Console\Tester\CommandTester;
+use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Cache\Backend\Typo3DatabaseBackend;
 use TYPO3\CMS\Core\Cache\CacheManager;
-use TYPO3\CMS\Core\Core\Environment;
-use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
-use TYPO3\CMS\Core\Schema\Capability\TcaSchemaCapability;
 use TYPO3\CMS\Core\Schema\TcaSchemaFactory;
 
 /**
@@ -54,6 +52,8 @@ use TYPO3\CMS\Core\Schema\TcaSchemaFactory;
 #[CoversClass(AgentRunRepository::class)]
 final class ProposalStoreTest extends AbstractFunctionalTestCase
 {
+    use ProposalFixtureTrait;
+
     /** @var non-empty-string[] */
     protected array $coreExtensionsToLoad = ['extbase', 'fluid', 'frontend', 'seo', 'workspaces'];
 
@@ -63,53 +63,21 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
         'SYS' => ['caching' => ['cacheConfigurations' => ['rootline' => ['backend' => Typo3DatabaseBackend::class]]]],
     ];
 
-    private const WORKSPACE = 1;
-
-    private const EDITOR = 2;
-
     private const RUN = 7;
-
-    private const SECRET = 'Unread proposal text';
-
-    private const TEXT = 30;
-
-    private const IMAGE = 31;
-
-    private const IMAGE_AND_TRANSLATION = 32;
-
-    private const TRANSLATION = 33;
 
     /** @var list<string> */
     private array $logged = [];
 
-    private ConnectionPool $pool;
-
     private ProposalStore $store;
+
+    /** What the lookup of the run's user throws. */
+    private ?RuntimeException $broken = null;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->pool = $this->getService(ConnectionPool::class);
-        $this->importFixture('BeUsers.csv');
-        $this->importCSVDataSet(__DIR__ . '/Fixtures/Proposals.csv');
-        $languages = '';
-        foreach (['English' => '/', 'Deutsch' => '/de/'] as $title => $base) {
-            $languages .= sprintf("  -\n    title: %s\n    enabled: true\n    languageId: %d\n    base: %s\n    locale: en_US.UTF-8\n", $title, $base === '/' ? 0 : 1, $base);
-        }
-
-        foreach ([Environment::getConfigPath() . '/sites/main', $this->instancePath . '/typo3conf/sites/main'] as $directory) {
-            if (!is_dir($directory)) {
-                mkdir($directory, 0o777, true);
-            }
-
-            file_put_contents($directory . '/config.yaml', "rootPageId: 1\nbase: 'http://localhost/'\nlanguages:\n" . $languages);
-        }
-
-        $GLOBALS['LANG'] = $this->getService(LanguageServiceFactory::class)->create('default');
-        $this->change('be_users', ['usergroup' => '1', 'db_mountpoints' => '1', 'options' => 3], ['uid' => self::EDITOR]);
+        $this->importProposalFixture();
         $this->insertRun(self::RUN, 'failed');
-        // The request's own user works in live, as in a live chat.
-        $this->setUpBackendUser(self::EDITOR);
 
         $logger = new class (function (string $line): void {
             $this->logged[] = $line;
@@ -127,9 +95,11 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
                 ($this->write)($message . ' ' . print_r($context, true));
             }
         };
+        $users = self::createStub(ActingBackendUserResolverInterface::class);
+        $users->method('resolve')->willReturnCallback(fn (AiActorContext $actor): ?BackendUserAuthentication => $this->broken instanceof RuntimeException ? throw $this->broken : (new ActingBackendUserResolver())->resolve($actor));
         $this->store = new ProposalStore(
             $this->pool,
-            new ActingBackendUserResolver(),
+            $users,
             new WorkerWriteEnvironment($this->getService(LanguageServiceFactory::class)),
             $this->getService(CacheManager::class),
             $logger,
@@ -474,6 +444,24 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
         $this->assertNothingLeft();
     }
 
+    /**
+     * A decision and the end of a run call it, and both have to stand.
+     */
+    #[Test]
+    public function aDiscardThatBreaksAnswersInsteadOfThrowing(): void
+    {
+        self::assertNull($this->storeFor('tt_content', self::TEXT));
+        $this->broken = new RuntimeException(self::SECRET);
+
+        self::assertFalse($this->store->discard(self::RUN));
+        self::assertNotSame('', $this->column());
+        self::assertNotSame([], $this->versions());
+
+        $this->broken = null;
+        self::assertTrue($this->store->discard(self::RUN));
+        $this->assertNothingLeft();
+    }
+
     #[Test]
     public function anUnreadableColumnIsKept(): void
     {
@@ -553,29 +541,6 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
         self::assertTrue($cache->has('other'));
     }
 
-    /**
-     * @param array<string, mixed> $values merged into the global configuration
-     *
-     * @return array<string, mixed> what it holds then
-     */
-    private function configure(string $name, array $values): array
-    {
-        $current = $GLOBALS[$name] ?? null;
-        self::assertIsArray($current);
-        $GLOBALS[$name] = array_filter(array_replace_recursive($current, $values), is_string(...), ARRAY_FILTER_USE_KEY);
-
-        return $GLOBALS[$name];
-    }
-
-    /**
-     * @param array<string, mixed> $values
-     * @param array<string, mixed> $where
-     */
-    private function change(string $table, array $values, array $where): void
-    {
-        $this->pool->getConnectionForTable($table)->update($table, $values, $where);
-    }
-
     private function storeFor(string $table, int $uid, int $run = self::RUN, ?ToolInterface $tool = null): ?ProposalRefusal
     {
         return $this->call($table === 'pages' ? 'update_page_metadata' : 'update_content_element', $uid, [], self::WORKSPACE, $run, $tool);
@@ -631,55 +596,9 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
         };
     }
 
-    /**
-     * A write in the proposal workspace past the store.
-     */
-    private function writeInTheWorkspace(int $element): void
-    {
-        $user = (new ActingBackendUserResolver())->resolve(AiActorContext::backendUser(self::EDITOR, workspaceId: self::WORKSPACE));
-        self::assertNotNull($user);
-        $result = $this->getService(ToolRegistry::class)->get('update_content_element')?->execute(['uid' => $element, 'fields' => ['header' => self::SECRET]], ToolExecutionContext::fromBackendUser($user));
-        self::assertFalse($result?->isError);
-    }
-
     private function insertRun(int $uid, string $status): void
     {
         $this->pool->getConnectionForTable('tx_nrllm_agentrun')->insert('tx_nrllm_agentrun', ['uid' => $uid, 'uuid' => 'run-' . $uid, 'status' => $status, 'be_user' => self::EDITOR, 'crdate' => 1]);
-    }
-
-    private function reap(): void
-    {
-        (new CommandTester($this->getService(ReapStaleAgentRunsCommand::class)))->execute([]);
-    }
-
-    private function purge(): string
-    {
-        $tester = new CommandTester($this->getService(PurgePrivacyDataCommand::class));
-        $tester->execute([]);
-
-        return $tester->getDisplay();
-    }
-
-    /**
-     * Every row of every versioned table in the workspace, with its live row.
-     *
-     * @return array<string, string>
-     */
-    private function versions(): array
-    {
-        $versions = [];
-        foreach ($this->getService(TcaSchemaFactory::class)->all() as $table => $schema) {
-            if (!$schema->hasCapability(TcaSchemaCapability::Workspace)) {
-                continue;
-            }
-
-            foreach ($this->pool->getConnectionForTable($table)->executeQuery('SELECT uid, t3ver_oid FROM ' . $table . ' WHERE t3ver_wsid > 0')->fetchAllKeyValue() as $uid => $live) {
-                self::assertIsNumeric($live);
-                $versions[$table . ':' . $uid] = $table . ':' . $live;
-            }
-        }
-
-        return $versions;
     }
 
     /**
@@ -708,30 +627,8 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
         return $this->value('tx_nrllm_agentrun', 'proposal', ['uid' => $run]);
     }
 
-    /**
-     * @param array<string, int> $where
-     */
-    private function value(string $table, string $column, array $where): string
-    {
-        $value = $this->pool->getConnectionForTable($table)->select([$column], $table, $where)->fetchOne();
-
-        return is_scalar($value) ? (string) $value : '';
-    }
-
     private function runs(): int
     {
         return $this->pool->getConnectionForTable('tx_nrllm_agentrun')->count('*', 'tx_nrllm_agentrun', []);
-    }
-
-    /**
-     * @param list<string> $values
-     *
-     * @return list<string>
-     */
-    private function sorted(array $values): array
-    {
-        sort($values);
-
-        return $values;
     }
 }

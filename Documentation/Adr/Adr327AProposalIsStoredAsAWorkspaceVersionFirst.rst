@@ -33,10 +33,13 @@ Showing the proposal without storing it was examined and is rejected: it wrote
 the proposed page title into a cache that visitors read
 (:ref:`alternatives <adr-327-alternatives>`).
 
-Step 1 of the build plan is built, and nothing calls it yet. What this record
-says about TYPO3 and this extension has its file, line and version in
-``specs/evidence/adr-327-proposal-preview.md``, marked *read* or *measured*. The
-measurements ran on TYPO3 13.4.42 and 14.3.14 with a throw-away prototype.
+Steps 1 and 2 of the build plan are built. No caller asks for storing yet, and
+until step 3 an approval discards the stored versions and runs the tool.
+
+What this record says about TYPO3 and this extension has its file, line and
+version in ``specs/evidence/adr-327-proposal-preview.md``, marked *read* or
+*measured*. The measurements ran on TYPO3 13.4.42 and 14.3.14 with a throw-away
+prototype.
 
 .. _adr-327-context:
 
@@ -113,7 +116,8 @@ Design
 takes today's path, and the card says why it has no preview.
 
 - The caller asks for it. Only the live chat does, not the tool playground, an
-  editor action or background work.
+  editor action or background work. A run that waited for a remote agent goes on
+  in the background and stores nothing after that.
 - The run works in live and is not bound to an assignment scope
   (:ref:`ADR-295 <adr-295>`).
 - The turn holds exactly one call that needs approval, and that call is one of
@@ -199,9 +203,9 @@ A preview that shows only this proposal
 and once more after it; if two runs collide, both take today's path. If the
 version on the page belongs to an older waiting run of the same user, that one
 is discarded, because a person who writes on instead of deciding wants the new
-proposal. The older card then asks again. Cost: a colleague's waiting card
-blocks previews for that page. Alternative: show one version only, which needs
-the overlay of the rejected way.
+proposal. Approving the older card then shows it again instead of writing. Cost:
+a colleague's waiting card blocks previews for that page. Alternative: show one
+version only, which needs the overlay of the rejected way.
 
 Hooks that act before the approval
 ----------------------------------

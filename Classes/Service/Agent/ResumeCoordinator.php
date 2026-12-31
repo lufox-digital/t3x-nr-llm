@@ -54,6 +54,7 @@ use Netresearch\NrLlm\Service\Tool\AgentRunHandle;
 use Netresearch\NrLlm\Service\Tool\AgentRunPersister;
 use Netresearch\NrLlm\Service\Tool\DependencyCheckpoint;
 use Netresearch\NrLlm\Service\Tool\DependencyResumingToolLoopInterface;
+use Netresearch\NrLlm\Service\Tool\Exception\ToolApprovalRequiredException;
 use Netresearch\NrLlm\Service\Tool\Exception\ToolDependencyRequiredException;
 use Netresearch\NrLlm\Service\Tool\InputSchema;
 use Netresearch\NrLlm\Service\Tool\RunTrace;
@@ -396,25 +397,39 @@ final readonly class ResumeCoordinator
             $handle,
             $onStep,
             $initiatingActor,
-            fn (
-                ToolExecutionContext $context,
-                RunTrace $trace,
-            ): ToolLoopResult => $this->toolLoop->resume(
-                $state,
-                $decision->approved,
-                $configuration,
-                $context,
-                // The round cap the run was started with, not the loop
-                // default: a resumed segment is part of the same run (ADR-101).
-                $this->roundCap($state),
-                $trace,
-                $decision->decidedByBeUser,
-                // Why a proposal was denied (ADR-214 item 9); the loop renders
-                // it on a pending write only. ApprovalDecision refuses one
-                // beside an approval.
-                $decision->denialReason,
-            ),
+            fn (ToolExecutionContext $context, RunTrace $trace): ToolLoopResult => $this->carryOut($handle, $state, $decision, $configuration, $context, $trace),
             $leaseOwner,
+        );
+    }
+
+    /**
+     * Carry out a decision, in the request or in the worker. The stored
+     * proposal goes first, whatever was decided (ADR-327), so no version waits
+     * beside a change that is live. When it was already gone, a newer proposal
+     * took its place: an approval then shows the card again instead of writing.
+     */
+    private function carryOut(AgentRunHandle $handle, SuspendedRunState $state, ApprovalDecision $decision, LlmConfiguration $configuration, ToolExecutionContext $context, RunTrace $trace): ToolLoopResult
+    {
+        $replaced = $state->storesProposal && $state->proposalRefusal === '' && !$handle->holdsProposal;
+        $this->persister->discardProposal($handle);
+        if ($replaced && $decision->approved) {
+            throw ToolApprovalRequiredException::fromState($state->withoutProposal());
+        }
+
+        return $this->toolLoop->resume(
+            $state,
+            $decision->approved,
+            $configuration,
+            $context,
+            // The round cap the run was started with, not the loop
+            // default: a resumed segment is part of the same run (ADR-101).
+            $this->roundCap($state),
+            $trace,
+            $decision->decidedByBeUser,
+            // Why a proposal was denied (ADR-214 item 9); the loop renders
+            // it on a pending write only. ApprovalDecision refuses one
+            // beside an approval.
+            $decision->denialReason,
         );
     }
 
@@ -1181,16 +1196,7 @@ final readonly class ResumeCoordinator
             $handle,
             $onStep,
             $owner,
-            fn (ToolExecutionContext $context, RunTrace $trace): ToolLoopResult => $this->toolLoop->resume(
-                $state,
-                $approval->approved,
-                $configuration,
-                $context,
-                $this->roundCap($state),
-                $trace,
-                $approval->decidedByBeUser,
-                $approval->denialReason,
-            ),
+            fn (ToolExecutionContext $context, RunTrace $trace): ToolLoopResult => $this->carryOut($handle, $state, $approval, $configuration, $context, $trace),
             $leaseOwner,
         );
     }
@@ -1232,7 +1238,7 @@ final readonly class ResumeCoordinator
 
         // Failed only when the settlement landed; a store error or a claim lost
         // meanwhile is reported as the lost lease it is, as the queued path does.
-        $settled = $this->persister->settleFailed(new AgentRunHandle($run->uid, $run->uuid), $error, $leaseOwner);
+        $settled = $this->persister->settleFailed(new AgentRunHandle($run->uid, $run->uuid, holdsProposal: $run->holdsProposal), $error, $leaseOwner);
 
         return new AgentRunResult(outcome: $settled ? AgentRunOutcome::FAILED : AgentRunOutcome::LEASE_LOST, runUuid: $runUuid, steps: [], error: $error);
     }
@@ -1443,7 +1449,7 @@ final readonly class ResumeCoordinator
         $handle  = $claimed instanceof AgentRun ? $this->persister->resumeHandle($claimed) : null;
         if (!$claimed instanceof AgentRun || !$handle instanceof AgentRunHandle) {
             $this->persister->settleFailed(
-                new AgentRunHandle($run->uid, $run->uuid),
+                new AgentRunHandle($run->uid, $run->uuid, holdsProposal: $run->holdsProposal),
                 new RuntimeException(
                     'The event-stream position could not be determined after the resume claim',
                 ),
@@ -1465,7 +1471,10 @@ final readonly class ResumeCoordinator
         }
 
         /** @var array<string, mixed> $decoded */
-        return [$claimed, $handle, SuspendedRunState::fromArray($decoded)];
+        $state                  = SuspendedRunState::fromArray($decoded);
+        $handle->storesProposal = $state->storesProposal;
+
+        return [$claimed, $handle, $state];
     }
 
     /**

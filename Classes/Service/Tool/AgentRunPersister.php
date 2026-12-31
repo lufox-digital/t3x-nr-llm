@@ -26,6 +26,7 @@ use Netresearch\NrLlm\Service\Agent\Exception\RunLineageUnreadableException;
 use Netresearch\NrLlm\Service\Agent\OptionalAgentDiagnostics;
 use Netresearch\NrLlm\Service\Privacy\RunPrivacyLevelsInterface;
 use Netresearch\NrLlm\Service\Privacy\RunStepPrivacyFilter;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStoreInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
@@ -72,6 +73,9 @@ final readonly class AgentRunPersister
         // Keeps the result of a run bound to an A2A task in the completing
         // transaction (ADR-282). Without it every run settles as before.
         private ?RunCompletionStoreInterface $completionStore = null,
+        // Discards the stored proposal of a run that is decided or ends
+        // (ADR-327).
+        private ?ProposalStoreInterface $proposals = null,
     ) {}
 
     /**
@@ -469,15 +473,15 @@ final readonly class AgentRunPersister
         // A run whose result a store keeps (the A2A task view, ADR-282):
         // the result and the completion commit together, or the run fails.
         if ($this->completionStore instanceof RunCompletionStoreInterface && $this->completionStore->keeps($handle->runUid)) {
-            return $this->completionStore->complete(
+            return $this->ended($handle, $this->completionStore->complete(
                 $handle->runUid,
                 $result->finalContent,
                 fn (): bool => $this->finishCompleted($handle, $result, $ownedBy),
                 fn (string $errorClass): bool => $this->finish($handle, AgentRunStatus::FAILED, $result->iterations, $result->truncated, $result->usage->promptTokens, $result->usage->completionTokens, $result->usage->totalTokens, $result->usage->estimatedCost ?? 0.0, $errorClass, AgentRunTerminationReason::POLICY_DENIED, $ownedBy, false),
-            );
+            ));
         }
 
-        return $this->finishCompleted($handle, $result, $ownedBy);
+        return $this->ended($handle, $this->finishCompleted($handle, $result, $ownedBy));
     }
 
     private function finishCompleted(AgentRunHandle $handle, ToolLoopResult $result, ?string $ownedBy): bool
@@ -617,7 +621,7 @@ final readonly class AgentRunPersister
         }
 
         try {
-            return $this->transitioned($run->uid, fn (): bool => $this->repository->finishRun(
+            return $this->ended($run, $this->transitioned($run->uid, fn (): bool => $this->repository->finishRun(
                 $run->uid,
                 AgentRunStatus::CANCELLED->value,
                 $run->iterations,
@@ -628,7 +632,7 @@ final readonly class AgentRunPersister
                 $run->estimatedCost,
                 '',
                 AgentRunTerminationReason::CANCELLED->value,
-            ));
+            )));
         } catch (Throwable $exception) {
             $this->recordDiagnostic(
                 function () use ($exception): void {
@@ -666,7 +670,7 @@ final readonly class AgentRunPersister
         string $errorClass = '',
     ): bool {
         try {
-            return $this->transitioned($run->uid, fn (): bool => $this->repository->settleIfWaiting($run->uid, $from, $to, $reason, $errorClass));
+            return $this->ended($run, $this->transitioned($run->uid, fn (): bool => $this->repository->settleIfWaiting($run->uid, $from, $to, $reason, $errorClass)));
         } catch (InvalidArgumentException $exception) {
             // A caller's mistake, not a store failure: never a quiet "lost".
             throw $exception;
@@ -1108,7 +1112,7 @@ final readonly class AgentRunPersister
     public function resumeHandle(AgentRun $run): ?AgentRunHandle
     {
         try {
-            $handle           = new AgentRunHandle($run->uid, $run->uuid, $run->requeueCount);
+            $handle           = new AgentRunHandle($run->uid, $run->uuid, $run->requeueCount, $run->holdsProposal);
             $handle->sequence = $this->repository->maxEventSequence($run->uid) + 1;
 
             return $handle;
@@ -1532,7 +1536,7 @@ final readonly class AgentRunPersister
         AgentRunTerminationReason $reason,
     ): bool {
         try {
-            return $this->transitioned($run->uid, fn (): bool => $this->repository->deadLetterStale($run->uid, $now, $reason->value));
+            return $this->ended($run, $this->transitioned($run->uid, fn (): bool => $this->repository->deadLetterStale($run->uid, $now, $reason->value)));
         } catch (Throwable $exception) {
             $this->recordDiagnostic(
                 function () use ($exception): void {
@@ -1545,6 +1549,36 @@ final readonly class AgentRunPersister
 
             return false;
         }
+    }
+
+    /**
+     * Discard the versions of the run's stored proposal (ADR-327). What cannot
+     * be discarded now is tried again when the run ends, and then by
+     * `nrllm:agent:reap`.
+     */
+    public function discardProposal(AgentRun|AgentRunHandle $run): void
+    {
+        if (!$run->holdsProposal || !$this->proposals instanceof ProposalStoreInterface) {
+            return;
+        }
+
+        $discarded = $this->proposals->discard($run instanceof AgentRun ? $run->uid : $run->runUid);
+        if ($discarded && $run instanceof AgentRunHandle) {
+            $run->holdsProposal = false;
+        }
+    }
+
+    /**
+     * What every end of a run has in common, called by each method that ends
+     * one: its proposal goes. Answers whether this call ended the run.
+     */
+    private function ended(AgentRun|AgentRunHandle $run, bool $settled): bool
+    {
+        if ($settled) {
+            $this->discardProposal($run);
+        }
+
+        return $settled;
     }
 
     private function finish(
@@ -1598,7 +1632,9 @@ final readonly class AgentRunPersister
                 );
             }
 
-            return $transitioned;
+            // Inside the transaction of a completion store nothing is
+            // discarded yet; settleCompleted() does it after the commit.
+            return $mirrored ? $this->ended($handle, $transitioned) : $transitioned;
         } catch (Throwable $exception) {
             $this->recordDiagnostic(
                 function () use ($exception): void {

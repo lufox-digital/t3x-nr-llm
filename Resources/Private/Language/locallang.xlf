@@ -3836,7 +3836,7 @@
                 <source>Captured when the run paused. If the record changes before you approve, nothing is written and you are asked again.</source>
             </trans-unit>
             <trans-unit id="runs.previewStale">
-                <source>This record changed after the preview you approved, so nothing was written. What follows is its current state — please review it again.</source>
+                <source>This record, or the proposal stored for it, changed after the preview you approved, so nothing was written. What follows is its current state — please review it again.</source>
             </trans-unit>
             <trans-unit id="runs.approve">
                 <source>Approve</source>

@@ -70,6 +70,10 @@ final readonly class AgentRunRequest
      *                                                                   when a worker picks it up (ADR-236), as the
      *                                                                   acting user. 0 for none. Carried as a uid so
      *                                                                   a queue of images holds no image.
+     * @param bool                                   $storesProposal     whether a proposed change may be stored in the
+     *                                                                   proposal workspace while the run waits for its
+     *                                                                   approval (ADR-327). Only a live chat asks for
+     *                                                                   it; a queued run never does.
      */
     public function __construct(
         public LlmConfiguration $configuration,
@@ -85,6 +89,7 @@ final readonly class AgentRunRequest
         public string $predecessorRunUuid = '',
         public string $origin = '',
         public int $imageFileUid = 0,
+        public bool $storesProposal = false,
     ) {}
 
     /**
@@ -108,6 +113,7 @@ final readonly class AgentRunRequest
             $this->predecessorRunUuid,
             $this->origin,
             $this->imageFileUid,
+            $this->storesProposal,
         );
     }
 }
