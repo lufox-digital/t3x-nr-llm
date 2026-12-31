@@ -76,7 +76,6 @@ final class LostTransactionTest extends TestCase
         $connection->method('getNativeConnection')->willThrowException(new PDOException('the server has gone away', 1799990406));
 
         LostTransaction::end($connection);
-        LostTransaction::forget($connection);
 
         self::assertFalse($connection->isTransactionActive());
     }
@@ -91,6 +90,6 @@ final class LostTransactionTest extends TestCase
         $connection->expects(self::atLeastOnce())->method('isTransactionActive')->willReturn(true);
         $connection->expects(self::never())->method('getNativeConnection');
 
-        LostTransaction::forget($connection);
+        LostTransaction::prepare($connection);
     }
 }

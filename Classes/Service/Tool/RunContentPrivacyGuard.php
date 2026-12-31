@@ -165,10 +165,17 @@ final readonly class RunContentPrivacyGuard implements RunProviderPrivacyInterfa
         Closure $write,
     ): void {
         $connection = $this->connectionPool->getConnectionForTable(self::RUN);
-        $outermost  = !$connection->isTransactionActive();
-        LostTransaction::forget($connection);
+        if ($connection !== $this->connectionPool->getConnectionForTable(self::EVENT)) {
+            throw new RuntimeException(
+                'Agent run privacy requires run and event tables on the same database connection.',
+                1794046001,
+            );
+        }
+
+        $outermost = !$connection->isTransactionActive();
+        LostTransaction::prepare($connection);
         try {
-            $this->writeUnderPolicy($runUid, $provider, $write);
+            $this->writeUnderPolicy($connection, $runUid, $provider, $write);
         } catch (Throwable $failure) {
             if ($outermost) {
                 LostTransaction::end($connection);
@@ -181,16 +188,8 @@ final readonly class RunContentPrivacyGuard implements RunProviderPrivacyInterfa
     /**
      * @param Closure(PrivacyLevel, PrivacyLevel): void $write
      */
-    private function writeUnderPolicy(int $runUid, ?string $provider, Closure $write): void
+    private function writeUnderPolicy(Connection $connection, int $runUid, ?string $provider, Closure $write): void
     {
-        $connection = $this->connectionPool->getConnectionForTable(self::RUN);
-        if ($connection !== $this->connectionPool->getConnectionForTable(self::EVENT)) {
-            throw new RuntimeException(
-                'Agent run privacy requires run and event tables on the same database connection.',
-                1794046001,
-            );
-        }
-
         $connection->transactional(
             function (
                 Connection $connection,

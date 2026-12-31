@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Utility;
 
+use Netresearch\NrLlm\Exception\RuntimeException;
 use PDO;
 use Throwable;
 use TYPO3\CMS\Core\Database\Connection;
@@ -25,6 +26,23 @@ use TYPO3\CMS\Core\Database\Connection;
  */
 final class LostTransaction
 {
+    /**
+     * To be called before a transaction of our own begins. DBAL counts a
+     * transaction before the driver refuses it, and does not know one that other
+     * code opened on PDO. So such a one is refused here, and it stays open.
+     *
+     * @throws RuntimeException when other code has a transaction open on the connection
+     */
+    public static function prepare(Connection $connection): void
+    {
+        self::forget($connection);
+
+        $native = $connection->isTransactionActive() ? null : $connection->getNativeConnection();
+        if ($native instanceof PDO && $native->inTransaction()) {
+            throw new RuntimeException('Other code has a transaction open on the database connection, so no transaction of our own can begin.', 1794046006);
+        }
+    }
+
     /**
      * Ends the caller's own outermost transaction after a failure, whether or not
      * the database already did. Never throws: the failure is what to report.
@@ -52,7 +70,7 @@ final class LostTransaction
      * when there is one, so a transaction that somebody opened stays as it is.
      * SQLite only: MySQL and MariaDB would commit that transaction. Never throws.
      */
-    public static function forget(Connection $connection): void
+    private static function forget(Connection $connection): void
     {
         try {
             $native = self::openOnSqlite($connection);

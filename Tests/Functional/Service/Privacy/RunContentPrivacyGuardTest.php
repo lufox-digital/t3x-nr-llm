@@ -30,8 +30,11 @@ use Netresearch\NrLlm\Tests\Fixture\FixedPrivacyPolicy;
 use Netresearch\NrLlm\Tests\Functional\AbstractFunctionalTestCase;
 use Netresearch\NrVault\Crypto\EnvelopeCodecInterface;
 use Netresearch\NrVault\Crypto\EnvelopeRotationContext;
+use PDO;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
+use Throwable;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 
@@ -455,6 +458,44 @@ final class RunContentPrivacyGuardTest extends AbstractFunctionalTestCase
         }
 
         self::assertSame('', $this->storedRun()['privacy_level']);
+    }
+
+    /**
+     * DBAL does not know a transaction that was opened on PDO itself. PDO refuses a
+     * second one, and before PHP 8.4 only SQLite knows one that a statement began.
+     */
+    #[Test]
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function aTransactionThatOtherCodeOpenedOnPdoStaysOpen(bool $withAStatement): void
+    {
+        $this->seed();
+        [, $repository] = $this->services();
+        $connection     = $this->connection();
+        $native         = $connection->getNativeConnection();
+        if (!$native instanceof PDO) {
+            self::markTestSkipped('mysqli commits an open transaction when the next one begins.');
+        }
+
+        $withAStatement ? $native->exec('BEGIN') : $native->beginTransaction();
+        $connection->insert('sys_registry', ['entry_namespace' => 'nrllm_test', 'entry_key' => 'other code']);
+        $refused = false;
+        try {
+            $repository->recordEvent(1, 0, 'tool', 1, 1.0, '{}');
+        } catch (Throwable) {
+            $refused = true;
+        }
+
+        $rows    = $connection->count('*', 'sys_registry', ['entry_namespace' => 'nrllm_test']);
+        $counted = $connection->isTransactionActive();
+        $native->exec('ROLLBACK');
+
+        self::assertTrue($refused);
+        self::assertSame(1, $rows, 'the row of the other code is still there');
+        self::assertFalse($counted, 'DBAL does not count a transaction that never began');
+        self::assertSame(0, $connection->count('*', 'sys_registry', ['entry_namespace' => 'nrllm_test']), 'it was not committed either');
+        $repository->recordEvent(1, 0, 'tool', 1, 1.0, '{}');
+        self::assertSame('{}', $this->payload(0));
     }
 
     #[Test]

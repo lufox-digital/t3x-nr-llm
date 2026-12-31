@@ -140,8 +140,14 @@ final class AssignmentScopeTransaction
 
         $owned = !$connection->isTransactionActive();
         if ($owned) {
-            LostTransaction::forget($connection);
-            $connection->beginTransaction();
+            LostTransaction::prepare($connection);
+            try {
+                $connection->beginTransaction();
+            } catch (Throwable $refused) {
+                LostTransaction::end($connection);
+
+                throw $refused;
+            }
         }
 
         $name   = 'nrllm_scope_' . ++self::$savepoints;

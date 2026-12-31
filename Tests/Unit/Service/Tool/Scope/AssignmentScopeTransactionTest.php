@@ -15,6 +15,7 @@ use Netresearch\NrLlm\Service\Tool\Scope\AssignmentScopeTransaction;
 use PDO;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Throwable;
@@ -94,21 +95,27 @@ final class AssignmentScopeTransactionTest extends TestCase
     }
 
     #[Test]
-    public function aTransactionThatSomebodyElseOpenedStaysOpen(): void
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function aTransactionThatOtherCodeOpenedStaysOpen(bool $withAStatement): void
     {
         $native = $this->database();
-        $native->beginTransaction();
+        $withAStatement ? $native->exec('BEGIN') : $native->beginTransaction();
         $native->exec('INSERT INTO written VALUES (1)');
+        $connection = $this->connection($native);
 
+        $refused = false;
         try {
-            $this->begin($this->connection($native));
-            self::fail('A second transaction began.');
-        } catch (Throwable $failure) {
-            self::assertStringContainsString('active transaction', $failure->getMessage());
+            $this->begin($connection);
+        } catch (Throwable) {
+            $refused = true;
         }
 
-        self::assertTrue($native->inTransaction());
+        self::assertTrue($refused);
+        self::assertFalse($connection->isTransactionActive(), 'DBAL does not count a transaction that never began');
         self::assertSame(1, $this->rowsOf($native));
+        $native->exec('ROLLBACK');
+        self::assertSame(0, $this->rowsOf($native), 'it was still open');
     }
 
     private function database(): PDO
