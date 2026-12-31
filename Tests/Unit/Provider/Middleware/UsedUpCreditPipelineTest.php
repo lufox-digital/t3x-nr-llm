@@ -28,7 +28,10 @@ use Netresearch\NrLlm\Provider\Middleware\ProviderOperation;
 use Netresearch\NrLlm\Provider\Middleware\TelemetryMiddleware;
 use Netresearch\NrLlm\Service\Health\ProviderHealthServiceInterface;
 use Netresearch\NrLlm\Service\Telemetry\ProviderRetryCounter;
+use Netresearch\NrLlm\Specialized\Exception\ServiceConfigurationException;
 use Netresearch\NrLlm\Specialized\Exception\ServiceQuotaExceededException;
+use Netresearch\NrLlm\Specialized\Exception\ServiceUnavailableException;
+use Netresearch\NrLlm\Specialized\Exception\SpecializedServiceException;
 use Netresearch\NrLlm\Tests\Unit\Fixture\InMemoryCircuitBreakerStore;
 use Netresearch\NrLlm\Tests\Unit\Fixture\InMemoryTelemetryRepository;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -142,6 +145,34 @@ final class UsedUpCreditPipelineTest extends TestCase
         self::assertSame('rate_limit_exceeded', FailureClassifier::reason(ServiceQuotaExceededException::rateLimitExceeded('image')));
         self::assertSame('', FailureClassifier::reason(ServiceQuotaExceededException::quotaExceeded('image', 'requests')));
         self::assertSame('', FailureClassifier::reason(new RuntimeException('something else')));
+    }
+
+    /**
+     * The exceptions of the services name other reasons in their context.
+     */
+    #[Test]
+    #[DataProvider('failuresOfAServiceThatAreNoLimit')]
+    public function aFailureOfAServiceThatIsNoLimitHasNoReason(SpecializedServiceException $failure): void
+    {
+        self::assertNotSame('', $failure->context['reason'] ?? '');
+
+        try {
+            $this->ask(['primary' => $failure]);
+            self::fail('The failure was swallowed.');
+        } catch (SpecializedServiceException $caught) {
+            self::assertSame($failure, $caught);
+        }
+
+        self::assertSame('', $this->telemetry->records[0]->errorReason);
+    }
+
+    /**
+     * @return iterable<string, array{SpecializedServiceException}>
+     */
+    public static function failuresOfAServiceThatAreNoLimit(): iterable
+    {
+        yield 'a wrong key' => [ServiceConfigurationException::invalidApiKey('image', 'fal', 401)];
+        yield 'no key' => [ServiceUnavailableException::notConfigured('image', 'fal')];
     }
 
     #[Test]

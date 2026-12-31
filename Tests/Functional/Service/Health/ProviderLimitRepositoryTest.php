@@ -12,6 +12,7 @@ namespace Netresearch\NrLlm\Tests\Functional\Service\Health;
 use Netresearch\NrLlm\Service\Health\ProviderLimitRepository;
 use Netresearch\NrLlm\Tests\Functional\AbstractFunctionalTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 
@@ -46,6 +47,47 @@ final class ProviderLimitRepositoryTest extends AbstractFunctionalTestCase
         self::assertSame(['openai' => ['team-a']], $this->stoppedBy('insufficient_quota'));
     }
 
+    /**
+     * Such a call says nothing about the credit of the configuration.
+     */
+    #[Test]
+    #[DataProvider('callsWithoutAnOwnAnswer')]
+    public function onlyAnAnswerOfTheConfigurationItselfEndsALimit(int $success, string $served): void
+    {
+        $this->insertRow('openai', 'team-a', 'insufficient_quota');
+        $this->insertRow('openai', 'team-b', 'rate_limit_exceeded');
+        $this->insertRow('openai', 'team-a', '', success: $success, served: $served);
+        $this->insertRow('openai', 'team-b', '', success: $success, served: $served);
+
+        self::assertSame(['openai' => ['team-a']], $this->stoppedBy('insufficient_quota'));
+        self::assertSame(['openai' => ['team-b']], $this->stoppedBy('rate_limit_exceeded'));
+
+        $this->insertRow('openai', 'team-a', '');
+        self::assertSame([], $this->stoppedBy('insufficient_quota'));
+    }
+
+    /**
+     * @return iterable<string, array{int, string}>
+     */
+    public static function callsWithoutAnOwnAnswer(): iterable
+    {
+        yield 'a budget refusal, an open circuit or a timeout' => [0, 'team-a'];
+        yield 'an open circuit, and a fallback answered' => [1, 'fallback'];
+    }
+
+    /**
+     * Images, speech and translation call without a configuration.
+     */
+    #[Test]
+    public function aLimitWithoutAConfigurationEndsWithAnAnswerToo(): void
+    {
+        $this->insertRow('deepl', '', 'insufficient_quota');
+        self::assertSame(['deepl' => ['']], $this->stoppedBy('insufficient_quota'));
+
+        $this->insertRow('deepl', '', '');
+        self::assertSame([], $this->stoppedBy('insufficient_quota'));
+    }
+
     #[Test]
     public function aCallBeforeTheWindowSaysNothing(): void
     {
@@ -78,18 +120,19 @@ final class ProviderLimitRepositoryTest extends AbstractFunctionalTestCase
         return $configurations;
     }
 
-    private function insertRow(string $provider, string $configuration, string $reason, int $cacheHit = 0, int $time = self::SINCE): void
+    private function insertRow(string $provider, string $configuration, string $reason, int $cacheHit = 0, int $time = self::SINCE, ?int $success = null, ?string $served = null): void
     {
         $this->getService(ConnectionPool::class)->getConnectionForTable('tx_nrllm_telemetry')->insert('tx_nrllm_telemetry', [
-            'pid'                      => 0,
-            'correlation_id'           => 'corr-' . uniqid('', true),
-            'operation'                => 'chat',
-            'provider'                 => $provider,
-            'configuration_identifier' => $configuration,
-            'success'                  => $reason === '' ? 1 : 0,
-            'error_reason'             => $reason,
-            'cache_hit'                => $cacheHit,
-            'crdate'                   => $time,
+            'pid'                             => 0,
+            'correlation_id'                  => 'corr-' . uniqid('', true),
+            'operation'                       => 'chat',
+            'provider'                        => $provider,
+            'configuration_identifier'        => $configuration,
+            'served_configuration_identifier' => $served ?? $configuration,
+            'success'                         => $success ?? ($reason === '' ? 1 : 0),
+            'error_reason'                    => $reason,
+            'cache_hit'                       => $cacheHit,
+            'crdate'                          => $time,
         ]);
     }
 }

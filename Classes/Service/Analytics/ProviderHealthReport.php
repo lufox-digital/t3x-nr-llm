@@ -90,7 +90,7 @@ final readonly class ProviderHealthReport
         $rate    = $this->limits->stoppedBy(ProviderRateLimitException::REASON, time() - $this->health->windowSeconds());
 
         $rows = [];
-        foreach ($this->providerKeys($scores, $records, $credit) as $provider) {
+        foreach ($this->providerKeys($scores, $records, $credit + $rate) as $provider) {
             $score = $scores[$provider] ?? null;
 
             $rows[] = [
@@ -194,8 +194,8 @@ final readonly class ProviderHealthReport
      * record carries that adapter type). Health is keyed by ADAPTER TYPE, not by
      * provider record, so two records on the same adapter share one row. A
      * circuit belongs to an endpoint (ADR-336), so that row can list several.
-     * The third set are the providers with used-up credit, which is shown for
-     * longer than the window of the scores.
+     * The third set are the providers that a limit stopped: used-up credit is
+     * shown for longer than the window of the scores, and the scores are cached.
      *
      * NOT covered: ad-hoc calls with a pinned provider
      * ({@see \Netresearch\NrLlm\Service\LlmServiceManager::chat()} and siblings
@@ -215,13 +215,13 @@ final readonly class ProviderHealthReport
      *
      * @param array<string, ProviderHealthScore>         $scores
      * @param array<string, array<string, list<string>>> $records
-     * @param array<string, list<string>>                $credit
+     * @param array<string, list<string>>                $limits
      *
      * @return list<string>
      */
-    private function providerKeys(array $scores, array $records, array $credit): array
+    private function providerKeys(array $scores, array $records, array $limits): array
     {
-        $keys = array_keys($scores + $records + $credit);
+        $keys = array_keys($scores + $records + $limits);
         sort($keys);
 
         return $keys;
