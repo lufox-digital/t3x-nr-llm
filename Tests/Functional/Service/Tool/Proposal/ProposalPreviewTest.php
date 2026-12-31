@@ -631,20 +631,52 @@ final class ProposalPreviewTest extends AbstractFunctionalTestCase
     }
 
     /**
-     * The proposal says where it is stored, not the setting.
+     * The proposal says where it is stored, not the setting. As long as one is
+     * in the workspace, every way into it stays protected.
      */
     #[Test]
-    public function aPreviewStaysPrivateWhenTheSettingChanged(): void
+    #[DataProvider('waysIntoTheWorkspace')]
+    public function aPreviewStaysPrivateWhenTheSettingChanged(int $user, int $workspace, string $run, string $query, bool $filled): void
     {
         $visitor = $this->whole($this->open(0, ''));
         $this->emptyTheCaches();
         $this->storeProposal();
+        if ($filled) {
+            $this->open(0, '');
+        }
+
+        $this->change('be_users', ['workspace_id' => $workspace], ['uid' => $user]);
+        $this->insertPreviewLink();
         $this->getService(ExtensionConfiguration::class)->set('nr_llm', ['tools' => ['proposalWorkspace' => 0]]);
 
-        $preview = $this->open(self::APPROVER);
+        $preview = $this->open($user, $run, '/second' . $query);
         self::assertStringContainsString('<cached><h2>' . self::SECRET . '</h2>', (string) $preview->getBody());
         self::assertSame(['no-store'], $preview->getHeader('Cache-Control'));
+        self::assertStringContainsString(self::POLICY, $preview->getHeaderLine('Content-Security-Policy'));
         self::assertSame($visitor, $this->whole($this->open(0, '')));
+    }
+
+    /**
+     * A member of another workspace, and of this one without a stored proposal,
+     * gets the page of the site as it is.
+     */
+    #[Test]
+    public function afterTheSettingWasSwitchedOffOnlyAStoredProposalIsProtected(): void
+    {
+        $this->storeProposal();
+        $this->pool->getConnectionForTable('sys_workspace')->insert('sys_workspace', ['uid' => 2, 'title' => 'Relaunch', 'members' => 'be_users_' . self::MEMBER]);
+        $this->getService(ExtensionConfiguration::class)->set('nr_llm', ['tools' => ['proposalWorkspace' => 0]]);
+
+        $this->change('be_users', ['workspace_id' => 2], ['uid' => self::MEMBER]);
+        self::assertStringNotContainsString('sandbox', $this->open(self::MEMBER, '')->getHeaderLine('Content-Security-Policy'));
+
+        $this->change('be_users', ['workspace_id' => self::WORKSPACE], ['uid' => self::MEMBER]);
+        self::assertStringContainsString('sandbox', $this->open(self::MEMBER, '')->getHeaderLine('Content-Security-Policy'));
+        // Its versions could not be discarded.
+        $this->change('tx_nrllm_agentrun', ['status' => 'completed'], ['uid' => self::RUN]);
+        self::assertStringContainsString('sandbox', $this->open(self::MEMBER, '')->getHeaderLine('Content-Security-Policy'));
+        $this->change('tx_nrllm_agentrun', ['proposal' => ''], ['uid' => self::RUN]);
+        self::assertStringNotContainsString('sandbox', $this->open(self::MEMBER, '')->getHeaderLine('Content-Security-Policy'));
     }
 
     /**
