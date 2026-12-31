@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Tests\Functional\Service\Tool\Proposal;
 
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Netresearch\NrLlm\Command\PurgePrivacyDataCommand;
 use Netresearch\NrLlm\Command\ReapStaleAgentRunsCommand;
 use Netresearch\NrLlm\Domain\ValueObject\AiActorContext;
@@ -17,6 +19,7 @@ use Netresearch\NrLlm\Service\Tool\ToolExecutionContext;
 use Netresearch\NrLlm\Service\Tool\ToolRegistry;
 use Symfony\Component\Console\Tester\CommandTester;
 use TYPO3\CMS\Core\Core\Environment;
+use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 use TYPO3\CMS\Core\Schema\Capability\TcaSchemaCapability;
@@ -100,6 +103,26 @@ trait ProposalFixtureTrait
         self::assertNotNull($user);
         $result = $this->getService(ToolRegistry::class)->get('update_content_element')?->execute(['uid' => $element, 'fields' => ['header' => self::SECRET]], ToolExecutionContext::fromBackendUser($user));
         self::assertFalse($result?->isError);
+    }
+
+    /**
+     * Another request: it gives up soon when a row is locked.
+     */
+    private function anotherConnection(): Connection
+    {
+        $database    = $this->configure('TYPO3_CONF_VARS', [])['DB'] ?? null;
+        $connections = is_array($database) ? ($database['Connections'] ?? null) : null;
+        self::assertIsArray($connections);
+        $this->configure('TYPO3_CONF_VARS', ['DB' => ['Connections' => ['Other' => $connections['Default']]]]);
+        $other    = $this->pool->getConnectionByName('Other');
+        $platform = $other->getDatabasePlatform();
+        $other->executeStatement(match (true) {
+            $platform instanceof SQLitePlatform     => 'PRAGMA busy_timeout = 100',
+            $platform instanceof PostgreSQLPlatform => "SET lock_timeout = '1s'",
+            default                                 => 'SET SESSION innodb_lock_wait_timeout = 1',
+        });
+
+        return $other;
     }
 
     private function reap(): void

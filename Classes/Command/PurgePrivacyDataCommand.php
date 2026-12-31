@@ -20,7 +20,7 @@ use Netresearch\NrLlm\Service\Session\AiSessionRepositoryInterface;
 use Netresearch\NrLlm\Service\Skill\SkillAuditRepositoryInterface;
 use Netresearch\NrLlm\Service\Telemetry\TelemetryRepositoryInterface;
 use Netresearch\NrLlm\Service\Tool\AgentRunRepositoryInterface;
-use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalDiscard;
 use Netresearch\NrLlm\Service\Tool\ToolAuditRepositoryInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -67,7 +67,7 @@ final class PurgePrivacyDataCommand extends Command
         // Optional and trailing so a positional construction keeps working;
         // the container always injects it.
         private readonly ?ToolAuditRepositoryInterface $toolAudit = null,
-        private readonly ?ProposalStore $proposals = null,
+        private readonly ?ProposalDiscard $proposals = null,
     ) {
         parent::__construct();
     }

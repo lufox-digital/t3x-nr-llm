@@ -231,7 +231,7 @@ final readonly class ProposalPublisher implements ProposalPublisherInterface
             return ProposalRefusal::REPLACED;
         }
 
-        if (!$this->proposals->isComparable($proposal, $versions) || !$this->proposals->isComparable($proposal, $live)) {
+        if (!$this->proposals->isComparable($proposal, $proposal->versions, $versions) || !$this->proposals->isComparable($proposal, $proposal->versions, $live)) {
             return ProposalRefusal::NOT_COMPARABLE;
         }
 

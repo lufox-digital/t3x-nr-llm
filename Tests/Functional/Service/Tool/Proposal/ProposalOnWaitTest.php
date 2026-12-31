@@ -75,6 +75,7 @@ use Netresearch\NrLlm\Service\Tool\Builtin\AskChoiceTool;
 use Netresearch\NrLlm\Service\Tool\Builtin\UpdateContentElementTool;
 use Netresearch\NrLlm\Service\Tool\Builtin\UpdatePageMetadataTool;
 use Netresearch\NrLlm\Service\Tool\EditorActionCatalogue;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalDiscard;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalPublisher;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalRows;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore;
@@ -183,7 +184,7 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
 
         $rows            = new ProposalRows($this->pool, $this->getService(CacheManager::class), new NullLogger());
         $environment     = new WorkerWriteEnvironment($this->getService(LanguageServiceFactory::class));
-        $this->store     = new RecordingProposalStore(new ProposalStore($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger()));
+        $this->store     = new RecordingProposalStore(new ProposalStore($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger(), new ProposalDiscard($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger())));
         $this->publisher = new ProposalPublisher($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger());
         $this->persister = new AgentRunPersister(
             AgentRunRepositoryFactory::create($this->pool, $this->getService(AgentStateCodec::class)),

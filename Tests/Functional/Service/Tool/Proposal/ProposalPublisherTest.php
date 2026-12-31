@@ -11,8 +11,6 @@ namespace Netresearch\NrLlm\Tests\Functional\Service\Tool\Proposal;
 
 use Closure;
 use Doctrine\DBAL\Exception\DriverException;
-use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
-use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Netresearch\NrLlm\Domain\Enum\ProposalRefusal;
 use Netresearch\NrLlm\Domain\Enum\WriteCompleteness;
 use Netresearch\NrLlm\Domain\Enum\WriteKind;
@@ -23,6 +21,7 @@ use Netresearch\NrLlm\Domain\ValueObject\ToolCall;
 use Netresearch\NrLlm\Service\Tool\ActingBackendUserResolver;
 use Netresearch\NrLlm\Service\Tool\ActingBackendUserResolverInterface;
 use Netresearch\NrLlm\Service\Tool\Change\ToolChangeCollector;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalDiscard;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalPublisher;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalRows;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore;
@@ -38,7 +37,6 @@ use RuntimeException;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Cache\Backend\Typo3DatabaseBackend;
 use TYPO3\CMS\Core\Cache\CacheManager;
-use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\DataHandling\History\RecordHistoryStore;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 
@@ -87,7 +85,7 @@ final class ProposalPublisherTest extends AbstractFunctionalTestCase
 
         $rows        = new ProposalRows($this->pool, $this->getService(CacheManager::class), new NullLogger());
         $environment = new WorkerWriteEnvironment($this->getService(LanguageServiceFactory::class));
-        $this->store = new ProposalStore($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger());
+        $this->store = new ProposalStore($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger(), new ProposalDiscard($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger()));
         $resolver    = new class (new ActingBackendUserResolver(), function (): void {
             if ($this->resolved instanceof Closure) {
                 ($this->resolved)();
@@ -552,23 +550,6 @@ final class ProposalPublisherTest extends AbstractFunctionalTestCase
 
         self::assertStringContainsString(self::IN_PART, $this->publisher->publish(self::RUN, $this->callFor('pages', 2))->content);
         self::assertFalse($cache->has('below'));
-    }
-
-    private function anotherConnection(): Connection
-    {
-        $database    = $this->configure('TYPO3_CONF_VARS', [])['DB'] ?? null;
-        $connections = is_array($database) ? ($database['Connections'] ?? null) : null;
-        self::assertIsArray($connections);
-        $this->configure('TYPO3_CONF_VARS', ['DB' => ['Connections' => ['Other' => $connections['Default']]]]);
-        $other    = $this->pool->getConnectionByName('Other');
-        $platform = $other->getDatabasePlatform();
-        $other->executeStatement(match (true) {
-            $platform instanceof SQLitePlatform     => 'PRAGMA busy_timeout = 100',
-            $platform instanceof PostgreSQLPlatform => "SET lock_timeout = '1s'",
-            default                                 => 'SET SESSION innodb_lock_wait_timeout = 1',
-        });
-
-        return $other;
     }
 
     private function storeProposal(string $table, int $uid): void

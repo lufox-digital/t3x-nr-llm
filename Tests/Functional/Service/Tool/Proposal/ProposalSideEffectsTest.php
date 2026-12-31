@@ -15,6 +15,7 @@ use Netresearch\NrLlm\Domain\ValueObject\AiActorContext;
 use Netresearch\NrLlm\Domain\ValueObject\ToolCall;
 use Netresearch\NrLlm\Service\Tool\ActingBackendUserResolver;
 use Netresearch\NrLlm\Service\Tool\Builtin\ToolDataHandler;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalDiscard;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalPublisher;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalRows;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore;
@@ -78,7 +79,7 @@ final class ProposalSideEffectsTest extends AbstractFunctionalTestCase
 
         $rows            = new ProposalRows($this->pool, $this->getService(CacheManager::class), new NullLogger());
         $environment     = new WorkerWriteEnvironment($this->getService(LanguageServiceFactory::class));
-        $this->store     = new ProposalStore($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger());
+        $this->store     = new ProposalStore($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger(), new ProposalDiscard($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger()));
         $this->publisher = new ProposalPublisher($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger());
     }
 
@@ -151,10 +152,14 @@ final class ProposalSideEffectsTest extends AbstractFunctionalTestCase
             $seen[] = $table . ': ' . (is_string($fields['header'] ?? null) ? $fields['header'] : '');
         };
 
-        $this->storeProposal();
+        foreach ([self::TEXT, self::IMAGE, self::IMAGE_AND_TRANSLATION, self::TRANSLATION] as $element) {
+            $seen = [];
+            $this->storeProposal($element);
 
-        self::assertContains('tt_content: ' . self::SECRET, $seen);
-        self::assertNotSame(self::SECRET, $this->value('tt_content', 'header', ['uid' => self::TEXT]));
+            self::assertContains('tt_content: ' . self::SECRET, $seen);
+            self::assertNotSame(self::SECRET, $this->value('tt_content', 'header', ['uid' => $element]));
+            self::assertTrue($this->store->discard(self::RUN));
+        }
     }
 
     private function sentMails(): string
@@ -162,15 +167,15 @@ final class ProposalSideEffectsTest extends AbstractFunctionalTestCase
         return is_file($this->mails) ? (string) file_get_contents($this->mails) : '';
     }
 
-    private function storeProposal(): void
+    private function storeProposal(int $element = self::TEXT): void
     {
         $tool = $this->getService(ToolRegistry::class)->get('update_content_element');
         self::assertInstanceOf(ToolInterface::class, $tool);
-        self::assertNull($this->store->store(self::RUN, $this->proposal(), $tool, AiActorContext::backendUser(self::EDITOR, workspaceId: 0), self::WORKSPACE));
+        self::assertNull($this->store->store(self::RUN, $this->proposal($element), $tool, AiActorContext::backendUser(self::EDITOR, workspaceId: 0), self::WORKSPACE));
     }
 
-    private function proposal(): ToolCall
+    private function proposal(int $element = self::TEXT): ToolCall
     {
-        return new ToolCall('c1', 'update_content_element', ['uid' => self::TEXT, 'fields' => ['header' => self::SECRET]]);
+        return new ToolCall('c1', 'update_content_element', ['uid' => $element, 'fields' => ['header' => self::SECRET]]);
     }
 }

@@ -15,7 +15,7 @@ use Netresearch\NrLlm\Service\Agent\AgentRuntime;
 use Netresearch\NrLlm\Service\Agent\Queue\AgentRunQueuedMessage;
 use Netresearch\NrLlm\Service\Tool\AgentRunHandle;
 use Netresearch\NrLlm\Service\Tool\AgentRunPersister;
-use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalDiscard;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -62,7 +62,7 @@ final class ReapStaleAgentRunsCommand extends Command
         private readonly ?MessageBusInterface $messageBus = null,
         // Optional and trailing so a positional construction keeps working;
         // the container always injects it.
-        private readonly ?ProposalStore $proposals = null,
+        private readonly ?ProposalDiscard $proposals = null,
     ) {
         parent::__construct();
     }

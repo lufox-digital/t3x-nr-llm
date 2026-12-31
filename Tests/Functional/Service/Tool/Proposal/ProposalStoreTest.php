@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace Netresearch\NrLlm\Tests\Functional\Service\Tool\Proposal;
 
 use Closure;
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Types\StringType;
 use Doctrine\DBAL\Types\TextType;
 use Netresearch\NrLlm\Command\PurgePrivacyDataCommand;
@@ -24,6 +25,7 @@ use Netresearch\NrLlm\Service\Tool\ActingBackendUserResolver;
 use Netresearch\NrLlm\Service\Tool\ActingBackendUserResolverInterface;
 use Netresearch\NrLlm\Service\Tool\AgentRunRepository;
 use Netresearch\NrLlm\Service\Tool\AgentRunRepositoryInterface;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalDiscard;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalRows;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore;
 use Netresearch\NrLlm\Service\Tool\Scope\AssignmentScopeTransaction;
@@ -49,6 +51,7 @@ use TYPO3\CMS\Core\Schema\TcaSchemaFactory;
  * (ADR-327), as an editor who is a member of that workspace and no
  * administrator. "Nothing left" reads every versioned table.
  */
+#[CoversClass(ProposalDiscard::class)]
 #[CoversClass(ProposalStore::class)]
 #[CoversClass(StoredProposal::class)]
 #[CoversClass(ReapStaleAgentRunsCommand::class)]
@@ -77,6 +80,9 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
     /** What the lookup of the run's user throws. */
     private ?RuntimeException $broken = null;
 
+    /** @var (Closure(): void)|null what happens while the run's user is looked up */
+    private ?Closure $resolving = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -100,14 +106,16 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
             }
         };
         $users = self::createStub(ActingBackendUserResolverInterface::class);
-        $users->method('resolve')->willReturnCallback(fn (AiActorContext $actor): ?BackendUserAuthentication => $this->broken instanceof RuntimeException ? throw $this->broken : (new ActingBackendUserResolver())->resolve($actor));
-        $this->store = new ProposalStore(
-            $this->pool,
-            $users,
-            new WorkerWriteEnvironment($this->getService(LanguageServiceFactory::class)),
-            new ProposalRows($this->pool, $this->getService(CacheManager::class), $logger),
-            $logger,
-        );
+        $users->method('resolve')->willReturnCallback(function (AiActorContext $actor): ?BackendUserAuthentication {
+            if ($this->resolving instanceof Closure) {
+                ($this->resolving)();
+            }
+
+            return $this->broken instanceof RuntimeException ? throw $this->broken : (new ActingBackendUserResolver())->resolve($actor);
+        });
+        $environment = new WorkerWriteEnvironment($this->getService(LanguageServiceFactory::class));
+        $rows        = new ProposalRows($this->pool, $this->getService(CacheManager::class), $logger);
+        $this->store = new ProposalStore($this->pool, $users, $environment, $rows, $logger, new ProposalDiscard($this->pool, $users, $environment, $rows, $logger));
     }
 
     protected function tearDown(): void
@@ -473,6 +481,78 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
 
         self::assertTrue($this->store->discard(self::RUN));
 
+        $this->assertNothingLeft();
+    }
+
+    /**
+     * What is removed is what was compared: an edit that another request makes
+     * in between is found or has to wait.
+     */
+    #[Test]
+    public function anEditJustBeforeTheVersionsAreRemovedIsKept(): void
+    {
+        self::assertNull($this->storeFor('tt_content', self::IMAGE));
+        $versions        = $this->versions();
+        $other           = $this->anotherConnection();
+        $this->resolving = static function () use ($other): void {
+            $other->update('sys_file_reference', ['title' => 'By a member'], ['t3ver_wsid' => 1]);
+        };
+
+        self::assertTrue($this->store->discard(self::RUN));
+        $other->close();
+
+        self::assertSame($versions, $this->versions());
+        self::assertSame('', $this->column());
+    }
+
+    #[Test]
+    public function nobodyElseEditsWhatIsBeingRemoved(): void
+    {
+        self::assertNull($this->storeFor('tt_content', self::IMAGE));
+        $this->configure('TYPO3_CONF_VARS', ['SC_OPTIONS' => ['t3lib/class.t3lib_tcemain.php' => ['processCmdmapClass' => ['proposal_test' => ProposalPublishHook::class]]]]);
+        $other                           = $this->anotherConnection();
+        $refused                         = 0;
+        ProposalPublishHook::$discarding = static function () use ($other, &$refused): void {
+            foreach ([['tt_content', ['subheader' => 'By a member'], ['t3ver_wsid' => 1]], ['sys_file_reference', ['title' => 'By a member'], ['t3ver_wsid' => 1]], ['tx_nrllm_agentrun', ['proposal' => ''], ['uid' => self::RUN]]] as [$table, $values, $where]) {
+                try {
+                    $other->update($table, $values, $where);
+                } catch (DriverException) {
+                    ++$refused;
+                }
+            }
+
+            ProposalPublishHook::$discarding = null;
+        };
+
+        self::assertTrue($this->store->discard(self::RUN));
+        $other->close();
+
+        self::assertSame(3, $refused);
+        $this->assertNothingLeft();
+    }
+
+    /**
+     * Of two versions one is removed and an extension refuses the other: both
+     * are there again, with the note that names them.
+     */
+    #[Test]
+    public function aDiscardThatStopsHalfwayIsTakenBack(): void
+    {
+        self::assertNull($this->storeFor('tt_content', self::IMAGE));
+        $note     = $this->column();
+        $versions = $this->versions();
+        $this->configure('TYPO3_CONF_VARS', ['SC_OPTIONS' => ['t3lib/class.t3lib_tcemain.php' => ['processCmdmapClass' => ['proposal_test' => ProposalPublishHook::class]]]]);
+        ProposalPublishHook::$discarding = function (): never {
+            $this->pool->getConnectionForTable('tt_content')->delete('tt_content', ['t3ver_wsid' => 1]);
+            throw new RuntimeException(self::SECRET, 1799990012);
+        };
+
+        self::assertFalse($this->store->discard(self::RUN));
+
+        self::assertSame($versions, $this->versions());
+        self::assertSame($note, $this->column());
+        ProposalPublishHook::$discarding = null;
+        self::assertTrue($this->store->discard(self::RUN));
         $this->assertNothingLeft();
     }
 

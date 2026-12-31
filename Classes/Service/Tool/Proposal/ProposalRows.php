@@ -159,11 +159,12 @@ final readonly class ProposalRows
      * Whether a digest that differs means an edit: the encryption key is the
      * one of the note, and no column it covers is gone.
      *
-     * @param list<array<string, mixed>> $rows of the versions, empty for one that is gone
+     * @param list<array{0: string, 1: int, 2: int, 3?: string}> $versions
+     * @param list<array<string, mixed>>                         $rows     of the versions, empty for one that is gone
      */
-    public function isComparable(StoredProposal $proposal, array $rows): bool
+    public function isComparable(StoredProposal $proposal, array $versions, array $rows): bool
     {
-        foreach ($proposal->versions as $position => [$table]) {
+        foreach ($versions as $position => [$table]) {
             if ($rows[$position] !== [] && (!isset($proposal->columns[$table]) || array_diff($proposal->columns[$table], array_keys($rows[$position])) !== [])) {
                 return false;
             }
@@ -177,15 +178,15 @@ final readonly class ProposalRows
      * an update added since, a value counts that is neither empty nor the one
      * of the live row, so the default of a new column is no edit.
      *
-     * @param array{string, int, int, string} $version
-     * @param array<string, mixed>            $row
-     * @param array<string, mixed>            $live
+     * @param array{0: string, 1: int, 2: int, 3?: string} $version
+     * @param array<string, mixed>                         $row
+     * @param array<string, mixed>                         $live
      */
     public function wasEdited(StoredProposal $proposal, array $version, array $row, array $live): bool
     {
         $added = array_filter($this->added($proposal, $version[0], $row), static fn (string $value): bool => !in_array($value, ['', '0'], true));
 
-        return $this->digestOf($version[0], $row, $proposal->columns) !== $version[3]
+        return $this->digestOf($version[0], $row, $proposal->columns) !== ($version[3] ?? '')
             || array_diff_assoc($added, $this->added($proposal, $version[0], $live)) !== [];
     }
 
