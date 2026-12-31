@@ -1075,6 +1075,34 @@ class TextToSpeechServiceTest extends AbstractUnitTestCase
         $subject->synthesize('Hello world');
     }
 
+    /**
+     * An answer that repeats the key reaches neither the log nor the message.
+     */
+    #[Test]
+    public function synthesizeMasksAKeyInTheAnswerOfTheProvider(): void
+    {
+        $key    = 'sk-' . str_repeat('a1B2', 10);
+        $logged = [];
+        $this->loggerStub->method('error')->willReturnCallback(static function (string $message, array $context = []) use (&$logged): void {
+            $logged[] = $message . ' ' . json_encode($context, JSON_THROW_ON_ERROR);
+        });
+        $subject = $this->createSubject();
+        $this->setupFailedRequest(500, 'The key ' . $key . ' is not known here');
+
+        try {
+            $subject->synthesize('Hello world');
+            self::fail('The refusal was not raised.');
+        } catch (SpecializedServiceException $refusal) {
+            self::assertStringContainsString('is not known here', $refusal->getMessage());
+            self::assertStringNotContainsString($key, $refusal->getMessage());
+        }
+
+        self::assertCount(1, $logged);
+        self::assertStringContainsString('TTS API error', $logged[0]);
+        self::assertStringContainsString('is not known here', $logged[0]);
+        self::assertStringNotContainsString($key, $logged[0]);
+    }
+
     #[Test]
     public function synthesizeThrowsOnServerError(): void
     {

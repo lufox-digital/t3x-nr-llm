@@ -361,7 +361,7 @@ final class ProviderControllerTest extends TestCase
 
         $data = $this->decodeJsonResponse($this->subject->testConnectionAction($this->createRequest(['uid' => 1])));
 
-        self::assertSame(ProviderCreditExhaustedException::MESSAGE, $data['error']);
+        self::assertSame('The credit is used up, or a spending limit is reached. Top up the account or raise the spending limit at the provider.', $data['error']);
     }
 
     #[Test]

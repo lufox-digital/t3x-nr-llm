@@ -630,7 +630,7 @@ final class ConfigurationControllerTest extends TestCase
 
         $data = $this->decodeJsonResponse($this->subject->testConfigurationAction($this->createRequest(['uid' => 1])));
 
-        self::assertSame(ProviderCreditExhaustedException::MESSAGE, $data['error']);
+        self::assertSame('The credit is used up, or a spending limit is reached. Top up the account or raise the spending limit at the provider.', $data['error']);
     }
 
     #[Test]

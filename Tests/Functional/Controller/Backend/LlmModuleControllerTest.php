@@ -158,7 +158,7 @@ final class LlmModuleControllerTest extends AbstractFunctionalTestCase
         $body = json_decode((string) $controller->executeTestAction()->getBody(), true);
 
         self::assertIsArray($body);
-        self::assertSame('The credit for the AI service is used up, or a spending limit is reached. An administrator has to act.', $body['error']);
+        self::assertSame('The credit is used up, or a spending limit is reached. Top up the account or raise the spending limit at the provider.', $body['error']);
     }
 
     #[Test]

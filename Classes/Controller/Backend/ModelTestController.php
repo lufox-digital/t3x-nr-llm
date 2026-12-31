@@ -215,7 +215,7 @@ final class ModelTestController extends ActionController
                 'exception' => $e,
                 'model_uid' => $uid,
             ]);
-            $message = $this->describeProviderFailure($e, 'LLM provider rejected the test request. See system log for details.');
+            $message = $this->describeProviderFailureToAdministrator($e, 'LLM provider rejected the test request. See system log for details.');
         } catch (Throwable $e) {
             $this->logger->error('Model test: unexpected error', [
                 'exception' => $e,

@@ -234,7 +234,7 @@ final class ProviderController extends ActionController
                 'provider_uid' => $uid,
             ]);
             $response = new JsonResponse(
-                (new ErrorResponse($this->describeProviderFailure($e, $this->localize('LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:error.provider.testUpstreamError', 'Upstream LLM provider returned an error during connection test.'))))->jsonSerialize(),
+                (new ErrorResponse($this->describeProviderFailureToAdministrator($e, $this->localize('LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:error.provider.testUpstreamError', 'Upstream LLM provider returned an error during connection test.'))))->jsonSerialize(),
                 502,
             );
         } catch (ProviderConfigurationException $e) {
@@ -253,7 +253,7 @@ final class ProviderController extends ActionController
                 'provider_uid' => $uid,
             ]);
             $response = new JsonResponse(
-                (new ErrorResponse($this->describeProviderFailure($e, $this->localize('LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:error.provider.testProviderError', 'LLM provider error during connection test. See system log for details.'))))->jsonSerialize(),
+                (new ErrorResponse($this->describeProviderFailureToAdministrator($e, $this->localize('LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:error.provider.testProviderError', 'LLM provider error during connection test. See system log for details.'))))->jsonSerialize(),
                 502,
             );
         } catch (Throwable $e) {

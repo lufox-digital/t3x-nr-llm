@@ -453,13 +453,13 @@ final class ConfigurationController extends ActionController
                 'config_uid'  => $uid,
             ]);
             $response = new JsonResponse(
-                (new ErrorResponse($this->describeProviderFailure($e, $e->getMessage())))->jsonSerialize(),
+                (new ErrorResponse($this->describeProviderFailureToAdministrator($e, $e->getMessage())))->jsonSerialize(),
                 $e->httpStatus >= 400 && $e->httpStatus < 600 ? $e->httpStatus : 500,
             );
         } catch (ProviderException $e) {
             $this->logger->error('Configuration test: provider error', ['exception' => $e, 'config_uid' => $uid]);
             $response = new JsonResponse(
-                (new ErrorResponse($this->describeProviderFailure($e, $this->localize('LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:error.config.testProviderError', 'LLM provider error during configuration test. See system log for details.'))))->jsonSerialize(),
+                (new ErrorResponse($this->describeProviderFailureToAdministrator($e, $this->localize('LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:error.config.testProviderError', 'LLM provider error during configuration test. See system log for details.'))))->jsonSerialize(),
                 502,
             );
         } catch (Throwable $e) {

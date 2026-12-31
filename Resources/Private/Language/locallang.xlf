@@ -2996,6 +2996,9 @@
             <trans-unit id="error.provider.creditExhausted">
                 <source>The credit for the AI service is used up, or a spending limit is reached. An administrator has to act.</source>
             </trans-unit>
+            <trans-unit id="error.provider.creditExhausted.todo">
+                <source>The credit is used up, or a spending limit is reached. Top up the account or raise the spending limit at the provider.</source>
+            </trans-unit>
             <trans-unit id="error.provider.testUpstreamError">
                 <source>Upstream LLM provider returned an error during connection test.</source>
             </trans-unit>

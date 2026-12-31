@@ -5,3 +5,4 @@
   schema update for the new column (ADR-339).
 - A request that a provider refuses because of too many requests is sent again
   after the time the provider names, for 10 seconds in all at most.
+- The log of the speech services masks keys as well.

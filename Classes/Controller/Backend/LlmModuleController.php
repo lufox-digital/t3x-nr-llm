@@ -300,7 +300,7 @@ final class LlmModuleController extends ActionController
             $this->logger->warning('LlmModule test: provider error', ['exception' => $e]);
             $result = new JsonResponse([
                 'success' => false,
-                'error'   => $this->describeProviderFailure($e, 'LLM provider error during test. See system log for details.'),
+                'error'   => $this->describeProviderFailureToAdministrator($e, 'LLM provider error during test. See system log for details.'),
             ], 502);
         } catch (Throwable $e) {
             $this->logger->error('LlmModule test: unexpected error', ['exception' => $e]);
