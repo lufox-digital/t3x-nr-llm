@@ -98,7 +98,11 @@ final readonly class ProposalStore implements ProposalStoreInterface
             return ProposalRefusal::RECORD;
         }
 
-        $page = $table === 'pages' ? (self::toInt($record['l10n_parent'] ?? 0) ?: $uid) : self::toInt($record['pid'] ?? 0);
+        $page = self::toInt($record['pid'] ?? 0);
+        if ($table === 'pages') {
+            $page = self::toInt($record['l10n_parent'] ?? 0) ?: $uid;
+        }
+
         // The column names one proposal: one an earlier discard left comes first.
         if (!$this->discard($runUid) || !$this->makeRoom($workspace, $page, $actor->backendUserUid)) {
             return ProposalRefusal::PAGE_OCCUPIED;

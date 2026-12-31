@@ -322,7 +322,7 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
      */
     public static function reasonsForNoPreview(): iterable
     {
-        $nothing = static function (): void {};
+        $nothing = static fn (): null => null;
         $text    = self::change30();
 
         yield 'a chat in a workspace' => [ProposalRefusal::NOT_LIVE, $nothing, [$text], 0, AiActorContext::backendUser(self::EDITOR, workspaceId: self::WORKSPACE)];

@@ -176,7 +176,7 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
     {
         $workspace = static fn (array $values): Closure => static fn (self $test) => $test->change('sys_workspace', $values, ['uid' => 1]);
         $group     = static fn (array $values): Closure => static fn (self $test) => $test->change('be_groups', $values, ['uid' => 1]);
-        $nothing   = static function (): void {};
+        $nothing   = static fn (): null => null;
 
         yield 'another tool' => [ProposalRefusal::TOOL, $nothing, 'delete_record'];
         yield 'no workspace named' => [ProposalRefusal::WORKSPACE, $nothing, 'update_content_element', self::TEXT, [], 0];
@@ -974,7 +974,8 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
      */
     private function call(string $name, int $uid, array $fields, int $workspace, int $run = self::RUN, ?ToolInterface $tool = null): ?ProposalRefusal
     {
-        $arguments = $name === 'update_page_metadata' ? ['uid' => $uid, 'title' => self::SECRET] : ['uid' => $uid, 'fields' => $fields === [] ? ['header' => self::SECRET] : $fields];
+        $fields    = $fields !== [] ? $fields : ['header' => self::SECRET];
+        $arguments = $name === 'update_page_metadata' ? ['uid' => $uid, 'title' => self::SECRET] : ['uid' => $uid, 'fields' => $fields];
         $tool ??= $this->getService(ToolRegistry::class)->get($name);
         self::assertInstanceOf(ToolInterface::class, $tool);
 

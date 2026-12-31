@@ -123,7 +123,7 @@ final class ProposalSideEffectsTest extends AbstractFunctionalTestCase
      */
     public static function whatHappensToAProposal(): iterable
     {
-        yield 'it only waits' => [static function (): void {}];
+        yield 'it only waits' => [static fn (): null => null];
         yield 'it is discarded' => [static function (self $test): void {
             self::assertTrue($test->store->discard(self::RUN));
             self::assertSame([], $test->versions());

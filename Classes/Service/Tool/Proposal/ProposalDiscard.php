@@ -128,9 +128,14 @@ final readonly class ProposalDiscard
         $note     = $this->connectionPool->getConnectionForTable(self::RUNS)->select(['proposal'], self::RUNS, ['uid' => $runUid])->fetchOne();
         $proposal = StoredProposal::fromJson(self::toStr($note));
 
-        return $proposal instanceof StoredProposal
-            ? sprintf('run %d: workspace %d, record %s:%d, versions %s', $runUid, $proposal->workspace, $proposal->table, $proposal->uid, implode(', ', array_map(static fn (array $version): string => $version[0] . ':' . $version[1], $proposal->versions !== [] ? $proposal->versions : $this->ofACutOffStore($proposal, $runUid))))
-            : sprintf('run %d: its note cannot be read, so its versions are not known', $runUid);
+        if (!$proposal instanceof StoredProposal) {
+            return sprintf('run %d: its note cannot be read, so its versions are not known', $runUid);
+        }
+
+        $versions = $proposal->versions !== [] ? $proposal->versions : $this->ofACutOffStore($proposal, $runUid);
+        $names    = array_map(static fn (array $version): string => $version[0] . ':' . $version[1], $versions);
+
+        return sprintf('run %d: workspace %d, record %s:%d, versions %s', $runUid, $proposal->workspace, $proposal->table, $proposal->uid, implode(', ', $names));
     }
 
     /**
