@@ -68,6 +68,7 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
     protected array $configurationToUseInTestInstance = [
         // The testing framework switches this cache off.
         'SYS' => ['caching' => ['cacheConfigurations' => ['rootline' => ['backend' => Typo3DatabaseBackend::class]]]],
+        'DB'  => ['Connections' => ['Default' => ['driverMiddlewares' => ['proposal_test' => ['target' => ProposalStatementHook::class]]]]],
     ];
 
     private const RUN = 7;
@@ -122,6 +123,7 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
     {
         self::assertStringNotContainsString(self::SECRET, implode("\n", $this->logged), 'a text of the proposal was logged');
         ProposalPublishHook::$discarding = null;
+        ProposalStatementHook::$before   = null;
         unset($GLOBALS['LANG'], $GLOBALS['BE_USER']);
         parent::tearDown();
     }
@@ -808,6 +810,74 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
         // Run 7 holds no note.
         self::assertSame(1, $this->getService(AgentRunRepositoryInterface::class)->purgeOlderThan(2));
         self::assertSame(500, $this->runs());
+    }
+
+    /**
+     * A store commits after the purge chose its runs: the note that names the
+     * versions is not lost with the run.
+     */
+    #[Test]
+    public function aStoreThatCommitsWhileThePurgeRunsKeepsItsNote(): void
+    {
+        $this->fillWithTexts();
+        ProposalStatementHook::once('BEGIN', function (): void {
+            self::assertNull($this->storeFor('tt_content', self::IMAGE));
+        });
+
+        $this->getService(AgentRunRepositoryInterface::class)->purgeOlderThan(2);
+
+        self::assertCount(2, $this->versions());
+        self::assertCount(2, StoredProposal::fromJson($this->column())->versions ?? []);
+        self::assertSame([], $this->tablesWithTheText());
+        self::assertTrue($this->store->discard(self::RUN, true));
+        $this->assertNothingLeft();
+    }
+
+    /**
+     * What goes with a run goes only when the run does.
+     */
+    #[Test]
+    public function aRunThatIsNotToBePurgedAnyMoreKeepsWhatBelongsToIt(): void
+    {
+        $this->change('tx_nrllm_agentrun', ['status' => 'waiting_for_approval'], ['uid' => self::RUN]);
+        $this->fillWithTexts();
+        $kept = ['tx_nrllm_a2a_event' => 1, 'tx_nrllm_a2a_task' => 1, 'tx_nrllm_agentrun' => 1, 'tx_nrllm_agentrun_event' => 1];
+        ProposalStatementHook::once('BEGIN', fn () => $this->change('tx_nrllm_agentrun', ['status' => 'completed'], ['uid' => self::RUN]));
+
+        self::assertSame(0, $this->getService(AgentRunRepositoryInterface::class)->purgeUnfinishedOlderThan(2));
+        self::assertSame($kept, $this->rowsOf(array_keys($kept)));
+    }
+
+    /**
+     * Once the purge deletes, a store of another request has to wait, and then
+     * finds no run.
+     */
+    #[Test]
+    public function nobodyElseStoresWhileThePurgeDeletes(): void
+    {
+        $other   = $this->anotherConnection();
+        $refused = 0;
+        ProposalStatementHook::once('DELETE', static function () use ($other, &$refused): void {
+            try {
+                $other->update('tx_nrllm_agentrun', ['proposal' => 'A note'], ['uid' => self::RUN]);
+            } catch (DriverException) {
+                ++$refused;
+            }
+        });
+
+        self::assertSame(1, $this->getService(AgentRunRepositoryInterface::class)->purgeOlderThan(2));
+        $other->close();
+
+        self::assertSame(1, $refused);
+        self::assertSame(0, $this->runs());
+    }
+
+    #[Test]
+    public function nothingIsStoredForARunThatIsGone(): void
+    {
+        self::assertSame(ProposalRefusal::FAILED, $this->storeFor('tt_content', self::IMAGE, 99));
+
+        self::assertSame([], $this->versions());
     }
 
     /**

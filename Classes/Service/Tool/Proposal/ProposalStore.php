@@ -23,6 +23,7 @@ use Netresearch\NrLlm\Service\Tool\ToolInterface;
 use Netresearch\NrLlm\Service\Tool\WorkerWriteEnvironment;
 use Netresearch\NrLlm\Utility\SafeCastTrait;
 use Psr\Log\LoggerInterface;
+use RuntimeException;
 use Throwable;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Database\Connection;
@@ -327,6 +328,9 @@ final readonly class ProposalStore implements ProposalStoreInterface
 
     private function note(int $runUid, StoredProposal $proposal): void
     {
-        $this->connectionPool->getConnectionForTable(self::RUNS)->update(self::RUNS, ['proposal' => $proposal->toJson()], ['uid' => $runUid]);
+        // Without a run nothing would ever name the versions.
+        if ($this->connectionPool->getConnectionForTable(self::RUNS)->update(self::RUNS, ['proposal' => $proposal->toJson()], ['uid' => $runUid]) !== 1) {
+            throw new RuntimeException('The run of a proposal is gone.', 1799990244);
+        }
     }
 }

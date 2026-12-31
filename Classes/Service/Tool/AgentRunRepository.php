@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Service\Tool;
 
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Netresearch\NrLlm\Domain\Enum\AgentEventKind;
 use Netresearch\NrLlm\Domain\Enum\AgentRunStatus;
 use Netresearch\NrLlm\Domain\Enum\AgentRunTerminationReason;
@@ -1328,11 +1329,10 @@ final readonly class AgentRunRepository implements AgentRunRepositoryInterface, 
             return 0;
         }
 
-        $runConnection   = $this->connectionPool->getConnectionForTable(self::TABLE_RUN);
-        $eventConnection = $this->connectionPool->getConnectionForTable(self::TABLE_EVENT);
-        $deleted         = 0;
-        $last            = 0;
-        $columns         = ProposalStore::hasColumn($runConnection) ? ['uid', 'uuid', 'crdate', 'proposal'] : ['uid'];
+        $connection = $this->connectionPool->getConnectionForTable(self::TABLE_RUN);
+        $columns    = ProposalStore::hasColumn($connection) ? ['uid', 'uuid', 'crdate', 'proposal'] : ['uid'];
+        $deleted    = 0;
+        $last       = 0;
 
         // Select AND delete in bounded chunks. Materialising every matching uid
         // up front would exhaust memory on exactly the long-neglected install
@@ -1341,42 +1341,28 @@ final readonly class AgentRunRepository implements AgentRunRepositoryInterface, 
         // after the last one, so a note that comes back is read once per purge
         // and the loop terminates when a short (or empty) chunk comes back.
         do {
-            $selectBuilder = $runConnection->createQueryBuilder();
-            $rows          = $selectBuilder
-                ->select(...$columns)
-                ->from(self::TABLE_RUN)
-                ->where(
-                    $selectBuilder->expr()->gt('uid', $selectBuilder->createNamedParameter($last, Connection::PARAM_INT)),
-                    $selectBuilder->expr()->lt('crdate', $selectBuilder->createNamedParameter($timestamp, Connection::PARAM_INT)),
-                    $selectBuilder->expr()->in('status', $selectBuilder->createNamedParameter($statuses, Connection::PARAM_STR_ARRAY)),
-                )
-                ->orderBy('uid')
-                ->setMaxResults(self::PURGE_CHUNK_SIZE)
-                ->executeQuery()
-                ->fetchAllAssociative();
+            $chunk = [];
+            // One transaction, and the runs are locked from the first read on: a
+            // proposal another request stores at the same moment (ADR-327) is
+            // seen here, or that request finds no run.
+            $deleted += $connection->transactional(function (Connection $connection) use ($timestamp, $statuses, $columns, &$chunk, &$last): int {
+                $rows  = $this->lockRunsToPurge($connection, $timestamp, $statuses, $columns, $last);
+                $chunk = array_map(static fn (array $row): int => self::toInt($row['uid'] ?? 0), $rows);
+                if ($chunk === []) {
+                    return 0;
+                }
 
-            $chunk = array_map(fn (array $row): int => self::toInt($row['uid'] ?? 0), $rows);
-            if ($chunk === []) {
-                break;
-            }
+                $last = max($chunk);
+                $this->purgeEvents($chunk);
+                // The A2A task view and its event journal go with their run
+                // (ADR-282): afterwards GetTask answers TaskNotFound.
+                $this->purgeA2aTasks($chunk);
+                $this->purgePushRegistrations($chunk);
 
-            $last         = max($chunk);
-            $eventBuilder = $eventConnection->createQueryBuilder();
-            $eventBuilder
-                ->delete(self::TABLE_EVENT)
-                ->where($eventBuilder->expr()->in('run', $eventBuilder->createNamedParameter($chunk, Connection::PARAM_INT_ARRAY)))
-                ->executeStatement();
-
-            // The A2A task view and its event journal go with their run
-            // (ADR-282): afterwards GetTask answers TaskNotFound.
-            $this->purgeA2aTasks($chunk);
-            $this->purgePushRegistrations($chunk);
-
-            $deleted += $runConnection->transactional(function (Connection $connection) use ($chunk, $rows): int {
-                $deleteBuilder = $connection->createQueryBuilder();
-                $gone          = $deleteBuilder
+                $delete = $connection->createQueryBuilder();
+                $gone   = $delete
                     ->delete(self::TABLE_RUN)
-                    ->where($deleteBuilder->expr()->in('uid', $deleteBuilder->createNamedParameter($chunk, Connection::PARAM_INT_ARRAY)))
+                    ->where($delete->expr()->in('uid', $delete->createNamedParameter($chunk, Connection::PARAM_INT_ARRAY)))
                     ->executeStatement();
 
                 return $gone - $this->keepNotes($connection, $rows);
@@ -1384,6 +1370,45 @@ final readonly class AgentRunRepository implements AgentRunRepositoryInterface, 
         } while (count($chunk) === self::PURGE_CHUNK_SIZE);
 
         return $deleted;
+    }
+
+    /**
+     * The next runs to delete, locked until the transaction ends. SQLite has no
+     * `FOR UPDATE` and lets one connection write at a time.
+     *
+     * @param list<string> $statuses
+     * @param list<string> $columns
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function lockRunsToPurge(Connection $connection, int $timestamp, array $statuses, array $columns, int $after): array
+    {
+        $select = $connection->createQueryBuilder();
+        $select
+            ->select(...$columns)
+            ->from(self::TABLE_RUN)
+            ->where(
+                $select->expr()->gt('uid', $select->createNamedParameter($after, Connection::PARAM_INT)),
+                $select->expr()->lt('crdate', $select->createNamedParameter($timestamp, Connection::PARAM_INT)),
+                $select->expr()->in('status', $select->createNamedParameter($statuses, Connection::PARAM_STR_ARRAY)),
+            )
+            ->orderBy('uid')
+            ->setMaxResults(self::PURGE_CHUNK_SIZE);
+        $lock = $connection->getDatabasePlatform() instanceof SQLitePlatform ? '' : ' FOR UPDATE';
+
+        return $connection->executeQuery($select->getSQL() . $lock, $select->getParameters(), $select->getParameterTypes())->fetchAllAssociative();
+    }
+
+    /**
+     * @param list<int> $runUids
+     */
+    private function purgeEvents(array $runUids): void
+    {
+        $delete = $this->connectionPool->getConnectionForTable(self::TABLE_EVENT)->createQueryBuilder();
+        $delete
+            ->delete(self::TABLE_EVENT)
+            ->where($delete->expr()->in('run', $delete->createNamedParameter($runUids, Connection::PARAM_INT_ARRAY)))
+            ->executeStatement();
     }
 
     /**
