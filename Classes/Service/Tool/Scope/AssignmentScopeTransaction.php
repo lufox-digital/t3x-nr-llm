@@ -318,13 +318,14 @@ final class AssignmentScopeTransaction
      * Before that it keeps a flag of its own, which stays set when the database
      * ended the transaction, and refuses the next one of this connection. Only
      * a rollback that succeeds clears it, so it gets an empty transaction to
-     * roll back.
+     * roll back. SQLite only: it refuses a BEGIN inside an open transaction,
+     * where MySQL and MariaDB would commit the writes that are to be taken back.
      */
     private function clearStaleTransactionFlag(): void
     {
         try {
             $native = $this->connection->getNativeConnection();
-            if ($native instanceof PDO && $native->inTransaction()) {
+            if ($native instanceof PDO && $native->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' && $native->inTransaction()) {
                 $native->exec('BEGIN');
                 $native->rollBack();
             }
