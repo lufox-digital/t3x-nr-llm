@@ -141,12 +141,14 @@ final class AnalyticsControllerTest extends AbstractFunctionalTestCase
         $this->insertHealthRow('openai', false, 100, 'insufficient_quota', 'team-a');
         $this->insertHealthRow('openai', false, 100, 'rate_limit_exceeded', 'team-b');
         $this->insertHealthRow('claude', true, 100);
+        $this->insertHealthRow('deepl', false, 100, 'insufficient_quota', '');
 
         $body = (string) preg_replace('/\s+/', ' ', (string) $this->dispatchIndex([])->getBody());
 
         self::assertStringContainsString('<span class="badge badge-danger">Credit used up</span> The last call was refused. Top up the account or raise the spending limit at the provider. Configurations: team-a </div>', $body);
         self::assertStringContainsString('<span class="badge badge-warning">Too many requests</span> The last call was refused. It works again after a while. If it happens often, ask the provider for a higher limit. Configurations: team-b </div>', $body);
-        self::assertSame(1, substr_count($body, 'Credit used up'));
+        self::assertStringContainsString('deepl <div> <span class="badge badge-danger">Credit used up</span> The last call was refused. Top up the account or raise the spending limit at the provider. </div>', $body);
+        self::assertSame(2, substr_count($body, 'Credit used up'));
         self::assertSame(1, substr_count($body, 'Too many requests'));
     }
 

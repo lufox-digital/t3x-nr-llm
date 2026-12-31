@@ -65,7 +65,8 @@ longer writes the tick at its steps. A run that fails is listed as failed and th
 still succeeds; the command fails only when the queue cannot be read. A run that
 fails for a temporary reason, such as a rate limit, returns to the queue and is
 tried again at the next tick, three times at most. A run that fails because the
-credit is used up is not tried again (:ref:`adr-339`). The command, and a Messenger
+credit is used up is not tried again, except when another configuration of its
+fallback chain failed for a temporary reason (:ref:`adr-339`). The command, and a Messenger
 consumer on the command line, set TYPO3's clock before every run, so a record
 or history row written by the tenth run of a tick carries that run's time and
 not the time the tick started.

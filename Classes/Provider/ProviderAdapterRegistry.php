@@ -15,6 +15,7 @@ use Netresearch\NrLlm\Domain\Model\Provider;
 use Netresearch\NrLlm\Provider\Claude\ClaudeSamplingResolver;
 use Netresearch\NrLlm\Provider\Contract\ProviderInterface;
 use Netresearch\NrLlm\Provider\Exception\ProviderConfigurationException;
+use Netresearch\NrLlm\Provider\Middleware\FailureClassifier;
 use Netresearch\NrLlm\Provider\OpenAi\ModelRecordProfileResolver;
 use Netresearch\NrLlm\Service\Telemetry\ProviderRetryCounter;
 use Netresearch\NrLlm\Utility\SecretShapeRedactorTrait;
@@ -417,7 +418,7 @@ final class ProviderAdapterRegistry implements ProviderAdapterRegistryInterface,
      * and throws exceptions on failure (unlike getAvailableModels() which may return
      * fallback values).
      *
-     * @return array{success: bool, message: string, models?: array<string, string>}
+     * @return array{success: bool, message: string, models?: array<string, string>, reason?: string}
      */
     public function testProviderConnection(Provider $provider): array
     {
@@ -442,6 +443,7 @@ final class ProviderAdapterRegistry implements ProviderAdapterRegistryInterface,
             return [
                 'success' => false,
                 'message' => sprintf('Connection failed: %s', $sanitized),
+                'reason'  => FailureClassifier::reason($e),
             ];
         }
     }

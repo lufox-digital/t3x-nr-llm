@@ -79,6 +79,13 @@ abstract class AbstractProvider implements ProviderInterface
     /** Timing of the last HTTP call that returned a response, for its response metadata. */
     protected ?HttpCallTiming $lastHttpCall = null;
 
+    /**
+     * The seconds a call has waited for the provider before its next
+     * sendRequest(), which counts them against the limit of the waits and resets
+     * them.
+     */
+    protected int $waitedBefore = 0;
+
     protected string $baseUrl = '';
 
     protected string $defaultModel = '';
@@ -345,6 +352,9 @@ abstract class AbstractProvider implements ProviderInterface
      */
     protected function sendRequest(string $endpoint, array $payload, string $method = 'POST', ?int $timeout = null): array
     {
+        $waited             = $this->waitedBefore;
+        $this->waitedBefore = 0;
+
         // Validate configuration before making API calls
         $this->validateConfiguration();
 
@@ -379,7 +389,6 @@ abstract class AbstractProvider implements ProviderInterface
         }
 
         $attempt       = 0;
-        $waited        = 0;
         $lastException = null;
         // maxRetries counts retries after the initial attempt; max_retries = 0
         // still sends one request. configure() clamps the stored value to

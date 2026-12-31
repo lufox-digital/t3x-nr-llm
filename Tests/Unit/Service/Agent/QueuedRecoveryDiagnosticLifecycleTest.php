@@ -15,9 +15,11 @@ use Netresearch\NrLlm\Domain\Enum\AgentRunOutcome;
 use Netresearch\NrLlm\Domain\Enum\PrivacyLevel;
 use Netresearch\NrLlm\Domain\ValueObject\AgentRun;
 use Netresearch\NrLlm\Domain\ValueObject\RunStep;
+use Netresearch\NrLlm\Provider\Exception\FallbackChainExhaustedException;
 use Netresearch\NrLlm\Provider\Exception\ProviderConnectionException;
 use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
 use Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException;
+use Netresearch\NrLlm\Provider\Exception\UnsupportedFeatureException;
 use Netresearch\NrLlm\Service\Agent\AgentRunResult;
 use Netresearch\NrLlm\Service\Agent\Queue\AgentRunQueuedMessage;
 use Netresearch\NrLlm\Service\Agent\QueuedRunFailureRecovery;
@@ -74,6 +76,66 @@ final class QueuedRecoveryDiagnosticLifecycleTest extends AbstractUnitTestCase
         yield 'a shorter time than the backoff' => [new ProviderRateLimitException('slow down', 429, retryAfter: 5), 30_000];
         yield 'a longer time' => [new ProviderRateLimitException('slow down', 429, retryAfter: 120), 120_000];
         yield 'a time over the limit of the queue' => [new ProviderRateLimitException('slow down', 429, retryAfter: 86_400), 600_000];
+    }
+
+    /**
+     * One configuration that can work later is enough to try the chain again,
+     * wherever it stands, and the shortest named time is enough to wait. The
+     * limit of repeats holds for a chain too (ADR-339).
+     *
+     * @param list<Throwable> $failures one for each configuration of the chain
+     */
+    #[Test]
+    #[DataProvider('chains')]
+    public function aChainIsTriedAgainAsLongAsOneConfigurationCanWorkLater(array $failures, int $requeues, ?int $delay, string $reason): void
+    {
+        $repository             = new RecordingAgentRunRepository();
+        $repository->findResult = $this->storedRun($requeues, '');
+        $delays                 = [];
+        $bus                    = self::createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(static function (object $message, array $stamps = []) use (&$delays): Envelope {
+            $delays[] = $stamps[0] instanceof DelayStamp ? $stamps[0]->getDelay() : null;
+
+            return new Envelope($message);
+        });
+
+        $result = (new QueuedRunFailureRecovery($this->persister($repository, null), null, $bus))->recover(new AgentRunHandle(7, 'lifecycle-run'), 'lifecycle-run', 'owned-worker', self::chain($failures), []);
+
+        self::assertSame($delay === null ? AgentRunOutcome::FAILED : AgentRunOutcome::REQUEUED, $result->outcome);
+        self::assertSame($delay === null ? [] : [$delay], $delays);
+        self::assertSame($reason, $repository->finished['terminationReason'] ?? '');
+    }
+
+    /**
+     * @return iterable<string, array{list<Throwable>, int, ?int, string}>
+     */
+    public static function chains(): iterable
+    {
+        $credit      = new ProviderCreditExhaustedException(429);
+        $limit       = static fn (?int $seconds = null): ProviderRateLimitException => new ProviderRateLimitException('slow down', 429, retryAfter: $seconds);
+        $unsupported = new UnsupportedFeatureException('no tools');
+        yield 'too many requests, then used-up credit' => [[$limit(), $credit], 0, 30_000, ''];
+        yield 'used-up credit, then too many requests' => [[$credit, $limit()], 0, 30_000, ''];
+        yield 'no connection, then used-up credit' => [[new ProviderConnectionException('no route'), $credit], 0, 30_000, ''];
+        yield 'a chain inside a chain' => [[self::chain([$limit(120), $credit]), $credit], 0, 120_000, ''];
+        yield 'only used-up credit' => [[$credit, $credit], 0, null, 'not_retryable'];
+        yield 'used-up credit and a model that cannot do it' => [[$credit, $unsupported], 0, null, 'not_retryable'];
+        yield 'the shorter time comes last' => [[$limit(120), $limit(45)], 0, 45_000, ''];
+        yield 'the shorter time comes first' => [[$limit(45), $limit(120)], 0, 45_000, ''];
+        yield 'the shorter time is below the step of the queue' => [[$limit(0), $limit(120)], 0, 30_000, ''];
+        yield 'one names no time' => [[$limit(), $limit(120)], 0, 120_000, ''];
+        yield 'each time is over the limit of the queue' => [[$limit(86_400), $credit, $limit(90_000)], 0, 600_000, ''];
+        yield 'the last repeat of a mixed chain' => [[$limit(5), $credit], 2, 120_000, ''];
+        yield 'after three repeats a mixed chain ends' => [[$limit(5), $credit], 3, null, 'retries_exhausted'];
+        yield 'after three repeats, the other order' => [[$credit, $limit(5)], 3, null, 'retries_exhausted'];
+    }
+
+    /**
+     * @param list<Throwable> $failures
+     */
+    private static function chain(array $failures): FallbackChainExhaustedException
+    {
+        return FallbackChainExhaustedException::fromAttempts(array_map(static fn (Throwable $failure): array => ['configuration' => 'any', 'error' => $failure], $failures));
     }
 
     #[Test]

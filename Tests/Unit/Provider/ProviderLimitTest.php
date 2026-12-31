@@ -33,6 +33,7 @@ use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\AbstractLogger;
+use ReflectionProperty;
 use Stringable;
 
 /**
@@ -231,6 +232,37 @@ final class ProviderLimitTest extends AbstractUnitTestCase
 
         self::assertSame($requests, $this->requests);
         self::assertSame($requests === 2 ? 'Hello' : null, $answer);
+    }
+
+    /**
+     * The stream and the blocking request after it are one call for the person.
+     */
+    #[Test]
+    public function aStreamAndTheRequestAfterItShareTheLimitOfTheWaits(): void
+    {
+        $output        = [['type' => 'message', 'content' => [['type' => 'output_text', 'text' => 'Hello']]]];
+        $completed     = new Response(200, [], json_encode(['status' => 'completed', 'output' => $output], JSON_THROW_ON_ERROR));
+        $this->answers = [$this->refusal(['Retry-After' => '1']), $this->refusal(['Retry-After' => '10']), $completed, $this->refusal(['Retry-After' => '1']), $completed];
+        $adapter       = $this->adapter(OpenAiProvider::class);
+        self::assertInstanceOf(OpenAiProvider::class, $adapter);
+        $ask = static fn (): string => $adapter->chatCompletionWithToolsStreamingText(
+            [['role' => 'user', 'content' => 'Hi']],
+            [new ToolSpec(name: 'read', description: 'Reads.', parameters: ['type' => 'object'])],
+            ['model' => 'gpt-6-sol', 'openai_tools_transport' => 'responses'],
+            static function (string $text): void {},
+        )->content;
+
+        try {
+            $ask();
+            self::fail('The second refusal names a time that is over the limit.');
+        } catch (ProviderRateLimitException) {
+            self::assertSame(2, $this->requests);
+        }
+
+        // The next call has the whole limit again.
+        $this->requests = 3;
+        self::assertSame('Hello', $ask());
+        self::assertSame(0, (new ReflectionProperty(AbstractProvider::class, 'waitedBefore'))->getValue($adapter));
     }
 
     /**

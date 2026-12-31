@@ -14,6 +14,7 @@ use Netresearch\NrLlm\Domain\Enum\AgentRunTerminationReason;
 use Netresearch\NrLlm\Domain\ValueObject\AgentRun;
 use Netresearch\NrLlm\Domain\ValueObject\RunStep;
 use Netresearch\NrLlm\Exception\TransientFailureInterface;
+use Netresearch\NrLlm\Provider\Exception\FallbackChainExhaustedException;
 use Netresearch\NrLlm\Provider\Exception\ProviderRateLimitException;
 use Netresearch\NrLlm\Provider\Middleware\FailureClassifier;
 use Netresearch\NrLlm\Service\Agent\Exception\RunEnqueueFailedException;
@@ -67,16 +68,18 @@ final readonly class QueuedRunFailureRecovery
     public function recover(AgentRunHandle $handle, string $runUuid, string $workerIdentity, Throwable $e, array $steps): AgentRunResult
     {
         try {
-            $class = FailureClassifier::classify($e);
+            $class    = FailureClassifier::classify($e);
+            $failures = self::failures($e);
 
             // A class retrying cannot fix (auth, config, a 4xx client error,
             // used-up credit, ADR-339):
             // dead-letter immediately, distinct from PROVIDER_FAILED so it never
-            // reads as retryable. A failure outside any provider call that a
+            // reads as retryable. Of a fallback chain, one configuration that
+            // can work later is enough. A failure outside any provider call that a
             // retry can fix (a store that could not be read, ADR-228) is
             // retried; it is marked rather than classified, so the provider
             // circuit and fallback never count it.
-            if (!$class->isRetryableLater() && !$e instanceof TransientFailureInterface) {
+            if (!self::canWorkLater($failures) && !$e instanceof TransientFailureInterface) {
                 // Ownership-guarded like the requeue branch below: if this worker
                 // no longer owns the run (reaper reclaimed it), do NOT settle —
                 // return LEASE_LOST and leave the row to its current owner.
@@ -183,7 +186,7 @@ final readonly class QueuedRunFailureRecovery
             // retrying in-process would spend the whole retry budget in seconds,
             // inside the tick, and a rate limit is still there.
             if (!($currentRun instanceof AgentRun && $currentRun->origin !== '' && !QueueRouting::leavesTheProcess())) {
-                $this->dispatchRequeue($handle->uuid, $count, $e instanceof ProviderRateLimitException ? $e->retryAfter ?? 0 : 0);
+                $this->dispatchRequeue($handle->uuid, $count, self::shortestNamedTime($failures));
             }
 
             return new AgentRunResult(outcome: AgentRunOutcome::REQUEUED, runUuid: $runUuid, steps: $steps, error: $e);
@@ -204,6 +207,42 @@ final readonly class QueuedRunFailureRecovery
 
             return new AgentRunResult(outcome: AgentRunOutcome::FAILED, runUuid: $runUuid, steps: $steps, error: $e);
         }
+    }
+
+    /**
+     * The failure, or that of each configuration of a fallback chain.
+     *
+     * @return list<Throwable>
+     */
+    private static function failures(Throwable $e): array
+    {
+        return $e instanceof FallbackChainExhaustedException
+            ? array_merge(...array_map(static fn (array $attempt): array => self::failures($attempt['error']), $e->getAttemptErrors()))
+            : [$e];
+    }
+
+    /**
+     * @param list<Throwable> $failures
+     */
+    private static function canWorkLater(array $failures): bool
+    {
+        return array_filter($failures, static fn (Throwable $failure): bool => FailureClassifier::classify($failure)->isRetryableLater()) !== [];
+    }
+
+    /**
+     * The shortest time in seconds that a provider named, 0 for none: one
+     * configuration that works again is enough.
+     *
+     * @param list<Throwable> $failures
+     */
+    private static function shortestNamedTime(array $failures): int
+    {
+        $times = array_filter(
+            array_map(static fn (Throwable $failure): ?int => $failure instanceof ProviderRateLimitException ? $failure->retryAfter : null, $failures),
+            is_int(...),
+        );
+
+        return $times === [] ? 0 : min($times);
     }
 
     /**

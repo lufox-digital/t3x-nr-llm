@@ -18,6 +18,8 @@ use TYPO3\CMS\Core\Database\ConnectionPool;
 #[CoversClass(ProviderLimitRepository::class)]
 final class ProviderLimitRepositoryTest extends AbstractFunctionalTestCase
 {
+    private const SINCE = 1_700_000_000;
+
     #[Test]
     public function theLastCallOfEachConfigurationDecides(): void
     {
@@ -47,11 +49,22 @@ final class ProviderLimitRepositoryTest extends AbstractFunctionalTestCase
     #[Test]
     public function aCallBeforeTheWindowSaysNothing(): void
     {
-        $this->insertRow('openai', 'team-a', 'insufficient_quota', age: 61);
+        $this->insertRow('openai', 'team-a', 'insufficient_quota', time: self::SINCE - 1);
         self::assertSame([], $this->stoppedBy('insufficient_quota'));
 
-        $this->insertRow('openai', 'team-a', 'insufficient_quota', age: 60);
+        $this->insertRow('openai', 'team-a', 'insufficient_quota', time: self::SINCE);
         self::assertSame(['openai' => ['team-a']], $this->stoppedBy('insufficient_quota'));
+    }
+
+    /**
+     * A call without a provider record has no row to be shown in.
+     */
+    #[Test]
+    public function aCallWithoutAProviderIsLeftOut(): void
+    {
+        $this->insertRow('', '', 'insufficient_quota');
+
+        self::assertSame([], $this->stoppedBy('insufficient_quota'));
     }
 
     /**
@@ -59,13 +72,13 @@ final class ProviderLimitRepositoryTest extends AbstractFunctionalTestCase
      */
     private function stoppedBy(string $reason): array
     {
-        $configurations = $this->getService(ProviderLimitRepository::class)->stoppedBy($reason, time() - 60);
+        $configurations = $this->getService(ProviderLimitRepository::class)->stoppedBy($reason, self::SINCE);
         ksort($configurations);
 
         return $configurations;
     }
 
-    private function insertRow(string $provider, string $configuration, string $reason, int $cacheHit = 0, int $age = 0): void
+    private function insertRow(string $provider, string $configuration, string $reason, int $cacheHit = 0, int $time = self::SINCE): void
     {
         $this->getService(ConnectionPool::class)->getConnectionForTable('tx_nrllm_telemetry')->insert('tx_nrllm_telemetry', [
             'pid'                      => 0,
@@ -76,7 +89,7 @@ final class ProviderLimitRepositoryTest extends AbstractFunctionalTestCase
             'success'                  => $reason === '' ? 1 : 0,
             'error_reason'             => $reason,
             'cache_hit'                => $cacheHit,
-            'crdate'                   => time() - $age,
+            'crdate'                   => $time,
         ]);
     }
 }

@@ -1219,13 +1219,16 @@
                 <source>Credit used up</source>
             </trans-unit>
             <trans-unit id="analytics.health.limit.credit.todo">
-                <source>The last call was refused. Top up the account or raise the spending limit at the provider. Configurations: %s</source>
+                <source>The last call was refused. Top up the account or raise the spending limit at the provider.</source>
+            </trans-unit>
+            <trans-unit id="analytics.health.limit.configurations">
+                <source>Configurations: %s</source>
             </trans-unit>
             <trans-unit id="analytics.health.limit.rate">
                 <source>Too many requests</source>
             </trans-unit>
             <trans-unit id="analytics.health.limit.rate.todo">
-                <source>The last call was refused. It works again after a while. If it happens often, ask the provider for a higher limit. Configurations: %s</source>
+                <source>The last call was refused. It works again after a while. If it happens often, ask the provider for a higher limit.</source>
             </trans-unit>
             <trans-unit id="analytics.health.circuit.offShort">
                 <source>not evaluated</source>

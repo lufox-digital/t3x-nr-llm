@@ -17,6 +17,7 @@ use Netresearch\NrLlm\Controller\Backend\Response\ToggleActiveResponse;
 use Netresearch\NrLlm\Domain\Model\Provider;
 use Netresearch\NrLlm\Domain\Repository\ProviderRepository;
 use Netresearch\NrLlm\Provider\Exception\ProviderConfigurationException;
+use Netresearch\NrLlm\Provider\Exception\ProviderCreditExhaustedException;
 use Netresearch\NrLlm\Provider\Exception\ProviderException;
 use Netresearch\NrLlm\Provider\Exception\ProviderResponseException;
 use Netresearch\NrLlm\Provider\ProviderAdapterRegistryInterface;
@@ -222,6 +223,9 @@ final class ProviderController extends ActionController
 
         try {
             $result = $this->providerAdapterRegistry->testProviderConnection($provider);
+            if (($result['reason'] ?? '') === ProviderCreditExhaustedException::REASON) {
+                $result['message'] = $this->whatToDoAboutUsedUpCredit();
+            }
 
             $response = new JsonResponse(TestConnectionResponse::fromResult($result)->jsonSerialize());
         } catch (ProviderResponseException $e) {
@@ -234,7 +238,7 @@ final class ProviderController extends ActionController
                 'provider_uid' => $uid,
             ]);
             $response = new JsonResponse(
-                (new ErrorResponse($this->describeProviderFailureToAdministrator($e, $this->localize('LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:error.provider.testUpstreamError', 'Upstream LLM provider returned an error during connection test.'))))->jsonSerialize(),
+                (new ErrorResponse($this->localize('LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:error.provider.testUpstreamError', 'Upstream LLM provider returned an error during connection test.')))->jsonSerialize(),
                 502,
             );
         } catch (ProviderConfigurationException $e) {
@@ -253,7 +257,7 @@ final class ProviderController extends ActionController
                 'provider_uid' => $uid,
             ]);
             $response = new JsonResponse(
-                (new ErrorResponse($this->describeProviderFailureToAdministrator($e, $this->localize('LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:error.provider.testProviderError', 'LLM provider error during connection test. See system log for details.'))))->jsonSerialize(),
+                (new ErrorResponse($this->localize('LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:error.provider.testProviderError', 'LLM provider error during connection test. See system log for details.')))->jsonSerialize(),
                 502,
             );
         } catch (Throwable $e) {

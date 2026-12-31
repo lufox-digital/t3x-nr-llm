@@ -85,6 +85,14 @@ stays what its status says.
      - Yes, not before the named time, 10 minutes at most
      - No
 
+**One configuration that can work later is enough for a queued run.** The
+failure of a fallback chain holds one failure for each configuration. The run
+goes back to the queue when one of them can work later, whatever the others
+say and wherever it stands in the chain. It waits for the shortest time that a
+provider names, not less than the usual step of the queue and not more than 10
+minutes. The number of repeats is the same as for every run. Only a chain in
+which nothing can work later ends at once.
+
 The circuit belongs to an endpoint (:ref:`ADR-336 <adr-336>`), which several
 accounts share. One empty account must not close it for the others.
 
@@ -106,7 +114,10 @@ Consequences
 
 - ●● The log, the telemetry and the module say whether waiting helps.
 - ● A short rate limit no longer reaches the person.
-- ● A run in the queue no longer spends its attempts on an empty account.
+- ● A run in the queue no longer spends its attempts on an empty account when
+  nothing else can answer.
+- ◐ A repeated run of a mixed chain calls the empty account again before
+  another configuration answers.
 - ◐ A request can take up to 10 seconds longer.
 - ◐ The module reads the telemetry. It shows nothing when that is switched off,
   and no used-up credit of a configuration that was only called as a fallback.

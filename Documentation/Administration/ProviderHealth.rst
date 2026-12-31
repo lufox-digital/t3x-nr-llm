@@ -77,7 +77,8 @@ configuration (:ref:`adr-339`):
 
 -   **Credit used up** names the configurations whose account has no credit
     left or reached a spending limit. Top up the account or raise the limit at
-    the provider. nr_llm does not repeat such a call.
+    the provider. nr_llm does not repeat such a call. Images, speech and
+    translation call without a configuration, so the entry names none for them.
 -   **Too many requests** passes by itself. Ask the provider for a higher limit
     when it happens often.
 

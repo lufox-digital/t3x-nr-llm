@@ -42,7 +42,12 @@ trait UsedUpCreditTrait
     private function describeProviderFailureToAdministrator(Throwable $failure, string $otherwise): string
     {
         return ProviderCreditExhaustedException::causeOf($failure) instanceof ProviderCreditExhaustedException
-            ? $this->localize('LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:error.provider.creditExhausted.todo', 'The credit is used up, or a spending limit is reached. Top up the account or raise the spending limit at the provider.')
+            ? $this->whatToDoAboutUsedUpCredit()
             : $otherwise;
+    }
+
+    private function whatToDoAboutUsedUpCredit(): string
+    {
+        return $this->localize('LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:error.provider.creditExhausted.todo', 'The credit is used up, or a spending limit is reached. Top up the account or raise the spending limit at the provider.');
     }
 }

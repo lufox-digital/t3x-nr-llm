@@ -48,6 +48,8 @@ final readonly class ProviderLimitRepository
             ->where(
                 $last->expr()->gte('crdate', $last->createNamedParameter($since, Connection::PARAM_INT)),
                 $last->expr()->eq('cache_hit', $last->createNamedParameter(0, Connection::PARAM_INT)),
+                // A pinned provider without a record is stored without a name.
+                $last->expr()->neq('provider', $last->createNamedParameter('')),
             )
             ->groupBy('provider', 'configuration_identifier');
         $uids = array_map(self::toInt(...), $last->executeQuery()->fetchFirstColumn());

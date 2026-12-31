@@ -362,8 +362,7 @@ class OpenAiProvider extends AbstractProvider implements
 
             return $this->toolsViaResponses($messages, $tools, $options, $model, $effort);
         } catch (ProviderRateLimitException $e) {
-            $waited = 0;
-            if ($opened || !$this->waitsFor($e, $waited)) {
+            if ($opened || !$this->waitsFor($e, $this->waitedBefore)) {
                 throw $e;
             }
 

@@ -76,7 +76,7 @@ final readonly class ProviderHealthReport
      *         successRate: float|null,
      *         avgLatencyMs: float|null,
      *         latencyMeasured: bool,
-     *         limits: array{credit: string, rate: string},
+     *         limits: array{credit: array{stopped: bool, configurations: string}, rate: array{stopped: bool, configurations: string}},
      *         circuits: list<array{records: string, status: string, consecutiveFailures: int}>
      *     }>
      * }
@@ -90,7 +90,7 @@ final readonly class ProviderHealthReport
         $rate    = $this->limits->stoppedBy(ProviderRateLimitException::REASON, time() - $this->health->windowSeconds());
 
         $rows = [];
-        foreach ($this->providerKeys($scores, $records) as $provider) {
+        foreach ($this->providerKeys($scores, $records, $credit) as $provider) {
             $score = $scores[$provider] ?? null;
 
             $rows[] = [
@@ -105,10 +105,9 @@ final readonly class ProviderHealthReport
                 // flag, never the value itself. Read by the latency cell in
                 // Resources/Private/Templates/Backend/Analytics/Index.html.
                 'latencyMeasured' => $score?->avgLatencyMs !== null,
-                // The configurations whose last call the provider refused.
-                'limits' => [
-                    'credit' => implode(', ', $credit[$provider] ?? []),
-                    'rate'   => implode(', ', $rate[$provider] ?? []),
+                'limits'          => [
+                    'credit' => self::limit($credit[$provider] ?? []),
+                    'rate'   => self::limit($rate[$provider] ?? []),
                 ],
                 'circuits' => $this->circuits($records[$provider] ?? [$provider => []], $circuit->cooldownSeconds),
             ];
@@ -119,6 +118,22 @@ final readonly class ProviderHealthReport
             'reorderFallback'       => $this->health->reorderEnabled(),
             'circuitBreakerEnabled' => $circuit->enabled,
             'providers'             => $rows,
+        ];
+    }
+
+    /**
+     * Whether the provider refused the last call of a configuration, and which.
+     * Images, speech and translation call without one and have no name here.
+     *
+     * @param list<string> $configurations
+     *
+     * @return array{stopped: bool, configurations: string}
+     */
+    private static function limit(array $configurations): array
+    {
+        return [
+            'stopped'        => $configurations !== [],
+            'configurations' => implode(', ', array_filter($configurations, static fn (string $name): bool => $name !== '')),
         ];
     }
 
@@ -170,7 +185,7 @@ final readonly class ProviderHealthReport
     /**
      * Every provider worth a row, sorted, without duplicates.
      *
-     * The union of two sets, because neither alone is the answer: the
+     * The union of three sets, because none alone is the answer: the
      * configured active providers (so one that has not been called shows up as
      * "no data" instead of vanishing) and the providers the telemetry window
      * saw (so a specialized service's provider — image, speech, translation,
@@ -179,6 +194,8 @@ final readonly class ProviderHealthReport
      * record carries that adapter type). Health is keyed by ADAPTER TYPE, not by
      * provider record, so two records on the same adapter share one row. A
      * circuit belongs to an endpoint (ADR-336), so that row can list several.
+     * The third set are the providers with used-up credit, which is shown for
+     * longer than the window of the scores.
      *
      * NOT covered: ad-hoc calls with a pinned provider
      * ({@see \Netresearch\NrLlm\Service\LlmServiceManager::chat()} and siblings
@@ -187,7 +204,7 @@ final readonly class ProviderHealthReport
      * which {@see \Netresearch\NrLlm\Service\Health\ProviderHealthRepositoryInterface::scoresSince()}
      * excludes — and {@see \Netresearch\NrLlm\Provider\Middleware\CircuitBreakerMiddleware}
      * keys their circuit on the identifier instead (`ad-hoc:chat:openai`), one
-     * per operation. Neither set can produce that key, and the store offers no
+     * per operation. No set can produce that key, and the store offers no
      * way to enumerate keys, so an ad-hoc circuit is not in this table — while
      * an `openai` row, if a provider record exists, reports the SEPARATE circuit
      * keyed `openai`. Closing this means giving the transient configuration its
@@ -198,12 +215,13 @@ final readonly class ProviderHealthReport
      *
      * @param array<string, ProviderHealthScore>         $scores
      * @param array<string, array<string, list<string>>> $records
+     * @param array<string, list<string>>                $credit
      *
      * @return list<string>
      */
-    private function providerKeys(array $scores, array $records): array
+    private function providerKeys(array $scores, array $records, array $credit): array
     {
-        $keys = array_keys($scores + $records);
+        $keys = array_keys($scores + $records + $credit);
         sort($keys);
 
         return $keys;
