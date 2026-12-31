@@ -168,6 +168,8 @@ final class DeleteRecordToolRedirectsTest extends AbstractFunctionalTestCase
         yield 'with the uid in second place' => ['t3://page?type=0&uid=2'];
         yield 'with the parameters of the link wizard' => ['t3://page?uid=2 - - - &a=1'];
         yield 'the bare uid of old records' => ['2'];
+        yield 'with a zero before the uid' => ['t3://page?uid=02'];
+        yield 'the bare uid with a zero' => ['02'];
         yield 'the translation that is deleted with the page' => ['t3://page?uid=3'];
     }
 

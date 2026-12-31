@@ -156,7 +156,11 @@ final readonly class PageRedirectReader
         $queryBuilder = $this->connectionPool->getQueryBuilderForTable(self::TABLE);
         $queryBuilder->getRestrictions()->removeAll()->add(GeneralUtility::makeInstance(DeletedRestriction::class));
 
-        $targets = [];
+        // TYPO3 reads a uid with leading zeros too, as somebody may type it.
+        $targets = [
+            $queryBuilder->expr()->like('target', $queryBuilder->createNamedParameter('t3://page?%uid=0%')),
+            $queryBuilder->expr()->like('target', $queryBuilder->createNamedParameter('0%')),
+        ];
         foreach ($pageUids as $pageUid) {
             $targets[] = $queryBuilder->expr()->like('target', $queryBuilder->createNamedParameter('t3://page?%uid=' . $pageUid . '%'));
             $targets[] = $queryBuilder->expr()->like('target', $queryBuilder->createNamedParameter($pageUid . '%'));
