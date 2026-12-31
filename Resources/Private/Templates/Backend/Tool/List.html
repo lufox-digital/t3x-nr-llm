@@ -28,6 +28,17 @@
             <a href="https://docs.typo3.org/p/netresearch/nr-llm/main/en-us/" target="_blank" rel="noopener" class="badge badge-info text-decoration-none"><f:translate key="LLL:EXT:nr_llm/Resources/Private/Language/locallang.xlf:seeAlso.docs" default="Read the documentation" /></a>
         </div>
 
+        <f:if condition="{proposalSetup}">
+            <f:be.infobox
+                title="{f:translate(key: 'LLL:EXT:nr_llm/Resources/Private/Language/locallang_mod_tool.xlf:proposal.title')}"
+                state="{f:if(condition: proposalSetup.works, then: '0', else: '1')}"
+            >
+                <f:for each="{proposalSetup.sentences}" as="sentence">
+                    <p><f:translate key="LLL:EXT:nr_llm/Resources/Private/Language/locallang_mod_tool.xlf:{sentence.key}" arguments="{0: sentence.value}" /></p>
+                </f:for>
+            </f:be.infobox>
+        </f:if>
+
         <f:render partial="Backend/Glossary" />
 
         <div class="row">

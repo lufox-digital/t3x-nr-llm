@@ -76,6 +76,26 @@ final readonly class ProposalStore implements ProposalStoreInterface
         return isset($connection->createSchemaManager()->listTableColumns(self::RUNS)['proposal']);
     }
 
+    /**
+     * What an administrator has not set up yet, whoever starts a run; null when
+     * the workspace can take proposals.
+     */
+    public function missingSetup(int $workspace): ?ProposalRefusal
+    {
+        if (!self::hasColumn($this->connectionPool->getConnectionForTable(self::RUNS))) {
+            return ProposalRefusal::COLUMN;
+        }
+
+        $record = $workspace > 0 && class_exists(WorkspacePublishGate::class) && $this->proposals->isVersioned('tt_content') && isset($this->proposals->tca()['sys_workspace'])
+            ? ($this->proposals->rows('sys_workspace', [$workspace])[$workspace] ?? null)
+            : null;
+        if ($record === null || self::toInt($record['deleted'] ?? 0) !== 0) {
+            return ProposalRefusal::WORKSPACE;
+        }
+
+        return (self::toInt($record['publish_access'] ?? 0) & self::ONLY_FROM_THE_PUBLISH_STAGE) === 0 ? ProposalRefusal::PUBLISH_STAGE : null;
+    }
+
     public function store(int $runUid, ToolCall $call, ToolInterface $tool, AiActorContext $actor, int $workspace): ?ProposalRefusal
     {
         $table = self::TABLES[$call->name] ?? null;
@@ -83,8 +103,9 @@ final readonly class ProposalStore implements ProposalStoreInterface
             return ProposalRefusal::TOOL;
         }
 
-        if (!self::hasColumn($this->connectionPool->getConnectionForTable(self::RUNS))) {
-            return ProposalRefusal::COLUMN;
+        $missing = $this->missingSetup($workspace);
+        if ($missing instanceof ProposalRefusal) {
+            return $missing;
         }
 
         $user = $this->memberWhoMayPublish($actor, $workspace);
@@ -196,22 +217,12 @@ final readonly class ProposalStore implements ProposalStoreInterface
      */
     private function memberWhoMayPublish(AiActorContext $actor, int $workspace): BackendUserAuthentication|ProposalRefusal
     {
-        $record = $workspace > 0 && class_exists(WorkspacePublishGate::class) && $this->proposals->isVersioned('tt_content') && isset($this->proposals->tca()['sys_workspace'])
-            ? ($this->proposals->rows('sys_workspace', [$workspace])[$workspace] ?? null)
-            : null;
-        if ($record === null || self::toInt($record['deleted'] ?? 0) !== 0) {
-            return ProposalRefusal::WORKSPACE;
-        }
-
-        if ((self::toInt($record['publish_access'] ?? 0) & self::ONLY_FROM_THE_PUBLISH_STAGE) === 0) {
-            return ProposalRefusal::PUBLISH_STAGE;
-        }
-
         $user = $this->users->resolve(AiActorContext::backendUser($actor->backendUserUid, workspaceId: $workspace));
         if (!$user instanceof BackendUserAuthentication) {
             return ProposalRefusal::MEMBER;
         }
 
+        $record = $this->proposals->rows('sys_workspace', [$workspace])[$workspace] ?? [];
         $access = $user->checkWorkspace($workspace);
         if (self::toInt($record['custom_stages'] ?? 0) > 0 && !$user->isAdmin() && (!is_array($access) || ($access['_ACCESS'] ?? '') !== 'owner')) {
             return ProposalRefusal::CUSTOM_STAGES;

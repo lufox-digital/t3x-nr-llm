@@ -32,6 +32,7 @@ use Netresearch\NrLlm\Tests\Unit\Service\Tool\Fixtures\ToolRegistryDiagnosticLog
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Message\ResponseInterface;
 use ReflectionClass;
 use RuntimeException;
@@ -39,12 +40,14 @@ use Throwable;
 use TYPO3\CMS\Backend\Routing\Route;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
+use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Http\NormalizedParams;
 use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 use TYPO3\CMS\Core\Page\PageRenderer;
+use TYPO3\CMS\Extbase\Configuration\ConfigurationManagerInterface;
 use TYPO3\CMS\Extbase\Mvc\ExtbaseRequestParameters;
 use TYPO3\CMS\Extbase\Mvc\Request as ExtbaseRequest;
 
@@ -63,6 +66,9 @@ use TYPO3\CMS\Extbase\Mvc\Request as ExtbaseRequest;
 #[CoversClass(ToolAuditRepository::class)]
 final class ToolControllerTest extends AbstractFunctionalTestCase
 {
+    /** @var non-empty-string[] */
+    protected array $coreExtensionsToLoad = ['extbase', 'fluid', 'workspaces'];
+
     protected function tearDown(): void
     {
         unset($GLOBALS['BE_USER'], $GLOBALS['TYPO3_REQUEST'], $GLOBALS['LANG']);
@@ -119,6 +125,34 @@ final class ToolControllerTest extends AbstractFunctionalTestCase
 
         self::assertSame(1, substr_count($body, 'Excluded by'), 'only the excluded tool carries the note');
         self::assertMatchesRegularExpression('/Excluded by.*Editorial chat \\(<code class="text-break">editorial-chat<\\/code>\\).*data-tool="delete_record".*data-tool="move_page"/s', $body);
+    }
+
+    /**
+     * A wrong value of the setting is told here, not only on a card (ADR-327).
+     */
+    #[Test]
+    #[TestWith([1, 'callout-success', 'waits in the workspace “Proposals”'])]
+    #[TestWith([99, 'callout-warning', 'no workspace has the number 99'])]
+    #[TestWith([0, null, ''])]
+    public function listActionSaysWhetherTheWorkspaceForProposalsWorks(int $workspace, ?string $severity, string $sentence): void
+    {
+        $this->importFixture('BeUsers.csv');
+        $backendUser     = $this->setUpBackendUser(1);
+        $GLOBALS['LANG'] = $this->get(LanguageServiceFactory::class)->createFromUserPreferences($backendUser);
+        $this->toolConnectionPool()->getConnectionForTable('sys_workspace')->insert('sys_workspace', ['uid' => 1, 'title' => 'Proposals', 'members' => 'be_users_2', 'publish_access' => 1]);
+        $this->getService(ExtensionConfiguration::class)->set('nr_llm', ['tools' => ['proposalWorkspace' => $workspace]]);
+
+        // From the container, so the check is wired.
+        $request = $this->createBackendRequest();
+        $this->getService(ConfigurationManagerInterface::class)->setRequest($request);
+        $controller = $this->getService(ToolController::class);
+        $this->setPrivateProperty($controller, 'request', $request);
+        $body = (string) $controller->listAction()->getBody();
+
+        self::assertSame($severity === null ? 0 : 1, substr_count($body, 'Preview of proposed changes'));
+        if ($severity !== null) {
+            self::assertMatchesRegularExpression('/' . $severity . '".*Preview of proposed changes.*' . preg_quote($sentence, '/') . '/s', $body);
+        }
     }
 
     #[Test]

@@ -194,6 +194,12 @@ tools.createRecordDraft.deniedTables =
 # cat=tools; type=string; label=Recommended text lengths on a write proposal: Comma-separated entries "table.field:min-max" (characters of the plain text). A write proposal shows the length of the proposed value against this range, for example "pages.description:140-160". The range comes from here and never from the model. A field without an entry shows no length at all: a bare count says nothing without a target. An empty value removes every range, including the default. An entry that cannot be read is ignored.
 tools.structuredPreview.ranges = pages.description:140-160
 
+# The preview of a proposed change (ADR-327). 0 = off. ProposalSetup tells an
+# administrator in the Tools module whether the workspace named here works.
+
+# cat=tools; type=int+; label=Workspace for proposals: The number of a workspace, or 0 to switch this off (default). With a workspace, a change that the assistant proposes in the chat is stored there before anybody has approved it. The approval card then links to the page with the change, and the approval makes exactly this version live. It works for field changes of pages and content elements in a chat that works in live. Prepare three things: 1. Create a workspace that is used for nothing else, and switch on "Publish only content in publish stage" in it. 2. Add everybody who uses the chat as a member. 3. These members also need the right to edit live, otherwise they get no preview. IMPORTANT: other extensions that react to a saved record, for example an automatic translation, get the text at the moment it is stored, before the approval, and may send it to an external service. After saving, open the module Tools of this extension: it says whether the workspace works, and what is missing. The live workspace (0) cannot be used for proposals.
+tools.proposalWorkspace = 0
+
 # =============================================================================
 # External web pages (ADR-202)
 # =============================================================================

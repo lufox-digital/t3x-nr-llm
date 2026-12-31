@@ -11,6 +11,7 @@ namespace Netresearch\NrLlm\Controller\Backend;
 
 use Closure;
 use Netresearch\NrLlm\Domain\Enum\ToolAuditScope;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalSetup;
 use Netresearch\NrLlm\Service\Tool\ToolAuditRepositoryInterface;
 use Netresearch\NrLlm\Service\Tool\ToolAvailabilityServiceInterface;
 use Netresearch\NrLlm\Service\Tool\ToolExclusionReadout;
@@ -73,6 +74,9 @@ final class ToolController extends ActionController
         // this pool's connection. Optional and trailing like the others.
         private readonly ?ConnectionPool $connectionPool = null,
         private readonly ?LoggerInterface $logger = null,
+        // Whether the workspace for proposals is set up (ADR-327). Optional
+        // and trailing like the others.
+        private readonly ?ProposalSetup $proposalSetup = null,
     ) {}
 
     public function listAction(): ResponseInterface
@@ -91,6 +95,8 @@ final class ToolController extends ActionController
             // Keyed by tool name: the active configurations that exclude it.
             // A row with no entry is excluded by none.
             'exclusions' => $this->exclusions?->byTool() ?? [],
+            // Null while the preview of proposed changes is switched off.
+            'proposalSetup' => $this->proposalSetup?->state(),
         ]);
 
         return $moduleTemplate->renderResponse('Backend/Tool/List');
