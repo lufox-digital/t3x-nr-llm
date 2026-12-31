@@ -467,6 +467,111 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
         $this->assertNothingLeft();
     }
 
+    /**
+     * An update can add a column to a table while a proposal waits. Its default
+     * is no edit, whatever the live row holds there by now.
+     */
+    #[Test]
+    public function aColumnThatAnUpdateAddedIsNoEdit(): void
+    {
+        self::assertNull($this->storeFor('tt_content', self::IMAGE));
+        $this->withNewColumns(function (): void {
+            $this->change('tt_content', ['tx_test_new' => 'By an editor'], ['uid' => self::IMAGE]);
+
+            self::assertTrue($this->store->discard(self::RUN));
+        });
+
+        $this->assertNothingLeft();
+    }
+
+    #[Test]
+    public function whatAPersonWroteIntoAnAddedColumnStays(): void
+    {
+        self::assertNull($this->storeFor('tt_content', self::IMAGE));
+        $versions = $this->versions();
+        $this->withNewColumns(function (): void {
+            $this->change('tt_content', ['tx_test_new' => 'By a member'], ['t3ver_wsid' => 1]);
+
+            self::assertTrue($this->store->discard(self::RUN));
+        });
+
+        self::assertSame($versions, $this->versions());
+        self::assertSame('', $this->column());
+    }
+
+    /**
+     * When nothing can be compared, nobody can say that a person changed the
+     * versions. They stay, and so does the note that names them.
+     */
+    #[Test]
+    public function whatCannotBeComparedIsKeptWithItsNote(): void
+    {
+        $this->withNewColumns(function (): void {
+            self::assertNull($this->storeFor('tt_content', self::IMAGE));
+        });
+        $note     = $this->column();
+        $versions = $this->versions();
+
+        self::assertFalse($this->store->discard(self::RUN), 'a column is gone');
+        self::assertSame($note, $this->column());
+        self::assertSame($versions, $this->versions());
+
+        foreach (['tt_content', 'sys_file_reference'] as $table) {
+            $this->pool->getConnectionForTable($table)->delete($table, ['t3ver_wsid' => 1]);
+        }
+
+        foreach (['another key', ''] as $key) {
+            self::assertTrue($this->store->discard(self::RUN));
+            self::assertNull($this->storeFor('tt_content', self::IMAGE));
+            $note     = $this->column();
+            $versions = $this->versions();
+            $before   = $this->configure('TYPO3_CONF_VARS', ['SYS' => []])['SYS'];
+            self::assertIsArray($before);
+            $this->configure('TYPO3_CONF_VARS', ['SYS' => ['encryptionKey' => $key]]);
+
+            self::assertFalse($this->store->discard(self::RUN), 'the key is "' . $key . '"');
+            self::assertSame($note, $this->column());
+            self::assertSame($versions, $this->versions());
+
+            $this->configure('TYPO3_CONF_VARS', ['SYS' => ['encryptionKey' => $before['encryptionKey']]]);
+            self::assertTrue($this->store->discard(self::RUN));
+            $this->assertNothingLeft();
+        }
+    }
+
+    /**
+     * As soon as a person removed the versions, nothing has to be compared.
+     */
+    #[Test]
+    public function aNoteThatCannotBeComparedEndsWithItsVersions(): void
+    {
+        self::assertNull($this->storeFor('tt_content', self::TEXT));
+        $this->configure('TYPO3_CONF_VARS', ['SYS' => ['encryptionKey' => 'another key']]);
+        $this->pool->getConnectionForTable('tt_content')->delete('tt_content', ['t3ver_wsid' => 1]);
+
+        self::assertTrue($this->store->discard(self::RUN));
+        $this->assertNothingLeft();
+    }
+
+    /**
+     * @param Closure(): void $act
+     */
+    private function withNewColumns(Closure $act): void
+    {
+        $connection = $this->pool->getConnectionForTable('tt_content');
+        foreach (['tt_content', 'sys_file_reference'] as $table) {
+            $connection->executeStatement('ALTER TABLE ' . $table . " ADD COLUMN tx_test_new varchar(100) DEFAULT '' NOT NULL");
+        }
+
+        try {
+            $act();
+        } finally {
+            foreach (['tt_content', 'sys_file_reference'] as $table) {
+                $connection->executeStatement('ALTER TABLE ' . $table . ' DROP COLUMN tx_test_new');
+            }
+        }
+    }
+
     #[Test]
     public function anUnreadableColumnIsKept(): void
     {
@@ -501,7 +606,9 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
     public function noTextOfARunOutlivesTheDeadline(string $status, Closure $arrange, bool $readable, string $named): void
     {
         self::assertNull($this->storeFor('tt_content', self::IMAGE));
-        $note = $this->column();
+        $note   = $this->column();
+        $system = $this->configure('TYPO3_CONF_VARS', [])['SYS'];
+        self::assertIsArray($system);
         $this->fillWithTexts();
         $this->change('tx_nrllm_agentrun', ['status' => $status], ['uid' => self::RUN]);
         $this->insertRun(8, $status);
@@ -538,6 +645,7 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
         self::assertStringContainsString($named, preg_replace('/\s+/', ' ', $this->purge()) ?? '');
         self::assertSame(1, $this->runs());
         ProposalPublishHook::$discarding = null;
+        $this->configure('TYPO3_CONF_VARS', ['SYS' => ['encryptionKey' => $system['encryptionKey']]]);
         $this->change('sys_workspace', ['deleted' => 0], ['uid' => 1]);
         $this->purge();
         self::assertSame([], $this->versions());
@@ -554,6 +662,9 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
             yield $name . ', a hook refuses' => [$status, static function (self $test): void {
                 $test->configure('TYPO3_CONF_VARS', ['SC_OPTIONS' => ['t3lib/class.t3lib_tcemain.php' => ['processCmdmapClass' => ['proposal_test' => ProposalPublishHook::class]]]]);
                 ProposalPublishHook::$discarding = static fn (): never => throw new RuntimeException(self::SECRET, 1799990011);
+            }, true, 'run 7: workspace 1, '];
+            yield $name . ', the encryption key changed' => [$status, static function (self $test): void {
+                $test->configure('TYPO3_CONF_VARS', ['SYS' => ['encryptionKey' => 'another key']]);
             }, true, 'run 7: workspace 1, '];
             yield $name . ', the note is not readable' => [$status, static fn (self $test) => $test->change('tx_nrllm_agentrun', ['proposal' => self::SECRET], ['uid' => self::RUN]), false, 'run 7: its note cannot be read'];
         }

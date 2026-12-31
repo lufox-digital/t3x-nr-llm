@@ -13,8 +13,8 @@ use JsonException;
 
 /**
  * The versions a run stored in the proposal workspace, as its `proposal`
- * column keeps them (ADR-327): where they are and keyed digests of them, never
- * a text of the proposal.
+ * column keeps them (ADR-327): where they are, keyed digests of them and the
+ * names of the columns these cover, never a text of the proposal.
  *
  * Without versions it is the note a store writes before the first version, so
  * a store that was cut off can be cleaned up.
@@ -26,6 +26,8 @@ final readonly class StoredProposal
     /**
      * @param list<array{string, int, int, string}> $versions   table, uid of the version, uid of its live row, digest of the version; the record's own first
      * @param string                                $liveDigest of the live rows under them
+     * @param array<string, list<string>>           $columns    the columns of each table that the digests cover
+     * @param string                                $key        a digest that depends on the encryption key alone
      */
     public function __construct(
         public int $workspace,
@@ -34,6 +36,8 @@ final readonly class StoredProposal
         public int $page,
         public array $versions = [],
         public string $liveDigest = '',
+        public array $columns = [],
+        public string $key = '',
     ) {}
 
     public function toJson(): string
@@ -59,6 +63,8 @@ final readonly class StoredProposal
             || !is_int($page = $data['page'] ?? null)
             || !is_array($rows = $data['versions'] ?? null)
             || !is_string($liveDigest = $data['liveDigest'] ?? null)
+            || !is_array($data['columns'] ?? null)
+            || !is_string($key = $data['key'] ?? null)
         ) {
             return null;
         }
@@ -72,6 +78,15 @@ final readonly class StoredProposal
             $versions[] = [$row[0], $row[1], $row[2], $row[3]];
         }
 
-        return new self($workspace, $table, $uid, $page, $versions, $liveDigest);
+        $columns = [];
+        foreach ($data['columns'] as $of => $names) {
+            if (!is_string($of) || !is_array($names)) {
+                return null;
+            }
+
+            $columns[$of] = array_values(array_filter($names, is_string(...)));
+        }
+
+        return new self($workspace, $table, $uid, $page, $versions, $liveDigest, $columns, $key);
     }
 }

@@ -178,9 +178,17 @@ final readonly class ProposalStore implements ProposalStoreInterface
         }
 
         $versions = $proposal->versions === [] ? $this->ofACutOffStore($proposal, $runUid) : $this->proposals->stillThere($proposal);
-        if (array_filter($versions, fn (array $version): bool => isset($version[3]) && $this->proposals->digest($version[0], $version[1]) !== $version[3]) !== []) {
-            $this->logger->notice('The versions of a proposal were changed by a person and stay.', ['run' => $runUid]);
-            $versions = [];
+        if ($proposal->versions !== [] && $versions !== []) {
+            if (!$this->proposals->isComparable($proposal, $this->proposals->under($proposal->versions, 1))) {
+                $this->logger->warning('The versions of a proposal cannot be compared any more and stay, for example because the encryption key changed.', ['run' => $runUid, 'workspace' => $proposal->workspace]);
+
+                return false;
+            }
+
+            if ($this->wasEdited($proposal, $versions)) {
+                $this->logger->notice('The versions of a proposal were changed by a person and stay.', ['run' => $runUid]);
+                $versions = [];
+            }
         }
 
         foreach ([$this->owner(self::toInt($run['be_user'] ?? 0), $proposal->workspace), $asAdministrator ? $this->administrator($proposal->workspace) : null] as $user) {
@@ -209,6 +217,22 @@ final readonly class ProposalStore implements ProposalStoreInterface
         $this->proposals->flush($proposal);
 
         return true;
+    }
+
+    /**
+     * @param list<array{string, int, int, string}> $versions
+     */
+    private function wasEdited(StoredProposal $proposal, array $versions): bool
+    {
+        $rows = $this->proposals->under($versions, 1);
+        $live = $this->proposals->under($versions, 2);
+        foreach ($versions as $position => $version) {
+            if ($this->proposals->wasEdited($proposal, $version, $rows[$position], $live[$position])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -363,18 +387,17 @@ final readonly class ProposalStore implements ProposalStoreInterface
             return ProposalRefusal::FILE_REFERENCES;
         }
 
-        $noted = [];
-        foreach ($versions as [$table, $version, $liveUid]) {
-            $noted[] = [$table, $version, $liveUid, (string) $this->proposals->digest($table, $version)];
-        }
+        $rows    = $this->proposals->under($versions, 1);
+        $columns = $this->proposals->columnsOf($versions, $rows);
+        $noted   = array_map(fn (array $version, array $row): array => [...$version, (string) $this->proposals->digestOf($version[0], $row, $columns)], $versions, $rows);
 
         // No encryption key, no digest: nothing could be compared later.
-        $liveDigest = $this->proposals->liveDigest($noted);
+        $liveDigest = $this->proposals->liveDigest($versions, $this->proposals->under($versions, 2), $columns);
         if ($liveDigest === null) {
             return ProposalRefusal::FAILED;
         }
 
-        return new StoredProposal($proposal->workspace, $proposal->table, $proposal->uid, $proposal->page, $noted, $liveDigest);
+        return new StoredProposal($proposal->workspace, $proposal->table, $proposal->uid, $proposal->page, $noted, $liveDigest, $columns, $this->proposals->key());
     }
 
     private function belongs(StoredProposal $proposal, string $table, int $live): bool

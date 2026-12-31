@@ -208,6 +208,67 @@ final class ProposalPublisherTest extends AbstractFunctionalTestCase
     }
 
     /**
+     * An update adds a column while a proposal waits. Then exactly what was
+     * shown goes live, or the card is shown again.
+     *
+     * @param array<string, int> $edited the row somebody used the new column in
+     */
+    #[Test]
+    #[DataProvider('usesOfAnAddedColumn')]
+    public function aColumnThatAnUpdateAddedDoesNotGoLiveUnseen(array $edited, ?ProposalRefusal $cause): void
+    {
+        $before = $this->liveRows();
+        $this->storeProposal('tt_content', self::IMAGE);
+        $connection = $this->pool->getConnectionForTable('tt_content');
+        $connection->executeStatement("ALTER TABLE tt_content ADD COLUMN tx_test_new varchar(100) DEFAULT '' NOT NULL");
+        try {
+            if ($edited !== []) {
+                $this->change('tt_content', ['tx_test_new' => 'Used'], $edited);
+            }
+
+            $live = $this->liveRows();
+
+            self::assertSame($cause, $this->publisher->lost(self::RUN));
+            $result = $this->publisher->publish(self::RUN, $this->callFor('tt_content', self::IMAGE));
+
+            self::assertSame($cause instanceof ProposalRefusal, $result->isError, $result->content);
+            if ($cause instanceof ProposalRefusal) {
+                self::assertSame($live, $this->liveRows());
+            } else {
+                $before['tt_content:31']['header'] = self::SECRET;
+                self::assertSame($this->plain($before), $this->plain(array_map(static fn (array $row): array => array_diff_key($row, ['tx_test_new' => 0]), $this->liveRows())));
+            }
+        } finally {
+            $connection->executeStatement('ALTER TABLE tt_content DROP COLUMN tx_test_new');
+        }
+    }
+
+    /**
+     * @return iterable<string, array{array<string, int>, ?ProposalRefusal}>
+     */
+    public static function usesOfAnAddedColumn(): iterable
+    {
+        yield 'nobody used it' => [[], null];
+        yield 'an editor used it in the live record' => [['uid' => self::IMAGE], ProposalRefusal::LIVE_CHANGED];
+        yield 'a member used it in the version' => [['t3ver_oid' => self::IMAGE], ProposalRefusal::VERSION_CHANGED];
+    }
+
+    #[Test]
+    public function whatCannotBeComparedIsNotPublished(): void
+    {
+        $this->storeProposal('tt_content', self::IMAGE);
+        $live = $this->liveRows();
+        $this->configure('TYPO3_CONF_VARS', ['SYS' => ['encryptionKey' => 'another key']]);
+
+        self::assertSame(ProposalRefusal::NOT_COMPARABLE, $this->publisher->lost(self::RUN));
+        $result = $this->publisher->publish(self::RUN, $this->callFor('tt_content', self::IMAGE));
+
+        self::assertTrue($result->isError);
+        self::assertStringContainsString('cannot be compared', $result->content);
+        self::assertSame($live, $this->liveRows());
+    }
+
+    /**
      * A visitor changes SYS_LASTCHANGED by opening the page, and a sort order
      * is no part of the proposal.
      */

@@ -58,6 +58,8 @@ enum ProposalRefusal: string
     case LIVE_CHANGED = 'live_changed';
     // A person changed or removed one of the stored versions.
     case VERSION_CHANGED = 'version_changed';
+    // A digest says nothing any more: the encryption key changed, or a column is gone.
+    case NOT_COMPARABLE = 'not_comparable';
     // Storing failed; the log names the exception class.
     case FAILED = 'failed';
 }

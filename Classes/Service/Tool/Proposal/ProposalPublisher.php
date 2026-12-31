@@ -209,7 +209,7 @@ final readonly class ProposalPublisher implements ProposalPublisherInterface
     {
         try {
             return count($this->proposals->stillThere($proposal)) !== count($proposal->versions)
-                || $this->proposals->liveDigest($proposal->versions) !== $proposal->liveDigest;
+                || $this->proposals->liveDigest($proposal->versions, $this->proposals->under($proposal->versions, 2), $proposal->columns) !== $proposal->liveDigest;
         } catch (Throwable) {
             return null;
         }
@@ -231,21 +231,31 @@ final readonly class ProposalPublisher implements ProposalPublisherInterface
             return ProposalRefusal::REPLACED;
         }
 
-        foreach ($proposal->versions as $position => [$table, , , $digest]) {
-            if ($this->proposals->digestOf($table, $versions[$position]) !== $digest) {
-                return ProposalRefusal::VERSION_CHANGED;
-            }
+        if (!$this->proposals->isComparable($proposal, $versions) || !$this->proposals->isComparable($proposal, $live)) {
+            return ProposalRefusal::NOT_COMPARABLE;
         }
 
-        return $this->proposals->liveDigest($proposal->versions, $live) === $proposal->liveDigest ? null : ProposalRefusal::LIVE_CHANGED;
+        // Publishing writes the whole version, so a column that an update added
+        // since has to hold the same in both rows, or the live value is lost.
+        $sameAdded = true;
+        foreach ($proposal->versions as $position => $version) {
+            if ($this->proposals->wasEdited($proposal, $version, $versions[$position], $live[$position])) {
+                return ProposalRefusal::VERSION_CHANGED;
+            }
+
+            $sameAdded = $sameAdded && $this->proposals->added($proposal, $version[0], $versions[$position]) === $this->proposals->added($proposal, $version[0], $live[$position]);
+        }
+
+        return $sameAdded && $this->proposals->liveDigest($proposal->versions, $live, $proposal->columns) === $proposal->liveDigest ? null : ProposalRefusal::LIVE_CHANGED;
     }
 
     private function named(?ProposalRefusal $cause): string
     {
         return match ($cause) {
-            ProposalRefusal::LIVE_CHANGED => 'the live record changed since the approval',
-            ProposalRefusal::REPLACED     => 'the stored proposal was replaced',
-            default                       => 'the stored version changed since the approval',
+            ProposalRefusal::LIVE_CHANGED   => 'the live record changed since the approval',
+            ProposalRefusal::REPLACED       => 'the stored proposal was replaced',
+            ProposalRefusal::NOT_COMPARABLE => 'the stored proposal cannot be compared any more, for example because the encryption key changed',
+            default                         => 'the stored version changed since the approval',
         };
     }
 
