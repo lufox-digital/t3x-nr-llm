@@ -46,7 +46,6 @@ use TYPO3\CMS\Core\Context\Context;
  * What the pipeline makes of used-up credit and of too many requests: the
  * fallback, the circuit, the telemetry row and the log line (ADR-339).
  */
-#[CoversClass(FailureClass::class)]
 #[CoversClass(FailureClassifier::class)]
 #[CoversClass(FallbackMiddleware::class)]
 #[CoversClass(CircuitBreakerMiddleware::class)]
