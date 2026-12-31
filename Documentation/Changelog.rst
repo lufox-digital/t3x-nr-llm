@@ -29,31 +29,30 @@ before upgrading.
 
    Changelog/Index
 
-.. _version-0-55-8:
+.. _version-0-56-0:
 
-Version 0.55.8 (2026-12-30)
+Version 0.56.0 (2026-12-31)
 ===========================
 
-Two access rules of a configuration are stricter. Check both after the update
-when users who are no administrators work with AI tasks or configurations.
+Run the database update directly after the code update
+(``vendor/bin/typo3 extension:setup``), and restart the workers.
 
-- **Allowed groups:** the allowed groups of a configuration also decide who
-  sees and runs its tasks in the :guilabel:`AI Tasks` module. When an editor
-  misses a task, add the group of the editor under
-  :guilabel:`Allowed Backend Groups` of the configuration, or give the task a
-  configuration without groups.
-- **Governance fields:** a backend group needs a grant under
-  :guilabel:`Allowed fields` to change the daily limits, the allowed groups,
-  tool groups and guardrails, the excluded tools, the data class of the system
-  prompt, the second approver, the draft workspace and the assignment scope of
-  a configuration. The same holds for the data class of a prompt snippet
-  (:ref:`adr-169`).
-- **Copies:** a copy of a configuration, a prompt snippet or a task is refused
-  when it would lose a value in a field that the user may not set. The one
-  exception is the mark that lets a snippet stand in the system message of a
-  caller: the copy is created without it.
-- **Administrators** are not affected by these three changes.
-- **Installation:** the README, the manual and the description of the extension
-  say that nr_llm needs a Composer-based TYPO3 installation.
+- **BREAKING, used-up credit at OpenRouter:** it is a
+  ``ProviderCreditExhaustedException``. Code that catches
+  ``ProviderConfigurationException`` for it has to catch the new class. HTTP 402
+  while running requests hold the budget is a ``ProviderRateLimitException``, the
+  parent class (:ref:`adr-339`).
+- **Fallback configuration:** it now answers when the credit or a spending limit
+  at a provider is used up. Check that the provider of the fallback
+  configuration may receive the data.
+- **Used-up credit** is told apart from too many requests. The table of provider
+  health in the :guilabel:`Analytics` module names the configurations.
+- **Image analysis:** the temperature of the ``VisionOptions`` is sent, so texts
+  can differ from before. ``VisionResponse`` tells whether an answer was cut at
+  the token limit.
+- **Deleting a page with an assistant:** the approval card names the redirects
+  that lose their target (:ref:`adr-340`).
+- **Dependent extensions** have to allow 0.56, because a constraint such as
+  ``^0.55`` does not include it.
 
 Details in the repository :file:`CHANGELOG.md`.

@@ -11,6 +11,33 @@ Earlier release highlights
 
 These are selected historical highlights, not a complete release ledger.
 
+.. _version-0-55-8:
+
+Version 0.55.8 (2026-12-30)
+===========================
+
+Two access rules of a configuration are stricter. Check both after the update
+when users who are no administrators work with AI tasks or configurations.
+
+- **Allowed groups:** the allowed groups of a configuration also decide who
+  sees and runs its tasks in the :guilabel:`AI Tasks` module. When an editor
+  misses a task, add the group of the editor under
+  :guilabel:`Allowed Backend Groups` of the configuration, or give the task a
+  configuration without groups.
+- **Governance fields:** a backend group needs a grant under
+  :guilabel:`Allowed fields` to change the daily limits, the allowed groups,
+  tool groups and guardrails, the excluded tools, the data class of the system
+  prompt, the second approver, the draft workspace and the assignment scope of
+  a configuration. The same holds for the data class of a prompt snippet
+  (:ref:`adr-169`).
+- **Copies:** a copy of a configuration, a prompt snippet or a task is refused
+  when it would lose a value in a field that the user may not set. The one
+  exception is the mark that lets a snippet stand in the system message of a
+  caller: the copy is created without it.
+- **Administrators** are not affected by these three changes.
+- **Installation:** the README, the manual and the description of the extension
+  say that nr_llm needs a Composer-based TYPO3 installation.
+
 .. _version-0-55-7:
 
 Version 0.55.7 (2026-12-29)
@@ -2286,14 +2313,14 @@ and update its Composer constraint deliberately. See
 upgrade wizards. Review configuration and integrations before reopening
 editor access.
 
-The current package line is 0.55. For that line, for example:
+The current package line is 0.56. For that line, for example:
 
 .. code-block:: bash
-   :caption: Select the 0.55 release line
+   :caption: Select the 0.56 release line
 
-   composer require netresearch/nr-llm:^0.55 --with-all-dependencies
+   composer require netresearch/nr-llm:^0.56 --with-all-dependencies
 
-This does not select a future 0.56 release. Choose its constraint explicitly
+This does not select a future 0.57 release. Choose its constraint explicitly
 when following that release's migration notes.
 
 .. _breaking-changes:
