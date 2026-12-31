@@ -60,7 +60,7 @@ release notes. ADR-327 holds the plan.
 | R4 discard | `ProposalStoreTest`: a user who left, was disabled or lost the right; a changed version; an unreadable column; a cut-off store beside a person's version |
 | R5 clean-up | `ProposalStoreTest`: each state a crash can leave; a waiting run, a queued run, a run with a valid lease |
 | R6 purge | `ProposalStoreTest`: a finished and a waiting run, discarded and not discardable |
-| R7 before the update | `ProposalStoreTest`: the column is dropped |
+| R7 before the update | `ProposalStoreTest`: the column is missing |
 | R8 no text | `ProposalStoreTest`: the column and every log entry of every case |
 | R9 page caches | `ProposalStoreTest`: the root line cache on the database backend |
 | Final checks | `make gate`; GitHub matrix |

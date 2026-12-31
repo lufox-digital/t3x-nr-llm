@@ -520,13 +520,17 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
     #[Test]
     public function beforeTheDatabaseUpdateNothingIsStoredAndBothCommandsWork(): void
     {
-        $this->pool->getConnectionForTable('tx_nrllm_agentrun')->executeStatement('ALTER TABLE tx_nrllm_agentrun DROP COLUMN proposal');
+        $connection = $this->pool->getConnectionForTable('tx_nrllm_agentrun');
         $this->change('tx_nrllm_agentrun', ['status' => 'completed'], ['uid' => self::RUN]);
-
-        self::assertSame(ProposalRefusal::COLUMN, $this->storeFor('tt_content', self::TEXT));
-        self::assertTrue($this->store->discard(self::RUN));
-        $this->reap();
-        $this->purge();
+        $connection->executeStatement('ALTER TABLE tx_nrllm_agentrun RENAME COLUMN proposal TO proposal_away');
+        try {
+            self::assertSame(ProposalRefusal::COLUMN, $this->storeFor('tt_content', self::TEXT));
+            self::assertTrue($this->store->discard(self::RUN));
+            $this->reap();
+            $this->purge();
+        } finally {
+            $connection->executeStatement('ALTER TABLE tx_nrllm_agentrun RENAME COLUMN proposal_away TO proposal');
+        }
 
         self::assertSame([], $this->versions());
         self::assertSame(0, $this->runs());
