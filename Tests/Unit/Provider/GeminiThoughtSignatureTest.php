@@ -661,8 +661,10 @@ final class GeminiThoughtSignatureTest extends AbstractUnitTestCase
         }
     }
 
-    /** @param list<array<string, mixed>>|null $items
-     * @param list<array<string, mixed>> $expectedParts */
+    /**
+     * @param list<array<string, mixed>>|null $items
+     * @param list<array<string, mixed>>      $expectedParts
+     */
     #[Test]
     #[DataProvider('emptyCarrierControls')]
     public function anEmptyOwnedPartsListIsDistinctFromNoCarrier(
@@ -841,7 +843,9 @@ final class GeminiThoughtSignatureTest extends AbstractUnitTestCase
 
     private int $unexpectedHttpCalls = 0;
 
-    /** @param list<ChatMessage> $messages
+    /**
+     * @param list<ChatMessage> $messages
+     *
      * @return non-empty-list<array<string, mixed>>
      */
     private function storedTranscript(array $messages): array

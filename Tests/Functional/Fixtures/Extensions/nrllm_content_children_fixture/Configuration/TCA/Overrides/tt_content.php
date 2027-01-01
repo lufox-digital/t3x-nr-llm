@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 use TYPO3\CMS\Core\Information\Typo3Version;
 
-defined('TYPO3') || exit;
+defined('TYPO3') || exit();
 
 /*
  * Content types for ADR-324, one per rule:

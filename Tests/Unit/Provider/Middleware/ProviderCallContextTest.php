@@ -163,10 +163,10 @@ final class ProviderCallContextTest extends TestCase
     #[Test]
     public function withConfigurationSwapsTheEntityButKeepsCorrelationAndSignals(): void
     {
-        $primary = (new LlmConfiguration());
+        $primary = new LlmConfiguration();
         $primary->setIdentifier('primary');
 
-        $fallback = (new LlmConfiguration());
+        $fallback = new LlmConfiguration();
         $fallback->setIdentifier('fallback');
 
         $base = ProviderCallContext::forConfiguration(ProviderOperation::Chat, $primary);

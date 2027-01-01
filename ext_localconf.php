@@ -30,7 +30,7 @@ use Psr\Log\LogLevel;
 use TYPO3\CMS\Core\Cache\Frontend\VariableFrontend;
 use TYPO3\CMS\Core\Log\Writer\FileWriter;
 
-defined('TYPO3') || exit;
+defined('TYPO3') || exit();
 
 (static function (): void {
     // Cache configuration (also in Configuration/Caching.php for TYPO3 v14+)

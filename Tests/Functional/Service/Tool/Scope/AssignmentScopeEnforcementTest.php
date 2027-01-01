@@ -608,7 +608,7 @@ final class AssignmentScopeEnforcementTest extends AbstractFunctionalTestCase
     #[Test]
     public function aPageCopyIsJudgedOnTheSubtreeOnlyWhenItTakesSubpagesAlong(): void
     {
-        $copy = (fn (int $levels): array => $this->call(
+        $copy = fn (int $levels): array => $this->call(
             $this->claimingRecords([self::IN_SCOPE_ELEMENT]),
             function (ToolExecutionContext $context) use ($levels): void {
                 $user = $context->actingBackendUser();
@@ -616,7 +616,7 @@ final class AssignmentScopeEnforcementTest extends AbstractFunctionalTestCase
                 $user->uc['copyLevels'] = $levels;
                 $this->command(['pages' => [self::BELOW => ['copy' => self::SCOPED]]], $context);
             },
-        ));
+        );
 
         $page = $copy(0);
         self::assertSame([], $this->refusals($page['trace']));

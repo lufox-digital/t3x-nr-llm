@@ -544,8 +544,11 @@ final class GeminiFunctionIdBoundaryTest extends AbstractUnitTestCase
         ];
     }
 
-    /** @param list<array{name:string,id?:string}> $calls
-     * @return list<array<string,mixed>> */
+    /**
+     * @param list<array{name:string,id?:string}> $calls
+     *
+     * @return list<array<string,mixed>>
+     */
     private function parts(array $calls): array
     {
         $parts = [['text' => 'Before.']];
@@ -625,8 +628,10 @@ final class GeminiFunctionIdBoundaryTest extends AbstractUnitTestCase
         return $wire;
     }
 
-    /** @param list<string> $responses
-     * @param list<RequestInterface> $requests */
+    /**
+     * @param list<string>           $responses
+     * @param list<RequestInterface> $requests
+     */
     private function provider(
         array $responses,
         array &$requests,
