@@ -52,6 +52,7 @@ use Netresearch\NrLlm\Service\Agent\AgentRunResult;
 use Netresearch\NrLlm\Service\Agent\AgentRuntime;
 use Netresearch\NrLlm\Service\Agent\AgentRuntimeInterface;
 use Netresearch\NrLlm\Service\Agent\ApprovalDecision;
+use Netresearch\NrLlm\Service\Agent\DependencyResumeCoordinator;
 use Netresearch\NrLlm\Service\Agent\Exception\ProcessRunNeedsSecondApproverException;
 use Netresearch\NrLlm\Service\Agent\InputSubmission;
 use Netresearch\NrLlm\Service\Agent\PendingPause;
@@ -641,6 +642,15 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
         yield 'the lease runs out' => [static function (self $test, AgentRun $run): void {
             $test->change('tx_nrllm_agentrun', ['status' => 'running', 'claimed_by' => 'gone', 'lease_expires' => 1], ['uid' => $run->uid]);
             self::assertTrue($test->persister->settleDeadLetteredStale($test->reread($run), time(), AgentRunTerminationReason::RETRIES_EXHAUSTED));
+        }, AgentRunStatus::FAILED];
+        // An earlier discard failed, so the run still has its versions when it waits for a remote agent.
+        yield 'it is cancelled while it waits for a remote agent' => [static function (self $test, AgentRun $run): void {
+            $test->change('tx_nrllm_agentrun', ['status' => 'waiting_for_dependency'], ['uid' => $run->uid]);
+            self::assertTrue($test->persister->cancelWaitingForDependency($test->reread($run)));
+        }, AgentRunStatus::CANCELLED];
+        yield 'its wait for a remote agent cannot be read' => [static function (self $test, AgentRun $run): void {
+            $test->change('tx_nrllm_agentrun', ['status' => 'waiting_for_dependency'], ['uid' => $run->uid]);
+            self::assertTrue($test->getService(DependencyResumeCoordinator::class)->failUnreadable($test->reread($run), 'unreadable'));
         }, AgentRunStatus::FAILED];
     }
 

@@ -1032,7 +1032,7 @@ final readonly class AgentRunPersister
     public function cancelWaitingForDependency(AgentRun $run): bool
     {
         try {
-            return $this->transitioned($run->uid, fn (): bool => $this->repository->cancelWaitingForDependency($run->uid));
+            return $this->ended($run, $this->transitioned($run->uid, fn (): bool => $this->repository->cancelWaitingForDependency($run->uid)));
         } catch (Throwable $exception) {
             $this->recordDiagnostic(
                 function () use ($exception): void {

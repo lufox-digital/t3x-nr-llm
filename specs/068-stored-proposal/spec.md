@@ -94,5 +94,5 @@ release notes. ADR-327 holds the plan.
 | R14 order | `ProposalOnWaitTest`: the live text when the discard begins; a discard that fails |
 | R15 reason | `ProposalOnWaitTest`: the stored state of each case of R11 |
 | R16 no announcement | `ProposalOnWaitTest`: events after storing and after the approval |
-| R17 the gates | `ProposalOnWaitTest`: one case per gate and per mark of the state, counting calls of the store and governance records; the fence during and after storing |
+| R17 the gates | `ProposalOnWaitTest`: one case per gate and per mark of the state, counting calls of the store and governance records; an ended process has no case of its own, its check stands in the same hook as the one of a lost claim; the fence during and after storing |
 | Final checks | `make gate`; GitHub matrix |

@@ -130,7 +130,7 @@ final readonly class DependencyResumeCoordinator
         $claimed = $this->persister->findRun($run->uuid);
         if (!$claimed instanceof AgentRun) {
             if (!$this->persister->releaseDependencyClaim($run, $leaseOwner)) {
-                $this->fail(new AgentRunHandle($run->uid, $run->uuid), self::POSITION_UNKNOWN, $leaseOwner);
+                $this->fail(self::handleToEnd($run), self::POSITION_UNKNOWN, $leaseOwner);
             }
 
             return null;
@@ -142,7 +142,7 @@ final readonly class DependencyResumeCoordinator
             $question = self::checkpointOf($claimed);
             if (!$handle instanceof AgentRunHandle || !$state instanceof SuspendedRunState || !$question instanceof DependencyCheckpoint
                 || !$this->persister->suspendForRemoteQuestion($handle, $state, $question)) {
-                $this->fail($handle ?? new AgentRunHandle($run->uid, $run->uuid), 'The replaced question could not be put back', $leaseOwner);
+                $this->fail($handle ?? self::handleToEnd($run), 'The replaced question could not be put back', $leaseOwner);
             }
 
             return null;
@@ -190,7 +190,7 @@ final readonly class DependencyResumeCoordinator
         $handle  = $claimed instanceof AgentRun ? $this->persister->resumeHandle($claimed) : null;
         if (!$claimed instanceof AgentRun || !$handle instanceof AgentRunHandle) {
             if (!$this->persister->releaseDependencyClaim($run, $leaseOwner)) {
-                $this->fail(new AgentRunHandle($run->uid, $run->uuid), self::POSITION_UNKNOWN, $leaseOwner);
+                $this->fail(self::handleToEnd($run), self::POSITION_UNKNOWN, $leaseOwner);
             }
 
             return false;
@@ -293,7 +293,7 @@ final readonly class DependencyResumeCoordinator
                 return null;
             }
 
-            return $this->fail(new AgentRunHandle($run->uid, $run->uuid), self::POSITION_UNKNOWN, $leaseOwner);
+            return $this->fail(self::handleToEnd($run), self::POSITION_UNKNOWN, $leaseOwner);
         }
 
         [$state, $checkpoint] = $this->decode($claimed) ?? [null, null];
@@ -338,6 +338,16 @@ final readonly class DependencyResumeCoordinator
     }
 
     /**
+     * The handle for ending a run whose position in its event stream is not
+     * known. It says whether the run holds a stored proposal, because the end
+     * of the run discards it (ADR-327).
+     */
+    private static function handleToEnd(AgentRun $run): AgentRunHandle
+    {
+        return new AgentRunHandle($run->uid, $run->uuid, holdsProposal: $run->holdsProposal);
+    }
+
+    /**
      * Fail a waiting run whose checkpoint cannot be read: claimed first, so a
      * run another worker is resuming is left alone. True when it was failed.
      */
@@ -350,7 +360,7 @@ final readonly class DependencyResumeCoordinator
             return false;
         }
 
-        $this->fail(new AgentRunHandle($run->uid, $run->uuid), $reason, $leaseOwner);
+        $this->fail(self::handleToEnd($run), $reason, $leaseOwner);
 
         return true;
     }
