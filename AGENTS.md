@@ -121,6 +121,10 @@ ALWAYS use the Docker test runner; never invoke `phpunit` / `phpstan` / `rector`
 ## When Stuck
 - Run tests: `./Build/Scripts/runTests.sh -s unit` (NEVER phpunit directly)
 - Check ADRs in `Documentation/Adr/` for design rationale; `Adr/Index.rst` documents the record lifecycle
+- Number of a new ADR: the next free number is free in main AND in every open pull request. Take the highest number that an up-to-date `origin/main` or another open pull request uses, and add 1; do not fill gaps. This command prints pull request number and path of each ADR file that an open pull request adds or changes (it sees only the first 100 entries of each file list; for a longer list, read the pull request itself). When it prints nothing, only `origin/main` counts:
+  ```bash
+  gh pr list -R lufox-digital/t3x-nr-llm --state open --limit 100 --json number,files --jq '.[]|.number as $n|.files[].path|select(test("Adr/Adr[0-9]"))|"\($n) \(.)"'
+  ```
 - API docs: `Documentation/Api/` · Component map: `docs/ARCHITECTURE.md`
 - Issues: https://github.com/lufox-digital/t3x-nr-llm/issues
 - Discussions: https://github.com/lufox-digital/t3x-nr-llm/discussions

@@ -181,9 +181,21 @@ have to handle, such as a new run status they must know.
 
 A change to the public surface also gets an Architecture Decision Record under
 `Documentation/Adr/`, named `Adr<N><Description>.rst` — take the next free
-number and follow the format of an existing one. Add the file name to the
-`toctree` at the bottom of `Documentation/Adr/Index.rst` as well; that toctree
-is explicit, so an unregistered ADR renders as an orphan page nothing links to.
+number and follow the format of an existing one. The next free number is free
+in `main` and in every open pull request: take the highest number that an
+up-to-date `origin/main` or another open pull request uses, and add 1. Do not
+fill gaps. This command prints pull request number and path of each ADR file
+that an open pull request adds or changes (it sees only the first 100 entries
+of each file list; for a longer list, read the pull request itself). When it
+prints nothing, only `origin/main` counts:
+
+```bash
+gh pr list -R lufox-digital/t3x-nr-llm --state open --limit 100 --json number,files --jq '.[]|.number as $n|.files[].path|select(test("Adr/Adr[0-9]"))|"\($n) \(.)"'
+```
+
+Add the file name to the end of the `toctree` in
+`Documentation/Adr/AllRecords.rst` as well; that toctree is explicit, so an
+unregistered ADR renders as an orphan page nothing links to.
 Public surface means anything
 a consumer builds against: an interface, a DI-tagged extension point, a database
 table, a TCA field, an Extension Configuration key, a console command, or the
