@@ -35,7 +35,7 @@ $unused = static fn (): never => throw new LogicException('Only the preview addr
         public function handle(ServerRequestInterface $request): ResponseInterface
         {
             echo 'printed';
-            exit;
+            exit();
         }
     },
 );
