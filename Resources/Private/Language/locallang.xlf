@@ -4764,7 +4764,7 @@
                 <source>The preview opens on %s. Sign in to the TYPO3 backend there first, otherwise it cannot be shown.</source>
             </trans-unit>
             <trans-unit id="approvalPreview.proposal.changed">
-                <source>The preview is not offered any more because the record or the stored proposal changed. Choose “Approve”: TYPO3 then compares again. If the difference is still there, nothing goes live, and you get a new card with the current state.</source>
+                <source>The preview is not offered any more because the record or the stored proposal changed. After an approval TYPO3 compares again. If the difference is still there, nothing goes live, and you get a new card with the current state.</source>
             </trans-unit>
             <trans-unit id="approvalPreview.proposal.noMember">
                 <source>There is a preview, but only members of the workspace for proposals can open it. Decide with the text on this card, or ask an administrator to add you to the workspace.</source>

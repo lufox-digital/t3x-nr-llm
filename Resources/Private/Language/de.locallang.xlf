@@ -6339,7 +6339,7 @@
                 <target>Die Vorschau öffnet sich unter %s. Melden Sie sich zuerst dort am TYPO3-Backend an, sonst kann sie nicht angezeigt werden.</target>
             </trans-unit>
             <trans-unit id="approvalPreview.proposal.changed">
-                <source>The preview is not offered any more because the record or the stored proposal changed. Choose “Approve”: TYPO3 then compares again. If the difference is still there, nothing goes live, and you get a new card with the current state.</source>
+                <source>The preview is not offered any more because the record or the stored proposal changed. After an approval TYPO3 compares again. If the difference is still there, nothing goes live, and you get a new card with the current state.</source>
                 <target>Die Vorschau wird nicht mehr angeboten, weil sich der Datensatz oder der gespeicherte Vorschlag geändert hat. Wählen Sie „Freigeben“: TYPO3 vergleicht dann noch einmal. Besteht die Abweichung weiter, geht nichts live, und Sie bekommen eine neue Karte mit dem aktuellen Stand.</target>
             </trans-unit>
             <trans-unit id="approvalPreview.proposal.noMember">
