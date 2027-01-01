@@ -482,6 +482,12 @@ services:
     alias: Netresearch\NrLlm\Service\Tool\AgentRunRepository
     public: false
 
+  # Stored proposals (ADR-327): private; RunProposals stores, AgentRunPersister
+  # discards.
+  Netresearch\NrLlm\Service\Tool\Proposal\ProposalStoreInterface:
+    alias: Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore
+    public: false
+
   # Governance-event audit store — private; consumed nullably by
   # GuardrailMiddleware (guardrail blocks / approval-required / content-filter)
   # and ToolLoopService (tool-gate denials), and by the nrllm:governance:purge

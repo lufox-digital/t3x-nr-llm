@@ -1555,6 +1555,7 @@ final readonly class AgentRunRepository implements AgentRunRepositoryInterface, 
             origin: self::toStr($row['origin'] ?? ''),
             answer: $this->suspendedStateOf($row['answer'] ?? null, AgentStateCodec::PURPOSE_RUN_ANSWER),
             outcome: self::toStr($row['outcome'] ?? ''),
+            holdsProposal: self::toStr($row['proposal'] ?? '') !== '',
         );
     }
 

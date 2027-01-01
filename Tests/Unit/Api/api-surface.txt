@@ -915,7 +915,7 @@ Netresearch\NrLlm\Domain\Model\VisionResponse (final class)
   property readonly usage: Netresearch\NrLlm\Domain\Model\UsageStatistics
 
 Netresearch\NrLlm\Domain\ValueObject\AgentRun (final class)
-  constructor(int $uid, string $uuid, string $status, int $configurationUid, string $configurationIdentifier, int $beUser, int $iterations, bool $truncated, int $totalPromptTokens, int $totalCompletionTokens, int $totalTokens, float $estimatedCost, string $errorClass, string $terminationReason, int $startedAt, int $finishedAt, int $crdate, ?string $suspendedState = …, ?string $queuedRequest = …, string $claimedBy = …, int $leaseExpires = …, int $requeueCount = …, string $pendingEffect = …, ?bool $holdsProcess = …, string $processSkill = …, string $origin = …, ?string $answer = …, string $outcome = …)
+  constructor(int $uid, string $uuid, string $status, int $configurationUid, string $configurationIdentifier, int $beUser, int $iterations, bool $truncated, int $totalPromptTokens, int $totalCompletionTokens, int $totalTokens, float $estimatedCost, string $errorClass, string $terminationReason, int $startedAt, int $finishedAt, int $crdate, ?string $suspendedState = …, ?string $queuedRequest = …, string $claimedBy = …, int $leaseExpires = …, int $requeueCount = …, string $pendingEffect = …, ?bool $holdsProcess = …, string $processSkill = …, string $origin = …, ?string $answer = …, string $outcome = …, bool $holdsProposal = …)
   method isCostKnown(): bool
   method statusEnum(): ?Netresearch\NrLlm\Domain\Enum\AgentRunStatus
   method terminationReasonEnum(): ?Netresearch\NrLlm\Domain\Enum\AgentRunTerminationReason
@@ -931,6 +931,7 @@ Netresearch\NrLlm\Domain\ValueObject\AgentRun (final class)
   property readonly estimatedCost: float
   property readonly finishedAt: int
   property readonly holdsProcess: ?bool
+  property readonly holdsProposal: bool
   property readonly iterations: int
   property readonly leaseExpires: int
   property readonly origin: string
@@ -1405,12 +1406,14 @@ Netresearch\NrLlm\Domain\ValueObject\SubjectRecord (final class)
   property readonly record: Netresearch\NrLlm\Domain\ValueObject\RecordReference
 
 Netresearch\NrLlm\Domain\ValueObject\SuspendedRunState (final class)
-  constructor(array $messages, array $pendingCalls, int $iterations, int $promptTokens, int $completionTokens, ?array $allowedToolNames = …, array $options = …, ?string $inputToolName = …, array $inputSchema = …, array $callPreviews = …, array $forcedSnippetUids = …, array $forcedSkillUids = …, array $staleCallIndexes = …, ?Netresearch\NrLlm\Domain\ValueObject\SkillToolAllowList $skillAllowList = …, array $skillPins = …, ?Netresearch\NrLlm\Domain\ValueObject\ToolInvocationHistory $invocationHistory = …, ?Netresearch\NrLlm\Domain\ValueObject\AiActorContext $initiatingActor = …, string $initiatingRunUuid = …, ?int $maxIterations = …, ?float $estimatedCost = …, string $inputCallId = …, array $unofferedCallIndexes = …)
+  constructor(array $messages, array $pendingCalls, int $iterations, int $promptTokens, int $completionTokens, ?array $allowedToolNames = …, array $options = …, ?string $inputToolName = …, array $inputSchema = …, array $callPreviews = …, array $forcedSnippetUids = …, array $forcedSkillUids = …, array $staleCallIndexes = …, ?Netresearch\NrLlm\Domain\ValueObject\SkillToolAllowList $skillAllowList = …, array $skillPins = …, ?Netresearch\NrLlm\Domain\ValueObject\ToolInvocationHistory $invocationHistory = …, ?Netresearch\NrLlm\Domain\ValueObject\AiActorContext $initiatingActor = …, string $initiatingRunUuid = …, ?int $maxIterations = …, ?float $estimatedCost = …, string $inputCallId = …, array $unofferedCallIndexes = …, bool $storesProposal = …, string $proposalRefusal = …)
   method isInputPause(): bool
   method static fromArray(array $data): self
   method toArray(): array
   method toolCalls(): array
+  method withProposal(string $refusal = …): self
   method withSkillPins(array $skillPins): self
+  method withoutProposal(): self
   property readonly allowedToolNames: ?array
   property readonly callPreviews: array
   property readonly completionTokens: int
@@ -1429,9 +1432,11 @@ Netresearch\NrLlm\Domain\ValueObject\SuspendedRunState (final class)
   property readonly options: array
   property readonly pendingCalls: array
   property readonly promptTokens: int
+  property readonly proposalRefusal: string
   property readonly skillAllowList: ?Netresearch\NrLlm\Domain\ValueObject\SkillToolAllowList
   property readonly skillPins: array
   property readonly staleCallIndexes: array
+  property readonly storesProposal: bool
   property readonly unofferedCallIndexes: array
 
 Netresearch\NrLlm\Domain\ValueObject\TelemetryCoverage (final class)
@@ -1845,7 +1850,7 @@ Netresearch\NrLlm\Service\Agent\AgentRoundLimitsInterface (interface)
   method roundsFor(?int $requested): int
 
 Netresearch\NrLlm\Service\Agent\AgentRunRequest (final class)
-  constructor(Netresearch\NrLlm\Domain\Model\LlmConfiguration $configuration, array $messages, Netresearch\NrLlm\Domain\ValueObject\AiActorContext $actor, ?array $allowedToolNames = …, ?Netresearch\NrLlm\Service\Option\ToolOptions $options = …, ?int $maxIterations = …, ?Netresearch\NrLlm\Service\Tool\RunAugmentation $augmentation = …, bool $captureRaw = …, ?Netresearch\NrLlm\Domain\ValueObject\SkillToolAllowList $skillAllowList = …, ?Netresearch\NrLlm\Domain\ValueObject\SkillInvocation $invocation = …, string $predecessorRunUuid = …, string $origin = …, int $imageFileUid = …)
+  constructor(Netresearch\NrLlm\Domain\Model\LlmConfiguration $configuration, array $messages, Netresearch\NrLlm\Domain\ValueObject\AiActorContext $actor, ?array $allowedToolNames = …, ?Netresearch\NrLlm\Service\Option\ToolOptions $options = …, ?int $maxIterations = …, ?Netresearch\NrLlm\Service\Tool\RunAugmentation $augmentation = …, bool $captureRaw = …, ?Netresearch\NrLlm\Domain\ValueObject\SkillToolAllowList $skillAllowList = …, ?Netresearch\NrLlm\Domain\ValueObject\SkillInvocation $invocation = …, string $predecessorRunUuid = …, string $origin = …, int $imageFileUid = …, bool $storesProposal = …)
   method withMessage(Netresearch\NrLlm\Domain\ValueObject\ChatMessage|array $message): self
   property readonly actor: Netresearch\NrLlm\Domain\ValueObject\AiActorContext
   property readonly allowedToolNames: ?array
@@ -1860,6 +1865,7 @@ Netresearch\NrLlm\Service\Agent\AgentRunRequest (final class)
   property readonly origin: string
   property readonly predecessorRunUuid: string
   property readonly skillAllowList: ?Netresearch\NrLlm\Domain\ValueObject\SkillToolAllowList
+  property readonly storesProposal: bool
 
 Netresearch\NrLlm\Service\Agent\AgentRunResult (final class)
   constructor(Netresearch\NrLlm\Domain\Enum\AgentRunOutcome $outcome, string $runUuid, array $steps, ?Netresearch\NrLlm\Domain\ValueObject\ToolLoopResult $loopResult = …, ?Netresearch\NrLlm\Domain\ValueObject\SuspendedRunState $suspendedState = …, ?string $guardrailClass = …, ?Throwable $error = …)

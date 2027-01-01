@@ -76,6 +76,8 @@ final readonly class AgentRun
         // What became of that answer, where something was to become of it:
         // a {@see \Netresearch\NrLlm\Domain\Enum\FieldFillOutcome} (ADR-237).
         public string $outcome = '',
+        // Whether the run has versions in the proposal workspace (ADR-327).
+        public bool $holdsProposal = false,
     ) {}
 
     /**
@@ -128,6 +130,7 @@ final readonly class AgentRun
             origin: $this->origin,
             answer: $this->answer,
             outcome: $this->outcome,
+            holdsProposal: $this->holdsProposal,
         );
     }
 
@@ -167,6 +170,7 @@ final readonly class AgentRun
             origin: $this->origin,
             answer: $this->answer,
             outcome: $this->outcome,
+            holdsProposal: $this->holdsProposal,
         );
     }
 

@@ -5142,8 +5142,8 @@
                 <target>Beim Pausieren des Laufs erstellt. Ändert sich der Datensatz vor Ihrer Freigabe, wird nichts geschrieben und Sie werden erneut gefragt.</target>
             </trans-unit>
             <trans-unit id="runs.previewStale">
-                <source>This record changed after the preview you approved, so nothing was written. What follows is its current state — please review it again.</source>
-                <target>Dieser Datensatz hat sich nach der von Ihnen freigegebenen Vorschau geändert, deshalb wurde nichts geschrieben. Es folgt sein aktueller Stand — bitte prüfen Sie ihn erneut.</target>
+                <source>This record, or the proposal stored for it, changed after the preview you approved, so nothing was written. What follows is its current state — please review it again.</source>
+                <target>Dieser Datensatz oder der dafür gespeicherte Vorschlag hat sich nach der von Ihnen freigegebenen Vorschau geändert, deshalb wurde nichts geschrieben. Es folgt sein aktueller Stand — bitte prüfen Sie ihn erneut.</target>
             </trans-unit>
             <trans-unit id="runs.arguments">
                 <source>Arguments</source>

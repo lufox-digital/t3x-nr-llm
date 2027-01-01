@@ -33,10 +33,13 @@ Showing the proposal without storing it was examined and is rejected: it wrote
 the proposed page title into a cache that visitors read
 (:ref:`alternatives <adr-327-alternatives>`).
 
-Step 1 of the build plan is built, and nothing calls it yet. What this record
-says about TYPO3 and this extension has its file, line and version in
-``specs/evidence/adr-327-proposal-preview.md``, marked *read* or *measured*. The
-measurements ran on TYPO3 13.4.42 and 14.3.14 with a throw-away prototype.
+Steps 1 and 2 of the build plan are built. No caller asks for storing yet, and
+until step 3 an approval discards the stored versions and runs the tool.
+
+What this record says about TYPO3 and this extension has its file, line and
+version in ``specs/evidence/adr-327-proposal-preview.md``, marked *read* or
+*measured*. The measurements ran on TYPO3 13.4.42 and 14.3.14 with a throw-away
+prototype.
 
 .. _adr-327-context:
 
@@ -113,11 +116,18 @@ Design
 takes today's path, and the card says why it has no preview.
 
 - The caller asks for it. Only the live chat does, not the tool playground, an
-  editor action or background work.
+  editor action or background work. A run that waited for a remote agent goes on
+  in the background and stores nothing after that.
 - The run works in live and is not bound to an assignment scope
   (:ref:`ADR-295 <adr-295>`).
 - The turn holds exactly one call that needs approval, and that call is one of
   the two tools.
+- The call would run if it was approved now. Storing runs the tool before a
+  person decided, so the gates between an approval and the execution are asked
+  first, through the same methods: the offered tools, the tool policy, the
+  invocation rules with a complete history, the pinned instructions, a process
+  that was ended, and the claim and the fence of the segment. A refusal, a gate
+  that throws and a card without a preview of the call store nothing.
 - The named workspace exists and publishes only from its publish stage.
 - The run's user is a member and may publish from it. In a workspace with stages
   of its own, only an owner or an administrator can move a version to the
@@ -199,9 +209,10 @@ A preview that shows only this proposal
 and once more after it; if two runs collide, both take today's path. If the
 version on the page belongs to an older waiting run of the same user, that one
 is discarded, because a person who writes on instead of deciding wants the new
-proposal. The older card then asks again. Cost: a colleague's waiting card
-blocks previews for that page. Alternative: show one version only, which needs
-the overlay of the rejected way.
+proposal. Approving the older card then shows it again instead of writing, if
+the call could still run; otherwise the run ends or refuses the call as without
+a proposal. Cost: a colleague's waiting card blocks previews for that page.
+Alternative: show one version only, which needs the overlay of the rejected way.
 
 Hooks that act before the approval
 ----------------------------------
@@ -477,6 +488,28 @@ changes.
 the preview and publishes exactly that proposal, and a refusal leaves no
 version. Steps 3 and 4 do not depend on each other. Step 6 lets an administrator
 switch it on.
+
+.. _adr-327-before-the-first-caller:
+
+**Before the first caller.** No code of this or another extension asks for
+storing until these six conditions hold, each with a test that failed before its
+change. They come after step 3 in a pull request of their own, before the
+preview.
+
+- **Purge and store at the same moment.** The privacy purge deletes a run only
+  if its column is still empty when it deletes.
+- **A store that broke off.** A version that a person changed after that stays.
+- **Not comparable is not changed.** A changed or missing encryption key and a
+  new column of a table make every digest differ. That does not count as an edit
+  by a person. A new column after an update is a normal case, so these versions
+  get an end too.
+- **Compare and remove as one.** Discarding locks the rows it compared until they
+  are removed.
+- **Mails.** No mail about a change of the stage or a publication leaves for a
+  proposal that nobody approved or that was taken back.
+- **The deadline for data protection.** The texts of a run are gone when the
+  retention ends, also when its versions cannot be discarded. Only what is
+  needed to find the versions stays.
 
 Cards that wait when the update is installed have an empty column and take
 today's path. Installations that name no workspace change nothing.

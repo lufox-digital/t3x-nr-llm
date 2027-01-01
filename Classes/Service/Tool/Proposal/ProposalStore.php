@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace Netresearch\NrLlm\Service\Tool\Proposal;
 
 use Closure;
+use Netresearch\NrLlm\Domain\Enum\AgentRunStatus;
 use Netresearch\NrLlm\Domain\Enum\ProposalRefusal;
 use Netresearch\NrLlm\Domain\Enum\WriteCompleteness;
 use Netresearch\NrLlm\Domain\ValueObject\AiActorContext;
@@ -48,7 +49,7 @@ use TYPO3\CMS\Workspaces\Authorization\WorkspacePublishGate;
  *
  * @internal not part of the @api surface; may change without notice (ADR-127)
  */
-final readonly class ProposalStore
+final readonly class ProposalStore implements ProposalStoreInterface
 {
     use SafeCastTrait;
 
@@ -83,13 +84,6 @@ final readonly class ProposalStore
         return isset($connection->createSchemaManager()->listTableColumns(self::RUNS)['proposal']);
     }
 
-    /**
-     * Run the call once in the proposal workspace and note the versions on the
-     * run. Null when the proposal is stored; otherwise the reason, and then
-     * neither a version nor a note is left.
-     *
-     * The caller decides whether the run may have a stored proposal at all.
-     */
     public function store(int $runUid, ToolCall $call, ToolInterface $tool, AiActorContext $actor, int $workspace): ?ProposalRefusal
     {
         $table = self::TABLES[$call->name] ?? null;
@@ -113,7 +107,8 @@ final readonly class ProposalStore
         }
 
         $page = $table === 'pages' ? (self::toInt($record['l10n_parent'] ?? 0) ?: $uid) : self::toInt($record['pid'] ?? 0);
-        if ($this->versionsOnPage($workspace, $page) !== []) {
+        // The column names one proposal: one an earlier discard left comes first.
+        if (!$this->discard($runUid) || !$this->makeRoom($workspace, $page, $actor->backendUserUid)) {
             return ProposalRefusal::PAGE_OCCUPIED;
         }
 
@@ -159,14 +154,18 @@ final readonly class ProposalStore
         return null;
     }
 
-    /**
-     * Discard what the run stored and clear its column. True when nothing of
-     * this run is left to do; versions a person changed since are theirs, so
-     * they stay and only the column is cleared.
-     *
-     * @param bool $asAdministrator whether core's command line user may do it when the run's own user cannot
-     */
     public function discard(int $runUid, bool $asAdministrator = false): bool
+    {
+        try {
+            return $this->discardNoted($runUid, $asAdministrator);
+        } catch (Throwable $failure) {
+            $this->logger->error('Discarding a proposal failed.', ['run' => $runUid, 'exceptionClass' => $failure::class]);
+
+            return false;
+        }
+    }
+
+    private function discardNoted(int $runUid, bool $asAdministrator): bool
     {
         $connection = $this->connectionPool->getConnectionForTable(self::RUNS);
         if (!self::hasColumn($connection)) {
@@ -251,6 +250,41 @@ final readonly class ProposalStore
         }
 
         return [$gone, $stayed];
+    }
+
+    /**
+     * One proposal waits per page. An older one of the same user makes room,
+     * because a person who writes on instead of deciding wants the new one.
+     * Anything else on the page stays, and then the older one stays as well.
+     */
+    private function makeRoom(int $workspace, int $page, int $backendUser): bool
+    {
+        $onPage = $this->versionsOnPage($workspace, $page);
+        if ($onPage === []) {
+            return true;
+        }
+
+        $older  = [];
+        $theirs = [];
+        foreach ($this->connectionPool->getConnectionForTable(self::RUNS)->select(['uid', 'proposal'], self::RUNS, ['status' => AgentRunStatus::WAITING_FOR_APPROVAL->value, 'be_user' => $backendUser])->fetchAllKeyValue() as $run => $json) {
+            $proposal = StoredProposal::fromJson(self::toStr($json));
+            if ($proposal instanceof StoredProposal && $proposal->workspace === $workspace && $proposal->page === $page) {
+                $older[] = self::toInt($run);
+                $theirs  = [...$theirs, ...$this->stillThere($proposal)];
+            }
+        }
+
+        // Every version counted here lies on the page, so equal numbers mean that
+        // nobody else has one there.
+        if (count($theirs) !== count($onPage)) {
+            return false;
+        }
+
+        foreach ($older as $run) {
+            $this->discard($run);
+        }
+
+        return $this->versionsOnPage($workspace, $page) === [];
     }
 
     /**

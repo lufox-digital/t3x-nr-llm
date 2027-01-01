@@ -9,9 +9,6 @@ field changes by `update_content_element` and `update_page_metadata` in live cha
 
 ## Requirements of the first increment: store and discard
 
-Nothing calls the store in this increment. The clean-up command and the privacy purge
-already discard.
-
 - **R1 The set.** A stored proposal is the version of the record and the versions of
   its file references. The unchanged versions of translations are discarded at once. A
   new row, a version of another record or a translation that takes a proposed value over
@@ -38,17 +35,44 @@ already discard.
 - **R8 No text** of a proposal is in the column or in a log entry of the store.
 - **R9 Page caches.** Storing and discarding a page flush the entries tagged with it.
 
+## Requirements of the second increment: store on waiting, discard on every end
+
+The setting `tools.proposalWorkspace` names the workspace, 0 for none. The settings form
+does not offer it. Until the third increment an approval runs the tool as before.
+
+- **R10 Off by default.** Without a named workspace the store is never called and the
+  stored state of a waiting run is unchanged.
+- **R11 Who asks.** Only a request with `storesProposal` is stored, and its resumed
+  segments go on asking. A queued run, a run without a backend user in live, a run bound
+  to an assignment scope and a turn with more than one call that needs approval store
+  nothing.
+- **R12 One waiting proposal per page.** An older one of the same user that still waits is
+  discarded when nothing else is on the page. An approval of its card shows the card
+  again, after the checks of a resume and only for a call they let through; a refusal
+  stands.
+- **R13 Every end discards:** refusal, by the user, by a second approver or through the
+  decision queue; cancellation; failure; a lost lease; the user writing on; and the
+  retention. A run that ends while its proposal is being stored leaves nothing.
+- **R14 Order.** A decision discards first and is then carried out. It stands when
+  discarding fails; the end of the run and `nrllm:agent:reap` try again.
+- **R15 The reason for no preview** is kept in the state of the waiting run as a code,
+  without a text of the proposal.
+- **R16 No announcement.** Storing sends no write event, so no provenance and no AI label.
+- **R17 Only what a decided call may do.** Before storing, the call passes the gates that
+  lie between an approval and the execution, through the same methods and without a
+  record. A call the run was not offered, one whose card shows a refusal or no preview, a
+  gate that throws and an incomplete history store nothing. The store is fenced like any
+  write.
+
 ## Later increments
 
-Storing when a run waits and discarding when it is refused or ends; publishing on
-approval; the preview address; the link on the card; the setting, the manual and the
+Publishing on approval; the six conditions before the first caller; the preview address; the link on the card; the setting, the manual and the
 release notes. ADR-327 holds the plan.
 
 ## Not included
 
 - New elements, moves, deletions and records with child records other than file
   references.
-- Replacing the older waiting proposal of the same user. It needs the caller.
 
 ## Verification
 
@@ -63,4 +87,12 @@ release notes. ADR-327 holds the plan.
 | R7 before the update | `ProposalStoreTest`: the column is missing |
 | R8 no text | `ProposalStoreTest`: the column and every log entry of every case |
 | R9 page caches | `ProposalStoreTest`: the root line cache on the database backend |
+| R10 off by default | `ProposalOnWaitTest`: no call of the store for a refusal, an approval, a cancellation and a stored decision, with four forms of an empty setting |
+| R11 who asks | `ProposalOnWaitTest`: one case per caller, counting calls of the store; one case per reason |
+| R12 one per page | `ProposalOnWaitTest`: replaced, asked again, refused; a colleague's, a decided one, another page and a person's version stay |
+| R13 every end | `ProposalOnWaitTest`: one case per end, reading every versioned table |
+| R14 order | `ProposalOnWaitTest`: the live text when the discard begins; a discard that fails |
+| R15 reason | `ProposalOnWaitTest`: the stored state of each case of R11 |
+| R16 no announcement | `ProposalOnWaitTest`: events after storing and after the approval |
+| R17 the gates | `ProposalOnWaitTest`: one case per gate and per mark of the state, counting calls of the store and governance records; an ended process has no case of its own, its check stands in the same hook as the one of a lost claim; the fence during and after storing |
 | Final checks | `make gate`; GitHub matrix |

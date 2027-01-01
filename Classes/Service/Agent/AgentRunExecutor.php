@@ -49,6 +49,7 @@ use Netresearch\NrLlm\Service\Tool\AgentRunPersister;
 use Netresearch\NrLlm\Service\Tool\Exception\ToolApprovalRequiredException;
 use Netresearch\NrLlm\Service\Tool\Exception\ToolDependencyRequiredException;
 use Netresearch\NrLlm\Service\Tool\Exception\ToolInputRequiredException;
+use Netresearch\NrLlm\Service\Tool\Proposal\RunProposals;
 use Netresearch\NrLlm\Service\Tool\RunAugmentation;
 use Netresearch\NrLlm\Service\Tool\RunTrace;
 use Netresearch\NrLlm\Service\Tool\ToolEffectResolver;
@@ -129,6 +130,9 @@ final readonly class AgentRunExecutor
         // Keeps the answer of a run that completes in a resume (ADR-234,
         // amendment): nobody watched it arrive, whoever's process ran it.
         private ?RunAnswerKeeper $answers = null,
+        // Stores the proposal of a live chat before its run waits (ADR-327).
+        // Without it every run waits as before.
+        private ?RunProposals $proposals = null,
     ) {}
 
     /**
@@ -193,6 +197,10 @@ final readonly class AgentRunExecutor
         $maxIterations = $request->maxIterations !== null && $request->maxIterations > 0
             ? $this->roundLimits()->roundsFor($request->maxIterations)
             : null;
+
+        if ($handle instanceof AgentRunHandle) {
+            $handle->storesProposal = $request->storesProposal;
+        }
 
         $holdsProcess = false;
         $trace        = $this->trace($handle, $onStep, $request->captureRaw, $leaseOwner, $this->processProbe($holdsProcess));
@@ -973,15 +981,26 @@ final readonly class AgentRunExecutor
     private function suspendRun(ToolApprovalRequiredException|ToolInputRequiredException $pause, ?AgentRunHandle $handle, RunTrace $trace, ?string $ownerGuard, string $runUuid): AgentRunResult
     {
         $forApproval = $pause instanceof ToolApprovalRequiredException;
-        $stored      = $handle instanceof AgentRunHandle && ($forApproval
-            ? $this->persister->suspend($handle, $pause->state)
-            : $this->persister->suspendForInput($handle, $pause->state));
+        // Before the run waits, so nobody decides on a proposal that is still
+        // being written (ADR-327).
+        $state = $handle instanceof AgentRunHandle && $this->proposals instanceof RunProposals
+            ? $this->proposals->stateToWaitWith($handle, $pause->state, $forApproval, $pause instanceof ToolApprovalRequiredException ? $pause->gate : null)
+            : $pause->state;
+        if ($forApproval && $state->storesProposal && $handle instanceof AgentRunHandle && $ownerGuard !== null) {
+            // The gate fenced the store like any write (ADR-111); what waits
+            // is not in flight.
+            $this->persister->markPendingEffect($handle, $ownerGuard, '', time() + AgentRuntime::LEASE_SECONDS);
+        }
+
+        $stored = $handle instanceof AgentRunHandle && ($forApproval
+            ? $this->persister->suspend($handle, $state)
+            : $this->persister->suspendForInput($handle, $state));
         if ($stored) {
             return new AgentRunResult(
                 outcome: $forApproval ? AgentRunOutcome::AWAITING_APPROVAL : AgentRunOutcome::AWAITING_INPUT,
                 runUuid: $runUuid,
                 steps: $trace->getSteps(),
-                suspendedState: $pause->state,
+                suspendedState: $state,
             );
         }
 
@@ -997,6 +1016,8 @@ final readonly class AgentRunExecutor
             // Ownership-guarded so a reclaimed queued run is not clobbered by
             // this worker's fail-closed settle.
             $this->persister->settleFailed($handle, $pause, $ownerGuard);
+            // Whoever ended the run first did not see what was stored since.
+            $this->persister->discardProposal($handle);
         }
 
         $this->recordDiagnostic(

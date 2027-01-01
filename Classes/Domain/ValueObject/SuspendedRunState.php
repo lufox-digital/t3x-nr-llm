@@ -63,6 +63,8 @@ final readonly class SuspendedRunState
      * @param float|null                                                                                                                                   $estimatedCost        the cost of the rounds so far, in US dollars, so a resumed run adds to it (NEXT-188); null when a round's cost is unknown — an unpriced model — and for a state persisted before the field existed
      * @param string                                                                                                                                       $inputCallId          on an input pause the id of the pending call the stored schema belongs to, since one turn can hold several calls of the input tool; '' on an approval pause and for a state persisted before the field existed
      * @param list<int>                                                                                                                                    $unofferedCallIndexes on an approval pause the indexes into `$pendingCalls` of the calls whose tool the run was not offered when it paused (ADR-329): nobody was asked to approve them, so a resume that offers the tool by then does not run a write among them; `[]` on an input pause and for a state persisted before the field existed
+     * @param bool                                                                                                                                         $storesProposal       whether the run's caller asks to store a proposed change while the run waits (ADR-327), so a resumed run goes on asking; false while no workspace is named
+     * @param string                                                                                                                                       $proposalRefusal      on an approval pause of a run that asks for it, why the proposal is not stored and the card has no preview, a {@see \Netresearch\NrLlm\Domain\Enum\ProposalRefusal}; '' when it is stored
      */
     public function __construct(
         public array $messages,
@@ -87,6 +89,8 @@ final readonly class SuspendedRunState
         public ?float $estimatedCost = null,
         public string $inputCallId = '',
         public array $unofferedCallIndexes = [],
+        public bool $storesProposal = false,
+        public string $proposalRefusal = '',
     ) {}
 
     /**
@@ -120,11 +124,68 @@ final readonly class SuspendedRunState
             $this->estimatedCost,
             $this->inputCallId,
             $this->unofferedCallIndexes,
+            $this->storesProposal,
+            $this->proposalRefusal,
         );
     }
 
     /**
-     * @return array{messages: list<array<string, mixed>>, pendingCalls: list<array<string, mixed>>, iterations: int, promptTokens: int, completionTokens: int, allowedToolNames: list<string>|null, options: array<string, mixed>, inputToolName: string|null, inputSchema: array<string, mixed>, callPreviews: list<array{index: int, tool: string, lines: list<string>, failed: bool, refused?: bool, refusedByTool?: bool, plan?: array<string, string>}>, forcedSnippetUids: list<int>, forcedSkillUids: list<int>, staleCallIndexes: list<int>, skillAllowList: array{toolNames: list<string>|null}|null, skillPins: list<array{skill: int, source: int, digest: string}>, invocationHistory: array{entries: list<array{tool: string, outcome: string, target: array{kind: string, identifier: string}|null}>, complete: bool}|null, initiatingActor?: array{backendUserUid: int, isAdmin: bool, backendGroupIds: list<int>, serviceAccount: string|null, scopes: list<string>, grants: list<string>, workspaceId: int|null}|null, initiatingRunUuid?: string, maxIterations?: int, estimatedCost?: float, inputCallId?: string, unofferedCallIndexes?: list<int>}
+     * This state for a run whose caller asks to store its proposals (ADR-327),
+     * with why the pending one is not stored.
+     *
+     * @internal
+     */
+    public function withProposal(string $refusal = ''): self
+    {
+        return $this->proposing(true, $refusal, $this->staleCallIndexes);
+    }
+
+    /**
+     * This state for a card that is shown again because its stored proposal is
+     * gone. Whether the next one is stored is decided anew.
+     *
+     * @internal
+     */
+    public function withoutProposal(): self
+    {
+        return $this->proposing(false, '', array_column($this->callPreviews, 'index'));
+    }
+
+    /**
+     * @param list<int> $staleCallIndexes
+     */
+    private function proposing(bool $storesProposal, string $refusal, array $staleCallIndexes): self
+    {
+        return new self(
+            $this->messages,
+            $this->pendingCalls,
+            $this->iterations,
+            $this->promptTokens,
+            $this->completionTokens,
+            $this->allowedToolNames,
+            $this->options,
+            $this->inputToolName,
+            $this->inputSchema,
+            $this->callPreviews,
+            $this->forcedSnippetUids,
+            $this->forcedSkillUids,
+            $staleCallIndexes,
+            $this->skillAllowList,
+            $this->skillPins,
+            $this->invocationHistory,
+            $this->initiatingActor,
+            $this->initiatingRunUuid,
+            $this->maxIterations,
+            $this->estimatedCost,
+            $this->inputCallId,
+            $this->unofferedCallIndexes,
+            $storesProposal,
+            $refusal,
+        );
+    }
+
+    /**
+     * @return array{messages: list<array<string, mixed>>, pendingCalls: list<array<string, mixed>>, iterations: int, promptTokens: int, completionTokens: int, allowedToolNames: list<string>|null, options: array<string, mixed>, inputToolName: string|null, inputSchema: array<string, mixed>, callPreviews: list<array{index: int, tool: string, lines: list<string>, failed: bool, refused?: bool, refusedByTool?: bool, plan?: array<string, string>}>, forcedSnippetUids: list<int>, forcedSkillUids: list<int>, staleCallIndexes: list<int>, skillAllowList: array{toolNames: list<string>|null}|null, skillPins: list<array{skill: int, source: int, digest: string}>, invocationHistory: array{entries: list<array{tool: string, outcome: string, target: array{kind: string, identifier: string}|null}>, complete: bool}|null, initiatingActor?: array{backendUserUid: int, isAdmin: bool, backendGroupIds: list<int>, serviceAccount: string|null, scopes: list<string>, grants: list<string>, workspaceId: int|null}|null, initiatingRunUuid?: string, maxIterations?: int, estimatedCost?: float, inputCallId?: string, unofferedCallIndexes?: list<int>, storesProposal?: true, proposalRefusal?: string}
      */
     public function toArray(): array
     {
@@ -153,7 +214,9 @@ final readonly class SuspendedRunState
         ] : []) + ($this->maxIterations !== null ? ['maxIterations' => $this->maxIterations] : [])
             + ($this->estimatedCost !== null ? ['estimatedCost' => $this->estimatedCost] : [])
             + ($this->inputCallId !== '' ? ['inputCallId' => $this->inputCallId] : [])
-            + ($this->unofferedCallIndexes !== [] ? ['unofferedCallIndexes' => $this->unofferedCallIndexes] : []);
+            + ($this->unofferedCallIndexes !== [] ? ['unofferedCallIndexes' => $this->unofferedCallIndexes] : [])
+            + ($this->storesProposal ? ['storesProposal' => true] : [])
+            + ($this->proposalRefusal !== '' ? ['proposalRefusal' => $this->proposalRefusal] : []);
     }
 
     /**
@@ -236,6 +299,8 @@ final readonly class SuspendedRunState
                 $data['unofferedCallIndexes'] ?? null,
                 self::survivingIndexMap($rawPendingCalls),
             ),
+            ($data['storesProposal'] ?? false) === true,
+            is_string($data['proposalRefusal'] ?? null) ? $data['proposalRefusal'] : '',
         );
     }
 

@@ -44,5 +44,9 @@ final class AgentRunHandle
         // cleared the claim it would otherwise compare. Null where
         // no segment executes (an enqueued run, a fallback for settling).
         public readonly ?int $claimGeneration = null,
+        // Whether the run has versions in the proposal workspace (ADR-327).
+        public bool $holdsProposal = false,
+        // Whether the run's caller asks to store its proposals (ADR-327).
+        public bool $storesProposal = false,
     ) {}
 }
