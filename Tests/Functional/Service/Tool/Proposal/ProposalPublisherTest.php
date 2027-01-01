@@ -416,7 +416,7 @@ final class ProposalPublisherTest extends AbstractFunctionalTestCase
         self::assertSame($live ? ['tt_content:31' => 0] : [], $this->changed($changes->changes, 'tt_content'));
         self::assertSame($named === self::NOTHING, $result->isError);
         self::assertSame($named === self::NOTHING ? '' : 'tt_content:31', (string) $result->writeTarget);
-        self::assertSame($named === self::IN_PART ? WriteCompleteness::PARTIAL : null, $result->writeCompleteness);
+        self::assertSame($named === self::NOTHING ? null : WriteCompleteness::PARTIAL, $result->writeCompleteness);
     }
 
     /**

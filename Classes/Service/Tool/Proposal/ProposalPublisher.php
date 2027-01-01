@@ -193,12 +193,12 @@ final readonly class ProposalPublisher implements ProposalPublisherInterface
         ToolChangeCollector::take($target);
         $this->proposals->flush($begun, $transaction->deferred());
 
-        // Without a completeness the record counts as one to check.
+        // Nobody can say that all of it is live, so the record is one to check.
         return $isLive === true
             ? ToolResult::text(sprintf('The change of %s is live, at least in part, or its record changed otherwise: %s. TYPO3 could not take it back, so what is live may differ from what was approved. Tell the user to check the record.', $target, $cause))
                 ->withWriteTarget($target, WrittenText::kindOf($begun->table, []), WriteCompleteness::PARTIAL)
             : ToolResult::text(sprintf('It is unknown whether the change of %s is live: %s, and the record could not be read afterwards. Tell the user to check the record.', $target, $cause))
-                ->withWriteTarget($target, WrittenText::kindOf($begun->table, []));
+                ->withWriteTarget($target, WrittenText::kindOf($begun->table, []), WriteCompleteness::PARTIAL);
     }
 
     /**
