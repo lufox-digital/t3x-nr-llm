@@ -35,6 +35,7 @@ use ReflectionProperty;
 use Symfony\Component\DependencyInjection\Container;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Context\Context;
+use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Http\NormalizedParams;
 use TYPO3\CMS\Core\Http\Response;
 use TYPO3\CMS\Core\Http\ServerRequest;
@@ -71,12 +72,14 @@ final class RequestMiddlewareInstantiationTest extends AbstractFunctionalTestCas
             McpOAuthCallbackBounce::class,
         ],
         ProposalPreviewAccess::class => [
+            ConnectionPool::class,
             Context::class,
             ProposalPreviewAccess::class,
             ProposalWorkspace::class,
             ExtensionConfiguration::class,
         ],
         ProposalPreviewHeaders::class => [
+            ConnectionPool::class,
             Context::class,
             ExtensionConfiguration::class,
             ProposalPreviewHeaders::class,

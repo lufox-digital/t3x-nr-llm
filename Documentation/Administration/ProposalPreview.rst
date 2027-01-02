@@ -11,8 +11,9 @@ Preview of a proposed change
 
 A run that waits for an approval can keep its proposed change as a version in a
 workspace, so the approver sees the page with the change before it goes live
-(:ref:`ADR-327 <adr-327>`). It is off as long as no workspace is named, and no
-chat asks for it yet.
+(:ref:`ADR-327 <adr-327>`). It is off until an administrator names a workspace:
+:ref:`administration-proposal-preview-setup` leads through the steps. This page
+explains how the preview behaves.
 
 .. _administration-proposal-preview-access:
 

@@ -9,6 +9,7 @@ ADR-133: An approver may only release a write they could run
 
 :Status: Accepted
 :Date: 2026-08-09
+:Amended: 2026-12-31 by :ref:`ADR-327 <adr-327>` (the approval can release a stored version, which is published in the name of the run owner, instead of running the tool; the check of the approver stays)
 
 Context
 =======

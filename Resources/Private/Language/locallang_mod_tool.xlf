@@ -245,6 +245,33 @@
             <trans-unit id="playground.outcome.continueRun">
                 <source>Continue in AI &gt; Operation &gt; Agent Runs.</source>
             </trans-unit>
+            <trans-unit id="proposal.title">
+                <source>Preview of proposed changes</source>
+            </trans-unit>
+            <trans-unit id="proposal.works">
+                <source>It is switched on. A change that the assistant proposes in the chat waits in the workspace “%s” until somebody decides, and the card links to the page with it.</source>
+            </trans-unit>
+            <trans-unit id="proposal.nobody">
+                <source>This workspace has no owners and no members, so only administrators get a preview. Add the people who use the chat as members.</source>
+            </trans-unit>
+            <trans-unit id="proposal.ownersOnly">
+                <source>In this workspace only owners may publish, or it has stages of its own. Its other members get no preview.</source>
+            </trans-unit>
+            <trans-unit id="proposal.noNumber">
+                <source>There is no preview: the setting “Workspace for proposals” holds “%s”. Enter the number of a workspace there, or 0 to switch the preview off.</source>
+            </trans-unit>
+            <trans-unit id="proposal.noWorkspace">
+                <source>There is no preview: no workspace has the number %s. Check the number in the setting “Workspace for proposals”, or create the workspace.</source>
+            </trans-unit>
+            <trans-unit id="proposal.noExtension">
+                <source>There is no preview: the system extension “workspaces” is not installed. Install it and create a workspace, or enter 0 in the setting “Workspace for proposals”.</source>
+            </trans-unit>
+            <trans-unit id="proposal.publishStage">
+                <source>There is no preview: a proposal in the workspace “%s” could go live without its approval. Edit the workspace and switch on “Publish only content in publish stage” on the tab “Publishing / Access”.</source>
+            </trans-unit>
+            <trans-unit id="proposal.noColumn">
+                <source>There is no preview: the database update is missing. Run it in the module “Maintenance” with “Analyze Database Structure”.</source>
+            </trans-unit>
         </body>
     </file>
 </xliff>

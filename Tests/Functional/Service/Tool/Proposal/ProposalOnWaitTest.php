@@ -761,6 +761,11 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
 
             return $test->decide($run, true);
         }];
+        yield 'after another workspace was named' => [static function (self $test, AgentRun $run): AgentRunResult {
+            $test->nameTheWorkspace(99);
+
+            return $test->decide($run, true);
+        }];
     }
 
     /**
@@ -997,6 +1002,22 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
         $this->store->afterStoring = null;
         $this->decide($run, false);
         self::assertSame([], $this->versions());
+    }
+
+    /**
+     * Core lets nobody publish from a deleted workspace, so nothing goes live.
+     */
+    #[Test]
+    public function aProposalWhoseWorkspaceWasDeletedDoesNotGoLive(): void
+    {
+        $run      = $this->waiting(self::IMAGE);
+        $versions = $this->versions();
+        $this->nameTheWorkspace(0);
+        $this->change('sys_workspace', ['deleted' => 1], ['uid' => self::WORKSPACE]);
+
+        self::assertSame(AgentRunOutcome::COMPLETED, $this->decide($run, true)->outcome);
+        self::assertSame('Old 31', $this->header(self::IMAGE));
+        self::assertSame($versions, $this->versions());
     }
 
     /**

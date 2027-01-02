@@ -13,7 +13,7 @@ ADR-172: Four-eyes approval is a per-configuration switch, default off
     message instead of the self-approval refusal — decided by
     :ref:`ADR-214 <adr-214>`; implemented; whether a run holds a process pin is read from the approval snapshot of its pins (``ApprovedProcessPinProbe``), and a process skill reaches a run only through an invocation, which is not implemented yet)
 :Date: 2026-08-14
-:Amended: 2026-10-08 by :ref:`ADR-214 <adr-214>` (process runs)
+:Amended: 2026-10-08 by :ref:`ADR-214 <adr-214>` (process runs); 2026-12-31 by :ref:`ADR-327 <adr-327>` (the second approver needs membership in the workspace for proposals to open the preview, and can decide without it)
 :Authors: Netresearch DTT GmbH
 
 .. _adr-172-context:
