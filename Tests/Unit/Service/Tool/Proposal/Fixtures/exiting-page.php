@@ -21,7 +21,7 @@ use TYPO3\CMS\Core\Http\ServerRequest;
  * A page whose plugin prints and ends the request. PHP's own web server runs
  * this file for ProposalPreviewExitTest; the path names the workspace shown.
  */
-require (string) getenv('AUTOLOAD');
+require_once (string) getenv('AUTOLOAD');
 
 $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['nr_llm'] = ['tools' => ['proposalWorkspace' => 1]];
 
