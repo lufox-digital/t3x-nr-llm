@@ -11,7 +11,9 @@ namespace Netresearch\NrLlm\Provider\Gemini;
 
 use Netresearch\NrLlm\Provider\Exception\ProviderConfigurationException;
 
-/** Provider-owned generateContent replay on the existing carrier (ADR-222).
+/**
+ * Provider-owned generateContent replay on the existing carrier (ADR-222).
+ *
  * @internal
  */
 final class GeminiReplayMetadata
@@ -299,8 +301,10 @@ final class GeminiReplayMetadata
         return $validated;
     }
 
-    /** @param array{name:string,args:array<array-key,mixed>} $left
-     * @param array{name:string,args:array<array-key,mixed>} $right */
+    /**
+     * @param array{name:string,args:array<array-key,mixed>} $left
+     * @param array{name:string,args:array<array-key,mixed>} $right
+     */
     private static function sameCall(array $left, array $right): bool
     {
         return $left['name'] === $right['name'] && self::sameDecodedValue($left['args'], $right['args']);

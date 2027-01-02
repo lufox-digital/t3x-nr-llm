@@ -483,9 +483,13 @@ services:
     public: false
 
   # Stored proposals (ADR-327): private; RunProposals stores, AgentRunPersister
-  # discards.
+  # discards, ToolLoopService publishes.
   Netresearch\NrLlm\Service\Tool\Proposal\ProposalStoreInterface:
     alias: Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore
+    public: false
+
+  Netresearch\NrLlm\Service\Tool\Proposal\ProposalPublisherInterface:
+    alias: Netresearch\NrLlm\Service\Tool\Proposal\ProposalPublisher
     public: false
 
   # Governance-event audit store — private; consumed nullably by

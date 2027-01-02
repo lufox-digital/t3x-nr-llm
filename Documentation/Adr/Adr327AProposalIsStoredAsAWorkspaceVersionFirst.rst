@@ -33,8 +33,7 @@ Showing the proposal without storing it was examined and is rejected: it wrote
 the proposed page title into a cache that visitors read
 (:ref:`alternatives <adr-327-alternatives>`).
 
-Steps 1 and 2 of the build plan are built. No caller asks for storing yet, and
-until step 3 an approval discards the stored versions and runs the tool.
+Steps 1 to 3 of the build plan are built. No caller asks for storing yet.
 
 What this record says about TYPO3 and this extension has its file, line and
 version in ``specs/evidence/adr-327-proposal-preview.md``, marked *read* or
@@ -164,17 +163,32 @@ live page. The address names the run and shows the workspace only while that run
 holds a stored proposal.
 
 **Approval.** The run is claimed, gated and audited as today. Where today's code
-calls the tool, it publishes instead: inside one transaction it compares both
-digests, moves the record's version to the publish stage, publishes it as the
-run's user, reads every live row of the proposal back whole and compares it with
-its version. A difference, or a version that stays behind, rolls everything
-back. The write fence, the audit step and the provenance event of
+calls the tool, it publishes instead: inside one transaction it reads the run,
+the versions and the live rows once and locks them, compares both digests, moves
+the record's version to the publish stage, publishes it as the run's user, reads
+every live row of the proposal back whole and compares it with the version that
+was read. A difference, or a version that stays behind, rolls everything back.
+The write fence, the audit step and the provenance event of
 :ref:`ADR-187 <adr-187>` stay where they are.
 
-**When a digest differs.** Nothing is published, and the card comes back with
-the reason. If a live row changed, the versions are discarded and the proposal
-is stored anew. If a person changed a version, all of them stay, and the call
-takes today's path.
+**Nobody else writes in between.** MySQL, MariaDB and PostgreSQL lock the rows
+until the transaction ends, and SQLite lets only one connection write at a time.
+An editor who saves at that moment waits, and the edit is written after the
+publication. An extension can still edit a row in the same request. The rows are
+therefore compared once more right before core publishes.
+
+**When the transaction ended early.** An extension can commit in the middle, and
+a commit can fail with the outcome unknown. Then the rows decide the answer: all
+versions waiting and all live rows as compared means that nothing was published.
+Anything else is reported as live, at least in part. Rows that cannot be read
+are reported as unknown, with the request to check the record.
+
+**When a digest differs.** Both are compared before anything of the turn runs,
+and again inside the transaction. Nothing is published, and the card comes back
+with the reason, unless the gates refuse the call by now. A difference that only
+the second comparison finds is the answer of the call. If a live row changed,
+the versions are discarded and the proposal is stored anew. If a person changed
+a version, all of them stay, and the call takes today's path.
 
 **Discarding.** The filled column decides, never the setting, so switching the
 setting off leaves nothing behind.
@@ -368,8 +382,9 @@ Publishing something else than was shown
    live.
 :Change: A member can change the version, an editor the live row, a hook the
    published row, and another proposal the rest of the page.
-:Measure: One proposal per page; both digests, compared inside the transaction;
-   every row of the proposal read back whole; rollback on a difference. Measured
+:Measure: One proposal per page; both digests, compared inside the transaction
+   from locked rows; every row of the proposal read back whole; rollback on a
+   difference. Measured
    on SQLite: a hook that changed a column nobody proposed was rolled back, and
    the version was still there.
 :Test: One test per cause, each also for an element with an image and one with a
@@ -414,8 +429,9 @@ What is not stopped
   key.
 - A published value that a hook changed, on MySQL and MariaDB, when a hook also
   flushes a database cache. That ends the transaction, and the rollback fails.
-  The answer then says that the change is live and differs.
-- A live edit in the moment between the comparison and the write.
+  The answer then says that the change is live and may differ.
+- An edit that an extension makes in the same request while core already carries
+  out the publication. The approved row can go live over it.
 - Live changes outside the record and its file references: categories, other
   elements, the visibility of the page. They do not ask again.
 - Fields with no visible effect on the page, such as the description for search
@@ -523,8 +539,8 @@ versions, such as ``sys_redirect``, files and remote tools never take part.
 Not measured
 ============
 
-- MySQL, MariaDB and PostgreSQL. The prototype ran on SQLite. The failing
-  rollback is described by :php:`AssignmentScopeTransaction` and was not tried.
+- MySQL, MariaDB and PostgreSQL beyond storing and publishing. A cache flush of
+  an extension that ends the transaction was played with a ``COMMIT``.
 - A real site package, and how its pages look with this header.
 - Records with child records of other extensions, such as the items of an
   accordion. They count as unexpected, so such a record has no preview.

@@ -11,7 +11,9 @@ namespace Netresearch\NrLlm\Service\Agent;
 
 use Netresearch\NrLlm\Utility\OptionalDiagnostics;
 
-/** Optional diagnostics preserve the authoritative run result (ADR-225).
+/**
+ * Optional diagnostics preserve the authoritative run result (ADR-225).
+ *
  * @internal
  */
 trait OptionalAgentDiagnostics

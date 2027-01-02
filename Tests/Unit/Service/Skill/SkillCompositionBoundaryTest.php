@@ -288,7 +288,9 @@ final class SkillCompositionBoundaryTest extends TestCase
         return $skill;
     }
 
-    /** @param list<mixed> $pins
+    /**
+     * @param list<mixed> $pins
+     *
      * @return list<array{skill:int,source:int,digest:string}>
      */
     private function pinArrays(array $pins): array

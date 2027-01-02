@@ -1406,14 +1406,15 @@ Netresearch\NrLlm\Domain\ValueObject\SubjectRecord (final class)
   property readonly record: Netresearch\NrLlm\Domain\ValueObject\RecordReference
 
 Netresearch\NrLlm\Domain\ValueObject\SuspendedRunState (final class)
-  constructor(array $messages, array $pendingCalls, int $iterations, int $promptTokens, int $completionTokens, ?array $allowedToolNames = …, array $options = …, ?string $inputToolName = …, array $inputSchema = …, array $callPreviews = …, array $forcedSnippetUids = …, array $forcedSkillUids = …, array $staleCallIndexes = …, ?Netresearch\NrLlm\Domain\ValueObject\SkillToolAllowList $skillAllowList = …, array $skillPins = …, ?Netresearch\NrLlm\Domain\ValueObject\ToolInvocationHistory $invocationHistory = …, ?Netresearch\NrLlm\Domain\ValueObject\AiActorContext $initiatingActor = …, string $initiatingRunUuid = …, ?int $maxIterations = …, ?float $estimatedCost = …, string $inputCallId = …, array $unofferedCallIndexes = …, bool $storesProposal = …, string $proposalRefusal = …)
+  constructor(array $messages, array $pendingCalls, int $iterations, int $promptTokens, int $completionTokens, ?array $allowedToolNames = …, array $options = …, ?string $inputToolName = …, array $inputSchema = …, array $callPreviews = …, array $forcedSnippetUids = …, array $forcedSkillUids = …, array $staleCallIndexes = …, ?Netresearch\NrLlm\Domain\ValueObject\SkillToolAllowList $skillAllowList = …, array $skillPins = …, ?Netresearch\NrLlm\Domain\ValueObject\ToolInvocationHistory $invocationHistory = …, ?Netresearch\NrLlm\Domain\ValueObject\AiActorContext $initiatingActor = …, string $initiatingRunUuid = …, ?int $maxIterations = …, ?float $estimatedCost = …, string $inputCallId = …, array $unofferedCallIndexes = …, bool $storesProposal = …, string $proposalRefusal = …, string $proposalLost = …)
+  method hasStoredProposal(): bool
   method isInputPause(): bool
   method static fromArray(array $data): self
   method toArray(): array
   method toolCalls(): array
   method withProposal(string $refusal = …): self
   method withSkillPins(array $skillPins): self
-  method withoutProposal(): self
+  method withoutProposal(string $lost): self
   property readonly allowedToolNames: ?array
   property readonly callPreviews: array
   property readonly completionTokens: int
@@ -1432,6 +1433,7 @@ Netresearch\NrLlm\Domain\ValueObject\SuspendedRunState (final class)
   property readonly options: array
   property readonly pendingCalls: array
   property readonly promptTokens: int
+  property readonly proposalLost: string
   property readonly proposalRefusal: string
   property readonly skillAllowList: ?Netresearch\NrLlm\Domain\ValueObject\SkillToolAllowList
   property readonly skillPins: array

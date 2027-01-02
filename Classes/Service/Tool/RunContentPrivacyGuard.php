@@ -480,7 +480,9 @@ final readonly class RunContentPrivacyGuard implements RunProviderPrivacyInterfa
         return is_string($value) ? PrivacyLevel::tryFrom($value) ?? PrivacyLevel::NONE : PrivacyLevel::NONE;
     }
 
-    /** @param array<string, mixed> $row
+    /**
+     * @param array<string, mixed> $row
+     *
      * @return array<string, string>
      */
     private function answerChanges(

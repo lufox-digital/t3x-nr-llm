@@ -75,6 +75,8 @@ use Netresearch\NrLlm\Service\Tool\Builtin\AskChoiceTool;
 use Netresearch\NrLlm\Service\Tool\Builtin\UpdateContentElementTool;
 use Netresearch\NrLlm\Service\Tool\Builtin\UpdatePageMetadataTool;
 use Netresearch\NrLlm\Service\Tool\EditorActionCatalogue;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalPublisher;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalRows;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore;
 use Netresearch\NrLlm\Service\Tool\Proposal\RunProposals;
 use Netresearch\NrLlm\Service\Tool\ToolAvailabilityServiceInterface;
@@ -91,6 +93,7 @@ use Netresearch\NrLlm\Tests\Functional\AbstractFunctionalTestCase;
 use Netresearch\NrLlm\Tests\Unit\Service\Skill\Fixture\FixedSkillRecordLookup;
 use Netresearch\NrLlm\Tests\Unit\Service\Skill\Fixture\FixedSkillSourceLookup;
 use Netresearch\NrLlm\Tests\Unit\Service\Skill\Fixture\InMemorySkillApprovalRepository;
+use Netresearch\NrLlm\Tests\Unit\Service\Tool\Fixtures\FakeTool;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -105,6 +108,7 @@ use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
+use TYPO3\CMS\Core\DataHandling\History\RecordHistoryStore;
 use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 
@@ -132,6 +136,8 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
 
     private RecordingProposalStore $store;
 
+    private ProposalPublisher $publisher;
+
     private AgentRunPersister $persister;
 
     private LlmConfiguration $configuration;
@@ -146,6 +152,9 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
     private array $responses = [];
 
     private int $announced = 0;
+
+    /** The transcript of the latest model call. */
+    private string $sent = '';
 
     private bool $processRun = false;
 
@@ -172,13 +181,10 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
         $this->change('sys_workspace', ['members' => 'be_users_2,be_users_3'], ['uid' => self::WORKSPACE]);
         $this->nameTheWorkspace(self::WORKSPACE);
 
-        $this->store = new RecordingProposalStore(new ProposalStore(
-            $this->pool,
-            new ActingBackendUserResolver(),
-            new WorkerWriteEnvironment($this->getService(LanguageServiceFactory::class)),
-            $this->getService(CacheManager::class),
-            new NullLogger(),
-        ));
+        $rows            = new ProposalRows($this->pool, $this->getService(CacheManager::class), new NullLogger());
+        $environment     = new WorkerWriteEnvironment($this->getService(LanguageServiceFactory::class));
+        $this->store     = new RecordingProposalStore(new ProposalStore($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger()));
+        $this->publisher = new ProposalPublisher($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger());
         $this->persister = new AgentRunPersister(
             AgentRunRepositoryFactory::create($this->pool, $this->getService(AgentStateCodec::class)),
             FixedPrivacyPolicy::filterAt(PrivacyLevel::FULL),
@@ -194,6 +200,7 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
 
     protected function tearDown(): void
     {
+        ProposalPublishHook::$published = null;
         unset($GLOBALS['LANG'], $GLOBALS['BE_USER']);
         parent::tearDown();
     }
@@ -494,6 +501,7 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
         self::assertSame(AgentRunOutcome::AWAITING_APPROVAL, $again->outcome);
         self::assertSame('Old 30', $this->header(self::TEXT));
         self::assertSame([0], $this->stateOf($this->reread($older))->staleCallIndexes);
+        self::assertSame(ProposalRefusal::REPLACED->value, $this->stateOf($this->reread($older))->proposalLost);
         self::assertSame(['tt_content:30'], array_values($this->versions()));
 
         self::assertSame(AgentRunOutcome::COMPLETED, $this->decide($older, true)->outcome);
@@ -706,22 +714,184 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
         self::assertFalse($this->reread($run)->holdsProposal);
     }
 
+    /**
+     * The approval makes the stored version live. The tool does not run again,
+     * the run's user is the one who publishes, and the write is announced and
+     * recorded as before.
+     *
+     * @param Closure(self, AgentRun): ?AgentRunResult $approve
+     */
     #[Test]
-    public function anApprovalDiscardsBeforeTheToolWritesLive(): void
+    #[DataProvider('approvals')]
+    public function anApprovalPublishesTheStoredVersion(Closure $approve): void
     {
-        $run                           = $this->waiting(self::IMAGE);
-        $this->store->calls            = [];
-        $liveBefore                    = '';
-        $this->store->beforeDiscarding = function () use (&$liveBefore): void {
-            $liveBefore = $this->header(self::IMAGE);
-        };
+        $run                = $this->waiting(self::IMAGE);
+        $this->store->calls = [];
 
-        self::assertSame(AgentRunOutcome::COMPLETED, $this->decide($run, true)->outcome);
-        self::assertSame(['discard'], $this->store->calls);
-        self::assertSame('Old 31', $liveBefore);
+        self::assertSame(AgentRunOutcome::COMPLETED, $approve($this, $run)?->outcome);
         self::assertSame(self::SECRET, $this->header(self::IMAGE));
         self::assertSame([], $this->versions());
-        self::assertGreaterThan(0, $this->announced, 'the write of the approval is announced as before');
+        self::assertFalse($this->reread($run)->holdsProposal);
+        self::assertNotContains('store', $this->store->calls);
+        self::assertSame([[RecordHistoryStore::ACTION_PUBLISH, self::EDITOR]], $this->liveHistoryOf(self::IMAGE));
+        self::assertGreaterThan(0, $this->announced, 'the write is announced as before');
+    }
+
+    /**
+     * @return iterable<string, array{Closure(self, AgentRun): ?AgentRunResult}>
+     */
+    public static function approvals(): iterable
+    {
+        yield 'by the user' => [static fn (self $test, AgentRun $run): AgentRunResult => $test->decide($run, true)];
+        yield 'by a second approver' => [static function (self $test, AgentRun $run): AgentRunResult {
+            $test->configuration->setRequireSecondApprover(true);
+
+            return $test->decide($run, true, AiActorContext::backendUser(self::ADMIN, true, workspaceId: 0));
+        }];
+        yield 'through the decision queue' => [static function (self $test, AgentRun $run): ?AgentRunResult {
+            $test->storeDecision($run, true);
+
+            return $test->runtime->runQueued($run->uuid);
+        }];
+        yield 'after the setting was switched off' => [static function (self $test, AgentRun $run): AgentRunResult {
+            $test->nameTheWorkspace(0);
+
+            return $test->decide($run, true);
+        }];
+    }
+
+    /**
+     * An editor changed the live record in a column nobody proposed. The card
+     * comes back with a proposal that holds the edit.
+     */
+    #[Test]
+    public function aLiveEditShowsTheCardAgainWithANewProposal(): void
+    {
+        $run = $this->waiting(self::IMAGE);
+        $this->change('tt_content', ['imagewidth' => 77], ['uid' => self::IMAGE]);
+
+        self::assertSame(AgentRunOutcome::AWAITING_APPROVAL, $this->decide($run, true)->outcome);
+        $again = $this->stateOf($this->reread($run));
+        self::assertSame(ProposalRefusal::LIVE_CHANGED->value, $again->proposalLost);
+        self::assertSame('', $again->proposalRefusal);
+        self::assertSame([0], $again->staleCallIndexes);
+        self::assertSame('Old 31', $this->header(self::IMAGE));
+        self::assertSame(['sys_file_reference:51', 'tt_content:31'], $this->sorted(array_values($this->versions())));
+
+        self::assertSame(AgentRunOutcome::COMPLETED, $this->decide($run, true)->outcome);
+        self::assertSame(self::SECRET, $this->header(self::IMAGE));
+        self::assertSame('77', $this->value('tt_content', 'imagewidth', ['uid' => self::IMAGE]));
+    }
+
+    /**
+     * A member of the workspace changed the stored version. It is theirs now:
+     * it stays, the card comes back without a preview, and approving that card
+     * runs the tool.
+     */
+    #[Test]
+    public function aVersionAPersonChangedStaysAndTheCallRunsAsWithoutAProposal(): void
+    {
+        $run = $this->waiting(self::TEXT);
+        $this->change('tt_content', ['subheader' => 'By a member'], ['t3ver_oid' => self::TEXT]);
+        $versions = $this->versions();
+
+        self::assertSame(AgentRunOutcome::AWAITING_APPROVAL, $this->decide($run, true)->outcome);
+        $again = $this->stateOf($this->reread($run));
+        self::assertSame(ProposalRefusal::VERSION_CHANGED->value, $again->proposalLost);
+        self::assertSame(ProposalRefusal::PAGE_OCCUPIED->value, $again->proposalRefusal);
+        self::assertSame('Old 30', $this->header(self::TEXT));
+
+        self::assertSame(AgentRunOutcome::COMPLETED, $this->decide($run, true)->outcome);
+        self::assertSame(self::SECRET, $this->header(self::TEXT));
+        self::assertSame('Sub', $this->value('tt_content', 'subheader', ['uid' => self::TEXT]));
+        self::assertSame($versions, $this->versions());
+    }
+
+    /**
+     * Publishing that fails is the result of the call. Nothing is live, and
+     * the end of the run discards.
+     */
+    #[Test]
+    public function aPublicationThatIsTakenBackEndsWithTheRun(): void
+    {
+        $this->configure('TYPO3_CONF_VARS', ['SC_OPTIONS' => ['t3lib/class.t3lib_tcemain.php' => ['processCmdmapClass' => ['proposal_test' => ProposalPublishHook::class]]]]);
+        $run                            = $this->waiting(self::IMAGE);
+        ProposalPublishHook::$published = fn () => $this->change('tt_content', ['subheader' => 'By a hook'], ['uid' => self::IMAGE]);
+
+        self::assertSame(AgentRunOutcome::COMPLETED, $this->decide($run, true)->outcome);
+        self::assertSame('Old 31', $this->header(self::IMAGE));
+        self::assertSame('Sub', $this->value('tt_content', 'subheader', ['uid' => self::IMAGE]));
+        self::assertSame(0, $this->announced);
+        self::assertSame([], $this->versions());
+    }
+
+    /**
+     * Only the approved call publishes. A read of the same turn runs as ever.
+     */
+    #[Test]
+    public function aReadBesideTheProposalRunsItself(): void
+    {
+        $this->responses = [$this->turn([new ToolCall('r1', 'read_page', []), new ToolCall('c1', 'update_content_element', ['uid' => self::TEXT, 'fields' => ['header' => self::SECRET]])])];
+        $run             = $this->runOf($this->runtime->run($this->chat()));
+        self::assertTrue($run->holdsProposal);
+
+        self::assertSame(AgentRunOutcome::COMPLETED, $this->decide($run, true)->outcome);
+        self::assertStringContainsString('PAGE CONTENT', $this->sent);
+        self::assertStringContainsString('Published the approved change', $this->sent);
+        self::assertSame(self::SECRET, $this->header(self::TEXT));
+    }
+
+    /**
+     * Versions an earlier discard left go before a call without a proposal
+     * writes live.
+     */
+    #[Test]
+    public function whatAnEarlierDiscardLeftGoesBeforeALiveWrite(): void
+    {
+        $run                        = $this->waiting(self::TEXT);
+        $this->store->cannotDiscard = true;
+        $this->responses            = [$this->turn([self::change30(), new ToolCall('c2', 'update_page_metadata', ['uid' => 1, 'title' => self::SECRET])])];
+        self::assertSame(AgentRunOutcome::AWAITING_APPROVAL, $this->decide($run, false)->outcome);
+        self::assertTrue($this->reread($run)->holdsProposal);
+
+        $this->store->cannotDiscard    = false;
+        $live                          = '';
+        $this->store->beforeDiscarding = function () use (&$live): void {
+            $live = $live ?: $this->header(self::TEXT);
+        };
+        self::assertSame(AgentRunOutcome::COMPLETED, $this->decide($run, true)->outcome);
+        self::assertSame('Old 30', $live);
+        self::assertSame([], $this->versions());
+    }
+
+    /**
+     * The gates of a resume come before the publication.
+     */
+    #[Test]
+    public function aCallThatIsNotPermittedAnyMoreIsNotPublished(): void
+    {
+        $run        = $this->waiting(self::TEXT);
+        $this->rule = static fn (): ToolInvocationDecision => ToolInvocationDecision::deny('not_now');
+
+        self::assertSame(AgentRunOutcome::COMPLETED, $this->decide($run, true)->outcome);
+        self::assertSame('Old 30', $this->header(self::TEXT));
+        self::assertSame([], $this->versions());
+    }
+
+    /**
+     * A run whose approved call was refused may wait again, for a question.
+     * It then holds no proposal any more.
+     */
+    #[Test]
+    public function aRunThatWaitsForSomethingElseHoldsNoProposal(): void
+    {
+        $run             = $this->waiting(self::TEXT);
+        $this->rule      = static fn (): ToolInvocationDecision => ToolInvocationDecision::deny('not_now');
+        $this->responses = [$this->turn([new ToolCall('q1', 'ask_choice', ['question' => 'A or B?', 'options' => ['A', 'B']])])];
+
+        self::assertSame(AgentRunOutcome::AWAITING_INPUT, $this->decide($run, true)->outcome);
+        self::assertSame([], $this->versions());
+        self::assertFalse($this->reread($run)->holdsProposal);
     }
 
     /**
@@ -809,6 +979,7 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
     {
         self::assertInstanceOf(RunProposals::class, (new ReflectionProperty(AgentRunExecutor::class, 'proposals'))->getValue($this->getService(AgentRunExecutor::class)));
         self::assertInstanceOf(ProposalStore::class, (new ReflectionProperty(AgentRunPersister::class, 'proposals'))->getValue($this->getService(AgentRunPersister::class)));
+        self::assertInstanceOf(ProposalPublisher::class, (new ReflectionProperty(ToolLoopService::class, 'proposals'))->getValue($this->getService(ToolLoopService::class)));
     }
 
     private function nameTheWorkspace(int|string|null $workspace): void
@@ -823,7 +994,7 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
 
     private function chat(?AiActorContext $actor = null): AgentRunRequest
     {
-        return new AgentRunRequest($this->configuration, [['role' => 'user', 'content' => 'go']], $actor ?? $this->actor(), allowedToolNames: ['update_content_element', 'update_page_metadata', 'ask_choice'], storesProposal: true);
+        return new AgentRunRequest($this->configuration, [['role' => 'user', 'content' => 'go']], $actor ?? $this->actor(), allowedToolNames: ['update_content_element', 'update_page_metadata', 'ask_choice', 'read_page'], storesProposal: true);
     }
 
     private function waiting(int $element, ?AiActorContext $actor = null): AgentRun
@@ -909,6 +1080,21 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
         $this->approvals->add(5, 7, $digest, SkillVersionDigest::fieldsOf($skill), 'verified', 1);
 
         return new SkillPin(5, 7, $digest);
+    }
+
+    /**
+     * @return list<array{int, int}> the action and the user of each write to the live element
+     */
+    private function liveHistoryOf(int $element): array
+    {
+        $entries = [];
+        foreach ($this->pool->getConnectionForTable('sys_history')->select(['actiontype', 'userid'], 'sys_history', ['tablename' => 'tt_content', 'recuid' => $element, 'workspace' => 0])->fetchAllNumeric() as [$action, $user]) {
+            self::assertIsNumeric($action);
+            self::assertIsNumeric($user);
+            $entries[] = [(int) $action, (int) $user];
+        }
+
+        return $entries;
     }
 
     private function header(int $element): string
@@ -1022,7 +1208,8 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
     private function wireRuntime(): void
     {
         $manager = self::createStub(LlmServiceManagerInterface::class);
-        $manager->method('chatWithToolsForConfiguration')->willReturnCallback(function (): CompletionResponse {
+        $manager->method('chatWithToolsForConfiguration')->willReturnCallback(function (array $messages): CompletionResponse {
+            $this->sent = print_r($messages, true);
             if ($this->beforeAnswer instanceof Closure) {
                 ($this->beforeAnswer)();
             }
@@ -1054,10 +1241,10 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
         $pins = new SkillPinCheck($this->approvals, new FixedSkillSourceLookup([7 => SkillTrustLevel::VERIFIED]), new FixedSkillRecordLookup([5]), new SkillComposerFactory($this->getService(ExtensionConfiguration::class)));
 
         $translator      = $this->getService(ApprovalPreviewTranslator::class);
-        $registry        = new ToolRegistry([new AskChoiceTool(), new UpdateContentElementTool($this->pool, $translator), new UpdatePageMetadataTool($this->pool, $translator)]);
+        $registry        = new ToolRegistry([new AskChoiceTool(), new FakeTool('read_page', 'PAGE CONTENT'), new UpdateContentElementTool($this->pool, $translator), new UpdatePageMetadataTool($this->pool, $translator)]);
         $effects         = new ToolEffectResolver($registry);
         $policy          = $this->policy();
-        $loop            = new ToolLoopService($manager, $registry, $policy, governanceEvents: $governance, eventDispatcher: $events, skillPinCheck: $pins, invocationPolicy: $rules, writeEnvironment: new WorkerWriteEnvironment($this->getService(LanguageServiceFactory::class)));
+        $loop            = new ToolLoopService($manager, $registry, $policy, governanceEvents: $governance, eventDispatcher: $events, skillPinCheck: $pins, invocationPolicy: $rules, writeEnvironment: new WorkerWriteEnvironment($this->getService(LanguageServiceFactory::class)), proposals: $this->publisher);
         $this->proposals = new RunProposals($this->store, $registry, $this->getService(ExtensionConfiguration::class), new NullLogger());
         $executor        = new AgentRunExecutor(
             $loop,

@@ -21,6 +21,7 @@ use Netresearch\NrLlm\Domain\ValueObject\ToolSpec;
 use Netresearch\NrLlm\Service\Tool\ActingBackendUserResolver;
 use Netresearch\NrLlm\Service\Tool\ActingBackendUserResolverInterface;
 use Netresearch\NrLlm\Service\Tool\AgentRunRepository;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalRows;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore;
 use Netresearch\NrLlm\Service\Tool\Scope\AssignmentScopeTransaction;
 use Netresearch\NrLlm\Service\Tool\ToolExecutionContext;
@@ -101,7 +102,7 @@ final class ProposalStoreTest extends AbstractFunctionalTestCase
             $this->pool,
             $users,
             new WorkerWriteEnvironment($this->getService(LanguageServiceFactory::class)),
-            $this->getService(CacheManager::class),
+            new ProposalRows($this->pool, $this->getService(CacheManager::class), $logger),
             $logger,
         );
     }

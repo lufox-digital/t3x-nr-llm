@@ -10,8 +10,8 @@ declare(strict_types=1);
 namespace Netresearch\NrLlm\Domain\Enum;
 
 /**
- * Why a proposal was not stored in the proposal workspace (ADR-327). The call
- * then takes the path without a preview.
+ * Why a proposal was not stored in the proposal workspace, or why a stored one
+ * cannot be published and its card is shown again (ADR-327).
  *
  * @internal not part of the @api surface; may change without notice (ADR-127)
  */
@@ -54,6 +54,10 @@ enum ProposalRefusal: string
     case CALL_REFUSED = 'call_refused';
     // A newer proposal took the place of the stored one.
     case REPLACED = 'replaced';
+    // The live record or one of its file references changed since storing.
+    case LIVE_CHANGED = 'live_changed';
+    // A person changed or removed one of the stored versions.
+    case VERSION_CHANGED = 'version_changed';
     // Storing failed; the log names the exception class.
     case FAILED = 'failed';
 }

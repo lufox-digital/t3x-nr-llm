@@ -25,7 +25,7 @@ final class SkillLeaseFieldsTest extends TestCase
     #[RunInSeparateProcess]
     public function leaseOwnershipCannotBeEditedInFormEngineOrReadFromTheSourceModel(): void
     {
-        $tca = (require_once dirname(__DIR__, 3) . '/Configuration/TCA/tx_nrllm_skill_source.php');
+        $tca = require_once dirname(__DIR__, 3) . '/Configuration/TCA/tx_nrllm_skill_source.php';
         self::assertIsArray($tca);
         self::assertIsArray($tca['columns']);
         foreach (['sync_lock_token', 'sync_lock_version'] as $field) {
