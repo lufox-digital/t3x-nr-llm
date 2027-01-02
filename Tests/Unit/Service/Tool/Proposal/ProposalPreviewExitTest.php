@@ -50,8 +50,15 @@ final class ProposalPreviewExitTest extends TestCase
         );
         self::assertIsResource($server);
         $this->server = $server;
-        // Its first line says that it takes requests, or why it does not.
-        self::assertStringContainsString($this->address, (string) fgets($this->pipes[2]));
+        // It names the address once it takes requests. Warnings of its start can
+        // stand before, and without the address the output ends.
+        $output = '';
+        do {
+            $line = fgets($this->pipes[2]);
+            $output .= (string) $line;
+        } while ($line !== false && !str_contains($line, $this->address));
+
+        self::assertStringContainsString($this->address, $output);
     }
 
     protected function tearDown(): void
