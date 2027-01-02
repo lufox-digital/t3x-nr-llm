@@ -26,7 +26,11 @@ The ``input_type`` selects how automatic task input is resolved.
 ``table``
    Reads rows from the configured ``table`` with ``limit`` (default ``50``).
    For example: ``{"table":"sys_log","limit":100}``. The record-picker
-   exclusion policy applies. The editor list and form do not offer table
+   exclusion policy applies: the picker and the run refuse accounts, sessions,
+   history and index tables, ``sys_file_storage`` and the tables of nr-llm and
+   nr-vault, and they leave out columns of the TCA type ``password``
+   (:ref:`ADR-341 <adr-341>`). ``sys_log`` can be read, because an
+   administrator asks for it by name. The editor list and form do not offer table
    tasks; the record-picker endpoints require administrator rights.
    A ``where`` option does not apply a SQL filter. ``format`` selects how
    the rows reach the model: ``json`` (default) or ``toon``, see

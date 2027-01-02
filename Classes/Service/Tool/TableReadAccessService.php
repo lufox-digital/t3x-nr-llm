@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Netresearch\NrLlm\Service\Tool;
 
+use Netresearch\NrLlm\Service\Governance\ProtectedTables;
 use Throwable;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
@@ -21,7 +22,7 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
  * {@see Builtin\GetPageContentTool} and {@see Builtin\ReadRecordsTool} apply
  * one consistent model instead of three copies:
  *
- * - a **sensitive-table denylist** that holds for EVERY user including
+ * - a **sensitive-table denylist** ({@see ProtectedTables}) that holds for EVERY user including
  *   admins — credentials/audit tables (`be_users`, `sys_log`, ...) have
  *   dedicated redacting tools, and the nr_llm configuration tables carry
  *   vault key references that must never egress to a provider;
@@ -40,33 +41,6 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
  */
 final readonly class TableReadAccessService
 {
-    /**
-     * Tables no tool may read regardless of user rights: credential and
-     * audit tables (dedicated tools expose redacted views where needed).
-     */
-    private const SENSITIVE_TABLES = [
-        'be_users',
-        'be_groups',
-        'fe_users',
-        'fe_groups',
-        'sys_log',
-        'sys_history',
-        'sys_refindex',
-        'sys_http_report',
-        'sys_lockedrecords',
-        // The FAL storage `configuration` FlexForm carries remote-driver
-        // credentials (S3/FTP/WebDAV keys) and the server base path; storages are
-        // exposed only through the FAL tools' redacted view (ADR-049).
-        'sys_file_storage',
-    ];
-
-    /**
-     * Table-name prefixes treated like {@see self::SENSITIVE_TABLES} — the
-     * nr_llm tables store provider endpoints and vault key references, and the
-     * nr_vault tables ARE the secret store (identifiers, ACLs, ciphertext).
-     */
-    private const SENSITIVE_TABLE_PREFIXES = ['tx_nrllm', 'tx_nrvault'];
-
     /**
      * Credential-ish field-name segments whose values must never egress.
      * Matched per underscore-separated segment so `api_key` and
@@ -103,6 +77,7 @@ final readonly class TableReadAccessService
      */
     public function __construct(
         private ?ExtensionConfiguration $extensionConfiguration = null,
+        private ProtectedTables $protectedTables = new ProtectedTables(),
     ) {}
 
     /**
@@ -117,7 +92,7 @@ final readonly class TableReadAccessService
             return false;
         }
 
-        if ($this->isDenylisted($table) || $this->tableTca($table) === null) {
+        if ($this->protectedTables->isProtected($table) || $this->tableTca($table) === null) {
             return false;
         }
 
@@ -139,7 +114,7 @@ final readonly class TableReadAccessService
      */
     public function isSensitiveTable(string $table): bool
     {
-        return $this->isDenylisted($table) || $this->isMarkedClosed($table);
+        return $this->protectedTables->isProtected($table) || $this->isMarkedClosed($table);
     }
 
     /**
@@ -154,12 +129,7 @@ final readonly class TableReadAccessService
             return true;
         }
 
-        $columns    = $this->tableTca($table)['columns'] ?? null;
-        $column     = is_array($columns) ? ($columns[$field] ?? null) : null;
-        $config     = is_array($column) ? ($column['config'] ?? null) : null;
-        $type       = is_array($config) ? ($config['type'] ?? '') : '';
-        $renderType = is_array($config) ? ($config['renderType'] ?? '') : '';
-        if ($type === 'password') {
+        if ($this->protectedTables->isPasswordColumn($table, $field)) {
             return true;
         }
 
@@ -167,9 +137,11 @@ final readonly class TableReadAccessService
             return false;
         }
 
-        return !is_array($config)
-            || $renderType === 'hidden'
-            || in_array($type, self::TYPES_CLOSED_IN_AN_OPENED_TABLE, true);
+        $config = $this->protectedTables->columnConfig($table, $field);
+
+        return $config === null
+            || ($config['renderType'] ?? '') === 'hidden'
+            || in_array($config['type'] ?? '', self::TYPES_CLOSED_IN_AN_OPENED_TABLE, true);
     }
 
     /**
@@ -236,21 +208,6 @@ final readonly class TableReadAccessService
         }
 
         return is_string($node) && in_array($table, GeneralUtility::trimExplode(',', $node, true), true);
-    }
-
-    private function isDenylisted(string $table): bool
-    {
-        if (in_array($table, self::SENSITIVE_TABLES, true)) {
-            return true;
-        }
-
-        foreach (self::SENSITIVE_TABLE_PREFIXES as $prefix) {
-            if (str_starts_with($table, $prefix)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**

@@ -53,6 +53,15 @@ its column does not announce.
 an administrator how many references lie in tables it does not read. Without the
 number, a file used only there reads as unused.
 
+**The table input of a task uses the fixed list.**
+:php:`RecordTableReader` serves the record picker and the table input of a task.
+It belongs to the core and must not depend on the tool module
+(:ref:`ADR-090 <adr-090>`), so the fixed list and the ``password`` check stand in
+:php:`ProtectedTables`, which both sides use. The reader refuses the fixed list and the session tables and leaves out ``password``
+columns. ``sys_log`` stays open there, because an administrator names it and the
+task form offers it as the example. A closed table can be chosen for a task for
+the same reason: a person names it, and no model does.
+
 Alternatives
 ============
 
@@ -67,6 +76,8 @@ Consequences
 - ● An extension decides about its own tables.
 - ◑ The behavior changes: a run that reads ``sys_template`` or another
   ``adminOnly`` table with ``read_records`` needs the setting.
+- ◑ A task whose table input names a table of the fixed list, such as
+  ``tx_nrllm_task``, reports that the table cannot be read.
 - ◑ The schema tools leave closed tables out too, because they share the gate.
 
-**Net Score:** +1.5
+**Net Score:** +1

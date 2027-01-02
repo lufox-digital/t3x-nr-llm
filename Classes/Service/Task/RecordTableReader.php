@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace Netresearch\NrLlm\Service\Task;
 
 use Netresearch\NrLlm\Exception\InvalidArgumentException;
+use Netresearch\NrLlm\Service\Governance\ProtectedTables;
 use Throwable;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Schema\Capability\TcaSchemaCapability;
@@ -28,6 +29,10 @@ use TYPO3\CMS\Core\Schema\TcaSchemaFactory;
  *   (`detectLabelField`, with TCA-aware lookup + common-name fallback),
  * - the sample fetch + the by-uid load themselves.
  *
+ * The fixed list of the read tools ({@see ProtectedTables}) and columns
+ * of the TCA type `password` are left out here too (ADR-341). A table with
+ * `ctrl.adminOnly` can be chosen.
+ *
  * The class is `final readonly`; it has no state. Tests mock it via
  * `RecordTableReaderInterface`.
  */
@@ -42,8 +47,9 @@ final readonly class RecordTableReader implements RecordTableReaderInterface
         private ConnectionPool $connectionPool,
         private TcaSchemaFactory $tcaSchemaFactory,
         private array $excludedTablePrefixes = ['cache_', 'cf_', 'index_'],
-        private array $excludedTableNames = ['sys_refindex', 'sys_registry', 'sys_history', 'sys_lockedrecords'],
+        private array $excludedTableNames = ['sys_refindex', 'sys_registry', 'sys_history', 'sys_lockedrecords', 'be_sessions', 'fe_sessions'],
         private array $fallbackLabelFields = ['name', 'title', 'header', 'subject', 'username', 'email', 'identifier'],
+        private ProtectedTables $protectedTables = new ProtectedTables(),
     ) {}
 
     /**
@@ -129,6 +135,9 @@ final readonly class RecordTableReader implements RecordTableReaderInterface
         $this->ensureNotExcluded($table);
 
         $resolvedLabelField = $labelField !== '' ? $labelField : $this->detectLabelField($table);
+        if ($this->protectedTables->isPasswordColumn($table, $resolvedLabelField)) {
+            $resolvedLabelField = '';
+        }
 
         $queryBuilder = $this->connectionPool->getQueryBuilderForTable($table);
 
@@ -190,7 +199,7 @@ final readonly class RecordTableReader implements RecordTableReaderInterface
                 $queryBuilder->expr()->in('uid', $uids),
             );
 
-        return array_values($queryBuilder->executeQuery()->fetchAllAssociative());
+        return $this->withoutPasswords($table, $queryBuilder->executeQuery()->fetchAllAssociative());
     }
 
     /**
@@ -207,7 +216,8 @@ final readonly class RecordTableReader implements RecordTableReaderInterface
 
         $queryBuilder = $this->connectionPool->getQueryBuilderForTable($table);
 
-        return array_values(
+        return $this->withoutPasswords(
+            $table,
             $queryBuilder
                 ->select('*')
                 ->from($table)
@@ -217,8 +227,30 @@ final readonly class RecordTableReader implements RecordTableReaderInterface
         );
     }
 
+    /**
+     * @param array<array<string, mixed>> $rows
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function withoutPasswords(string $table, array $rows): array
+    {
+        return array_map(
+            fn (array $row): array => array_filter(
+                $row,
+                fn (string $field): bool => !$this->protectedTables->isPasswordColumn($table, $field),
+                ARRAY_FILTER_USE_KEY,
+            ),
+            array_values($rows),
+        );
+    }
+
     private function isExcluded(string $table): bool
     {
+        // sys_log stays open: an administrator names it, and the task form offers it as the example.
+        if ($table !== 'sys_log' && $this->protectedTables->isProtected($table)) {
+            return true;
+        }
+
         foreach ($this->excludedTablePrefixes as $prefix) {
             if (str_starts_with($table, $prefix)) {
                 return true;
