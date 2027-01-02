@@ -28,9 +28,10 @@ final class ProtectedTablesTest extends TestCase
     {
         parent::setUp();
         $this->tcaBackup = $GLOBALS['TCA'] ?? null;
-        $GLOBALS['TCA']  = ['tx_ordinary' => ['columns' => [
+        $GLOBALS['TCA']  = ['tx_ordinary' => ['ctrl' => ['transOrigDiffSourceField' => 'diff'], 'columns' => [
             'name' => ['config' => ['type' => 'input']],
             'pin'  => ['config' => ['type' => 'password']],
+            'diff' => ['config' => ['type' => 'passthrough']],
         ]]];
     }
 
@@ -62,13 +63,17 @@ final class ProtectedTablesTest extends TestCase
     }
 
     #[Test]
-    public function passwordColumnIsFoundByItsType(): void
+    public function passwordColumnsAreFoundByTypeAndByTheCopyForTranslations(): void
     {
         $protectedTables = new ProtectedTables();
 
-        self::assertTrue($protectedTables->isPasswordColumn('tx_ordinary', 'pin'));
-        self::assertFalse($protectedTables->isPasswordColumn('tx_ordinary', 'name'));
-        self::assertFalse($protectedTables->isPasswordColumn('tx_ordinary', 'unknown'));
-        self::assertFalse($protectedTables->isPasswordColumn('tx_unknown', 'pin'));
+        self::assertTrue($protectedTables->holdsPasswords('tx_ordinary', 'pin'));
+        // A database does not tell the spellings of a column name apart.
+        self::assertTrue($protectedTables->holdsPasswords('tx_ordinary', 'PIN'));
+        // The DataHandler stores the original values of all fields here.
+        self::assertTrue($protectedTables->holdsPasswords('tx_ordinary', 'diff'));
+        self::assertFalse($protectedTables->holdsPasswords('tx_ordinary', 'name'));
+        self::assertFalse($protectedTables->holdsPasswords('tx_ordinary', 'unknown'));
+        self::assertFalse($protectedTables->holdsPasswords('tx_unknown', 'pin'));
     }
 }

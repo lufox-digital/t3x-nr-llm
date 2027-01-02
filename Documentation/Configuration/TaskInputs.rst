@@ -28,8 +28,9 @@ The ``input_type`` selects how automatic task input is resolved.
    For example: ``{"table":"sys_log","limit":100}``. The record-picker
    exclusion policy applies: the picker and the run refuse accounts, sessions,
    history and index tables, ``sys_file_storage`` and the tables of nr-llm and
-   nr-vault, and they leave out columns of the TCA type ``password``
-   (:ref:`ADR-341 <adr-341>`). ``sys_log`` can be read, because an
+   nr-vault, and they leave out columns of the TCA type ``password`` and
+   the copy of the original values that TYPO3 keeps for a translation
+   (:ref:`ADR-341 <adr-341>`). Write the table name as the database lists it. ``sys_log`` can be read, because an
    administrator asks for it by name. The editor list and form do not offer table
    tasks; the record-picker endpoints require administrator rights.
    A ``where`` option does not apply a SQL filter. ``format`` selects how

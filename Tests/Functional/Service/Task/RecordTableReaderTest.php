@@ -39,7 +39,7 @@ final class RecordTableReaderTest extends AbstractFunctionalTestCase
             $this->getService(TcaSchemaFactory::class),
         );
         $categories = $this->getService(ConnectionPool::class)->getConnectionForTable('sys_category');
-        $categories->insert('sys_category', ['uid' => 1, 'pid' => 0, 'title' => 'Fruit', 'description' => 'Kingfisher value']);
+        $categories->insert('sys_category', ['uid' => 1, 'pid' => 0, 'title' => 'Fruit', 'description' => 'Kingfisher value', 'l10n_diffsource' => '{"description":"Kingfisher original"}']);
         $categories->insert('sys_category', ['uid' => 2, 'pid' => 0, 'title' => 'Vegetables', 'description' => 'Kingfisher value']);
     }
 
@@ -177,6 +177,29 @@ final class RecordTableReaderTest extends AbstractFunctionalTestCase
         }
     }
 
+    /**
+     * @return iterable<string, array{0: string}>
+     */
+    public static function otherSpellingProvider(): iterable
+    {
+        yield 'upper case' => ['BE_USERS'];
+        yield 'qualified with a schema' => ['main.be_users'];
+        yield 'quoted' => ['"be_users"'];
+        yield 'upper case of a table without protection' => ['SYS_CATEGORY'];
+        yield 'an unknown table' => ['tx_myext_unknown'];
+    }
+
+    /**
+     * A database may resolve another spelling to the same table, so only the
+     * name that the database lists is read.
+     */
+    #[Test]
+    #[DataProvider('otherSpellingProvider')]
+    public function otherSpellingOfATableNameIsRejectedByEveryRead(string $table): void
+    {
+        $this->closedTableIsRejectedByEveryRead($table);
+    }
+
     #[Test]
     public function logAndAdminOnlyTablesCanBeRead(): void
     {
@@ -199,12 +222,17 @@ final class RecordTableReaderTest extends AbstractFunctionalTestCase
         foreach ([$this->reader->fetchAll('sys_category', 5), $this->reader->loadRecordsByUids('sys_category', [1])] as $rows) {
             self::assertSame('Fruit', $rows[0]['title'] ?? null);
             self::assertArrayNotHasKey('description', $rows[0]);
+            // Holds the original values of all fields, passwords included.
+            self::assertArrayNotHasKey('l10n_diffsource', $rows[0]);
         }
 
-        self::assertSame(
-            ['[UID 2]', '[UID 1]'],
-            array_column($this->reader->fetchSampleRecords('sys_category', 'description', 5), 'label'),
-        );
+        foreach (['description', 'Description', 'sys_category.description', 'description AS title'] as $labelField) {
+            self::assertSame(
+                ['[UID 2]', '[UID 1]'],
+                array_column($this->reader->fetchSampleRecords('sys_category', $labelField, 5), 'label'),
+                $labelField,
+            );
+        }
     }
 
     #[Test]

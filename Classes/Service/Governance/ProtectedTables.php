@@ -11,7 +11,7 @@ namespace Netresearch\NrLlm\Service\Governance;
 
 /**
  * What no reader of records serves, for any user: the fixed list of tables and
- * the columns of the TCA type `password` (ADR-341).
+ * the columns that hold passwords (ADR-341).
  *
  * The read tools ({@see \Netresearch\NrLlm\Service\Tool\TableReadAccessService})
  * and the table input of a task
@@ -68,11 +68,27 @@ final readonly class ProtectedTables
     }
 
     /**
-     * Whether the TCA declares the column as `password`.
+     * Whether the column holds passwords: one of the TCA type `password`, or
+     * the one named in `ctrl.transOrigDiffSourceField`, where the DataHandler
+     * stores the values of every field of the original record. The name is
+     * compared without case, as a database does.
      */
-    public function isPasswordColumn(string $table, string $field): bool
+    public function holdsPasswords(string $table, string $field): bool
     {
-        return ($this->columnConfig($table, $field)['type'] ?? '') === 'password';
+        $ctrl       = $this->tableTca($table)['ctrl'] ?? null;
+        $diffSource = is_array($ctrl) ? ($ctrl['transOrigDiffSourceField'] ?? null) : null;
+        if (is_string($diffSource) && strcasecmp($diffSource, $field) === 0) {
+            return true;
+        }
+
+        $columns = $this->tableTca($table)['columns'] ?? null;
+        foreach (is_array($columns) ? array_keys($columns) : [] as $name) {
+            if (strcasecmp((string) $name, $field) === 0 && ($this->columnConfig($table, (string) $name)['type'] ?? '') === 'password') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

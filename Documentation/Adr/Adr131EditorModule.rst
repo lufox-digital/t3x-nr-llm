@@ -15,7 +15,8 @@ ADR-131: The editor-facing module
    approval surface its enumeration did not have); :ref:`ADR-037 <adr-037>`
 :Amended: 2026-08-18 by :ref:`ADR-169 <adr-169>` (its "``tasks_manage`` still
    does not exist" bullet said the grant was pending; it is retired);
-   2026-08-22 by :ref:`ADR-183 <adr-183>` (point 1: editor module placement)
+   2026-08-22 by :ref:`ADR-183 <adr-183>` (point 1: editor module placement);
+   2027-01-02 by :ref:`ADR-341 <adr-341>` (the record picker has the fixed list)
 
 Context
 =======

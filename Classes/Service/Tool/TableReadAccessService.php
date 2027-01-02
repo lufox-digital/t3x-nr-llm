@@ -32,8 +32,8 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
  *   The setting opens no table of the denylist and gives no user a right;
  * - the acting user's **`tables_select` right**, and never an `adminOnly`
  *   table for a non-admin;
- * - **closed fields**: credential-ish column names and columns of the TCA type
- *   `password` are dropped from every selected/filtered/searched field list —
+ * - **closed fields**: credential-ish column names and columns that hold
+ *   passwords ({@see ProtectedTables::holdsPasswords()}) are dropped from every selected/filtered/searched field list —
  *   again for every user, because tool output egresses to the external
  *   provider. In a table that only the setting opens, columns that the form
  *   does not show as what they are stay closed as well
@@ -119,7 +119,7 @@ final readonly class TableReadAccessService
 
     /**
      * Whether the values of a column never leave the installation, for every
-     * user: a credential-ish name, the TCA type `password`, and in a table that
+     * user: a credential-ish name, a column that holds passwords, and in a table that
      * only the setting opens also a hidden column, a column without TCA and the
      * types of {@see self::TYPES_CLOSED_IN_AN_OPENED_TABLE}.
      */
@@ -129,7 +129,7 @@ final readonly class TableReadAccessService
             return true;
         }
 
-        if ($this->protectedTables->isPasswordColumn($table, $field)) {
+        if ($this->protectedTables->holdsPasswords($table, $field)) {
             return true;
         }
 

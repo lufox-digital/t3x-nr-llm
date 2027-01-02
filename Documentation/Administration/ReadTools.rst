@@ -80,12 +80,15 @@ the same way with a marker in its TCA:
        'EXT' => ['nr_llm' => ['closedForTools' => true]],
    ],
 
-The writing tools refuse a table with this marker as well.
+``create_record_draft``, ``attach_file_to_record`` and
+``set_file_reference_alternative_text`` refuse a table with this marker as well.
 
 The extension setting ``tools.readRecords.allowedTables`` names single closed
 tables that the read tools may read, separated by commas. It is empty by
 default. It gives no user a right: a non-admin still needs ``tables_select`` and
-never reads an ``adminOnly`` table. Password fields, hidden fields and FlexForm
+never reads an ``adminOnly`` table. Password fields are left out in every table,
+and so is the column where TYPO3 keeps the original values for a translation.
+Hidden fields and FlexForm
 fields of an allowed table stay closed. The setting does not open ``be_users``,
 ``be_groups``, ``fe_users``, ``fe_groups``, the log, history and index tables,
 ``sys_file_storage`` and the tables of nr-llm and nr-vault. Tools made for one

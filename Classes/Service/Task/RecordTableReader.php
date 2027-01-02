@@ -30,7 +30,7 @@ use TYPO3\CMS\Core\Schema\TcaSchemaFactory;
  * - the sample fetch + the by-uid load themselves.
  *
  * The fixed list of the read tools ({@see ProtectedTables}) and columns
- * of the TCA type `password` are left out here too (ADR-341). A table with
+ * that hold passwords are left out here too (ADR-341). A table with
  * `ctrl.adminOnly` can be chosen.
  *
  * The class is `final readonly`; it has no state. Tests mock it via
@@ -135,7 +135,7 @@ final readonly class RecordTableReader implements RecordTableReaderInterface
         $this->ensureNotExcluded($table);
 
         $resolvedLabelField = $labelField !== '' ? $labelField : $this->detectLabelField($table);
-        if ($this->protectedTables->isPasswordColumn($table, $resolvedLabelField)) {
+        if (preg_match('/\A\w+\z/', $resolvedLabelField) !== 1 || $this->protectedTables->holdsPasswords($table, $resolvedLabelField)) {
             $resolvedLabelField = '';
         }
 
@@ -237,7 +237,7 @@ final readonly class RecordTableReader implements RecordTableReaderInterface
         return array_map(
             fn (array $row): array => array_filter(
                 $row,
-                fn (string $field): bool => !$this->protectedTables->isPasswordColumn($table, $field),
+                fn (string $field): bool => !$this->protectedTables->holdsPasswords($table, $field),
                 ARRAY_FILTER_USE_KEY,
             ),
             array_values($rows),
@@ -261,6 +261,16 @@ final readonly class RecordTableReader implements RecordTableReaderInterface
     }
 
     /**
+     * Whether the name is written as the database lists it. A database may
+     * resolve `BE_USERS` or a name with a schema to the same table, and the
+     * exclusions and the TCA know one spelling only.
+     */
+    private function isListedByItsDatabase(string $table): bool
+    {
+        return in_array($table, $this->connectionPool->getConnectionForTable($table)->createSchemaManager()->listTableNames(), true);
+    }
+
+    /**
      * Reject tables that are off the picker's allowlist.
      *
      * The picker AJAX endpoints accept user-supplied table names. Without
@@ -272,7 +282,7 @@ final readonly class RecordTableReader implements RecordTableReaderInterface
      */
     private function ensureNotExcluded(string $table): void
     {
-        if ($this->isExcluded($table)) {
+        if ($this->isExcluded($table) || !$this->isListedByItsDatabase($table)) {
             throw new InvalidArgumentException(
                 sprintf('Table "%s" is excluded from the record-picker allowlist.', $table),
                 1745430001,

@@ -55,7 +55,8 @@ final class ReadToolsLeaveOutClosedTablesTest extends AbstractFunctionalTestCase
         $this->connectionPool->getConnectionForTable('pages')->insert('pages', ['uid' => 1, 'pid' => 0, 'title' => 'Home', 'doktype' => 1]);
         $this->connectionPool->getConnectionForTable('sys_template')->insert('sys_template', ['uid' => 1, 'pid' => 1, 'title' => self::TITLE]);
         $this->connectionPool->getConnectionForTable('tt_content')->insert('tt_content', [
-            'uid' => 1, 'pid' => 1, 'CType' => 'text', 'header' => self::TITLE, 'subheader' => 'Kingfisher value',
+            'uid'             => 1, 'pid' => 1, 'CType' => 'text', 'header' => self::TITLE, 'subheader' => 'Kingfisher value',
+            'l18n_diffsource' => '{"subheader":"Kingfisher original"}',
         ]);
 
         foreach (['sys_template' => 'title', 'tt_content' => 'header'] as $table => $field) {
@@ -150,10 +151,37 @@ final class ReadToolsLeaveOutClosedTablesTest extends AbstractFunctionalTestCase
             $this->runTool('read_records', ['table' => 'tt_content', 'where_equals' => ['subheader' => 'Kingfisher value']]),
         );
         self::assertStringNotContainsString('tt_content:1', $this->runTool('search_records', ['query' => 'Kingfisher']));
+        // The fields a call gets without asking: label_alt names the subheader.
+        self::assertStringNotContainsString('Kingfisher', $this->runTool('read_records', ['table' => 'tt_content']));
 
         $history = $this->runTool('get_record_history', ['table' => 'tt_content', 'uid' => 1]);
         self::assertStringContainsString('subheader: [changed', $history);
         self::assertStringNotContainsString('Kingfisher', $history);
+    }
+
+    #[Test]
+    public function passwordColumnIsNoLabel(): void
+    {
+        $this->setTca('tt_content/columns/subheader/config', ['type' => 'password']);
+        $this->setTca('tt_content/ctrl/label', 'subheader');
+
+        $found = $this->runTool('search_records', ['query' => 'Zebrafinch']);
+        self::assertStringContainsString('tt_content:1', $found);
+        self::assertStringNotContainsString('Kingfisher', $found);
+        self::assertStringNotContainsString('Kingfisher', $this->runTool('read_records', ['table' => 'tt_content']));
+    }
+
+    /**
+     * The DataHandler stores the original values of all fields, passwords
+     * included, in this column.
+     */
+    #[Test]
+    public function copyOfTheOriginalForTranslationsStaysClosed(): void
+    {
+        $output = $this->runTool('read_records', ['table' => 'tt_content', 'fields' => ['header', 'l18n_diffsource']]);
+
+        self::assertStringContainsString(self::TITLE, $output);
+        self::assertStringNotContainsString('Kingfisher', $output);
     }
 
     #[Test]
