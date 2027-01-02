@@ -9,8 +9,10 @@
 ADR-042: Content and configuration read tools for the agent
 ===============================================================
 
-:Status: Accepted
+:Status: Accepted (which tables and columns the read tools leave out is widened
+    by :ref:`ADR-341 <adr-341>`)
 :Date: 2026-07-08
+:Amended: 2027-01-02 by :ref:`ADR-341 <adr-341>`
 :Authors: Netresearch DTT GmbH
 
 .. _adr-042-context:

@@ -238,7 +238,7 @@ final readonly class SearchRecordsTool implements ToolInterface, ToolEffectInter
 
             $fields = array_values(array_filter(
                 $this->searchableFields->getFieldNames($table),
-                fn (string $field): bool => !$this->tableAccess->isSensitiveField($field),
+                fn (string $field): bool => !$this->tableAccess->isClosedField($table, $field),
             ));
 
             if ($fields !== []) {
@@ -476,7 +476,7 @@ final readonly class SearchRecordsTool implements ToolInterface, ToolEffectInter
 
         // A customised ctrl.label could point at a credential-ish column —
         // the field denylist applies to the label too (drop, don't leak).
-        return $this->tableAccess->isSensitiveField($label) ? '' : $label;
+        return $this->tableAccess->isClosedField($table, $label) ? '' : $label;
     }
 
     public function getGroup(): string

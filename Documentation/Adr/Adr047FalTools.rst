@@ -9,8 +9,10 @@
 ADR-047: FAL tools
 ==================
 
-:Status: Accepted
+:Status: Accepted (``get_fal_references`` asks the table gate for every user
+    since :ref:`ADR-341 <adr-341>`)
 :Date: 2026-07-09
+:Amended: 2027-01-02 by :ref:`ADR-341 <adr-341>`
 :Deciders: nr_llm maintainers
 
 Context
