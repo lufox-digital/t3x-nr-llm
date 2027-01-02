@@ -31,19 +31,19 @@ use TYPO3\CMS\Core\Schema\TcaSchemaFactory;
  */
 trait ProposalFixtureTrait
 {
-    private const WORKSPACE = 1;
+    protected const WORKSPACE = 1;
 
-    private const EDITOR = 2;
+    protected const EDITOR = 2;
 
-    private const SECRET = 'Unread proposal text';
+    protected const SECRET = 'Unread proposal text';
 
-    private const TEXT = 30;
+    protected const TEXT = 30;
 
-    private const IMAGE = 31;
+    protected const IMAGE = 31;
 
-    private const IMAGE_AND_TRANSLATION = 32;
+    protected const IMAGE_AND_TRANSLATION = 32;
 
-    private const TRANSLATION = 33;
+    protected const TRANSLATION = 33;
 
     private ConnectionPool $pool;
 
