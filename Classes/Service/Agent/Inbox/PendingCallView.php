@@ -69,12 +69,20 @@ use Netresearch\NrLlm\Domain\ValueObject\PendingWriteTarget;
  * `sys_language_uid` the call writes into where the tool names one
  * ({@see \Netresearch\NrLlm\Service\Tool\PendingLanguageInterface}), and null
  * where the call states none, which is not "the default language".
+ *
+ * `$proposalAddress` is the address of the page that shows the stored change of
+ * the call (ADR-327), set only for a viewer who may open it now, and
+ * `$proposalLinkText` the visible name for its link, which says that it opens a
+ * new window. `$proposalNotices` says in complete sentences why there is no such
+ * preview, why the card came back, and what to do next. All three are in the
+ * viewer's language, raw, and empty for a run that never asked to store.
  */
 final readonly class PendingCallView
 {
     /**
      * @param list<string>        $previewLines
      * @param list<FieldProposal> $structuredPreview
+     * @param list<string>        $proposalNotices
      */
     public function __construct(
         public string $name,
@@ -90,6 +98,9 @@ final readonly class PendingCallView
         public int $workspaceId = 0,
         public string $workspaceTitle = '',
         public ?int $language = null,
+        public string $proposalAddress = '',
+        public string $proposalLinkText = '',
+        public array $proposalNotices = [],
     ) {}
 
     /**

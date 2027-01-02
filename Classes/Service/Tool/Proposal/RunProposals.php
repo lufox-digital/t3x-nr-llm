@@ -19,10 +19,8 @@ use Netresearch\NrLlm\Service\Tool\AgentRunHandle;
 use Netresearch\NrLlm\Service\Tool\ToolApprovalRule;
 use Netresearch\NrLlm\Service\Tool\ToolInterface;
 use Netresearch\NrLlm\Service\Tool\ToolRegistry;
-use Netresearch\NrLlm\Utility\SafeCastTrait;
 use Psr\Log\LoggerInterface;
 use Throwable;
-use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 
 /**
  * Decides whether the proposal of a run that is about to wait is stored
@@ -35,12 +33,10 @@ use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
  */
 final readonly class RunProposals
 {
-    use SafeCastTrait;
-
     public function __construct(
         private ProposalStoreInterface $store,
         private ToolRegistry $tools,
-        private ExtensionConfiguration $configuration,
+        private ProposalWorkspace $workspace,
         private LoggerInterface $logger,
     ) {}
 
@@ -54,7 +50,7 @@ final readonly class RunProposals
      */
     public function stateToWaitWith(AgentRunHandle $run, SuspendedRunState $state, bool $forApproval, ?Closure $gate): SuspendedRunState
     {
-        $workspace = $run->storesProposal ? $this->workspace() : 0;
+        $workspace = $run->storesProposal ? $this->workspace->uid() : 0;
         if ($workspace <= 0) {
             return $state;
         }
@@ -120,19 +116,5 @@ final readonly class RunProposals
 
             return ProposalRefusal::FAILED;
         }
-    }
-
-    /**
-     * The workspace an administrator named, 0 for none.
-     */
-    private function workspace(): int
-    {
-        try {
-            $tools = $this->configuration->get('nr_llm', 'tools');
-        } catch (Throwable) {
-            return 0;
-        }
-
-        return is_array($tools) ? self::toInt($tools['proposalWorkspace'] ?? 0) : 0;
     }
 }

@@ -14,6 +14,66 @@ workspace, so the approver sees the page with the change before it goes live
 (:ref:`ADR-327 <adr-327>`). It is off as long as no workspace is named, and no
 chat asks for it yet.
 
+.. _administration-proposal-preview-access:
+
+Who can open the preview
+========================
+
+The card in the approvals inbox links to the page. Three things are needed on
+every request, so passing the address on gives nobody access:
+
+- a backend session in the same browser,
+- the right to decide about the run and to read the page of the change,
+- membership in the workspace for proposals.
+
+The address works as long as the run waits and nobody changed the record or the
+stored proposal. In every other case the same short page appears, which asks the
+person to sign in and to open the preview again from the approval.
+
+.. _administration-proposal-preview-domain:
+
+A site on another domain
+========================
+
+The browser sends the backend session only to the domain where the person signed
+in. If the site has another domain than the backend, the card says so before the
+click, and the person signs in to the backend on that domain first. A common
+:php:`$GLOBALS['TYPO3_CONF_VARS']['BE']['cookieDomain']` for both makes that
+unnecessary.
+
+.. _administration-proposal-preview-blocked:
+
+What the preview does not show
+==============================
+
+The page holds text that a model wrote and nobody has approved. The browser
+therefore runs no script on it, loads nothing from other hosts and treats the
+page as one of an unknown site. Sliders stand still, forms do not submit, and
+maps and videos from other hosts are missing. Web fonts are missing too, also
+those of the site itself: the text appears in a standard font. The live page is
+not affected.
+
+A page that is only for a group of website users has no preview: TYPO3 answers
+that there is no such page.
+
+.. _administration-proposal-preview-caches:
+
+Caches in front of TYPO3
+========================
+
+TYPO3 answers with ``Cache-Control: no-store``, and the preview leaves nothing
+in the caches that visitors read. A proxy or a content delivery network must
+keep to that header. It must also not drop the parameter ``tx_nrllm_proposal``
+from the address, or the approver gets the live page from its cache and sees no
+change.
+
+Only the caches of TYPO3 are tested. An extension with a cache of its own that
+does not know the workspace can show the proposal to visitors after a preview.
+
+A plugin that prints its output and ends the request itself gets the protection
+too. If it also sends a cache header of its own, that header counts, and a proxy
+can keep the page. The browser still runs no script.
+
 .. _administration-proposal-preview-extensions:
 
 Other extensions see the text before the approval

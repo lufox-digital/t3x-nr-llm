@@ -41,6 +41,25 @@ enum ApprovalPreviewLabel: string
     case CardOverflow       = 'approvalPreview.card.overflow';
     case CardWithheld       = 'approvalPreview.card.withheld';
 
+    // --- The preview of a stored proposal on the page (ADR-327): each a complete sentence that says what to do next ---
+    case ProposalLink           = 'approvalPreview.proposal.link';
+    case ProposalOtherHost      = 'approvalPreview.proposal.otherHost';
+    case ProposalChanged        = 'approvalPreview.proposal.changed';
+    case ProposalNoMember       = 'approvalPreview.proposal.noMember';
+    case ProposalNoAddress      = 'approvalPreview.proposal.noAddress';
+    case ProposalLiveEdited     = 'approvalPreview.proposal.liveEdited';
+    case ProposalVersionEdited  = 'approvalPreview.proposal.versionEdited';
+    case ProposalNotComparable  = 'approvalPreview.proposal.notComparable';
+    case ProposalReplaced       = 'approvalPreview.proposal.replaced';
+    case ProposalNoSetup        = 'approvalPreview.proposal.noSetup';
+    case ProposalNoRight        = 'approvalPreview.proposal.noRight';
+    case ProposalNoKind         = 'approvalPreview.proposal.noKind';
+    case ProposalSeveralChanges = 'approvalPreview.proposal.severalChanges';
+    case ProposalCallRefused    = 'approvalPreview.proposal.callRefused';
+    case ProposalNoRecord       = 'approvalPreview.proposal.noRecord';
+    case ProposalPageOccupied   = 'approvalPreview.proposal.pageOccupied';
+    case ProposalNotStored      = 'approvalPreview.proposal.notStored';
+
     // --- Shared: the object, its place and language, one field's change ---
     case ObjectPage                 = 'approvalPreview.object.page';
     case ObjectContent              = 'approvalPreview.object.content';

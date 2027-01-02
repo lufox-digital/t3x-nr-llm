@@ -33,7 +33,7 @@ Showing the proposal without storing it was examined and is rejected: it wrote
 the proposed page title into a cache that visitors read
 (:ref:`alternatives <adr-327-alternatives>`).
 
-Steps 1 to 3 of the build plan and the conditions for a caller are built. No
+Steps 1 to 4 of the build plan and the conditions for a caller are built. No
 caller asks for storing yet.
 
 What this record says about TYPO3 and this extension has its file, line and
@@ -159,9 +159,22 @@ but no digest.
 one request. :php:`BackendUserAuthentication::setTemporaryWorkspace()` lets only
 members in. It does not ask whether the member may see the page (measured), so
 the address also asks the card's question,
-:php:`ToolPreviewInterface::mayViewerReadPreview()`. Everybody else gets the
-live page. The address names the run and shows the workspace only while that run
-holds a stored proposal.
+:php:`ToolPreviewInterface::mayViewerReadPreview()`. Both are asked on every
+request. The address names the run, and it is no key: it shows the workspace
+only to a person who may decide, and only while that run waits with the proposal
+the card is about.
+
+**Everybody else gets a refusal**, with status 403, ``Cache-Control: no-store``
+and the same page for every reason. It says what to do and gives no reason, so
+it tells nobody whether a run exists. The live page would be the wrong answer:
+it would look like a preview without a change, and a person could then approve
+something they did not see. An error page of the site does not replace it.
+
+**The caches of the preview.** TYPO3 uses no page cache for a workspace. Yet
+TYPO3 13.4 writes ``stdWrap.cache`` all the same, so a listener gives the entry
+a key of its own there. A middleware adds ``no-store`` to every response that
+shows the proposal workspace, also to a member who works in it and to a core
+preview link.
 
 **Approval.** The run is claimed, gated and audited as today. Where today's code
 calls the tool, it publishes instead: inside one transaction it reads the run,
@@ -282,18 +295,19 @@ What the preview may load
 **Recommended: no scripts, and nothing from other hosts.** The header is
 ``Content-Security-Policy: sandbox; default-src 'self' 'unsafe-inline' data:``,
 with ``Cache-Control: no-store``. It is set on every frontend response that
-shows the proposal workspace. Cost: sliders stand still, and web fonts and files
-from other hosts are missing. Alternative: a setting with further hosts, added
-when a site needs it.
+shows the proposal workspace. Cost: sliders stand still, files from other hosts
+are missing, and so are web fonts, also those of the site itself (measured).
+Alternative: a setting with further hosts, added when a site needs it.
 
 Who opens the preview
 ---------------------
 
 **Recommended: only a backend session of a member who may read the card.** Cost:
-a second approver has to be a member too and gets no link otherwise, and there
-is no preview where the site has another host than the backend and no cookie
-domain covers both. Alternative: core's preview link, which anybody who gets it
-can open and which shows all waiting proposals.
+a second approver has to be a member too and gets no link otherwise. Where the
+site has another host than the backend and no cookie domain covers both, the
+person has to sign in to the backend on that host first; the card says so.
+Alternative: core's preview link, which anybody who gets it can open and which
+shows all waiting proposals.
 
 What counts as a live change
 ----------------------------
@@ -375,13 +389,14 @@ Reading a proposal before the approval
    fills ``stdWrap.cache``, and the next visitor gets the proposed text
    (measured).
 :Measure: Core's membership and the card's question decide. We create no core
-   preview link. A listener adds the workspace to the key of ``stdWrap.cache``
-   (measured, closes that way).
+   preview link. A listener changes the key of ``stdWrap.cache`` (measured,
+   closes that way).
 :Test: With the caches ``rootline``, ``pages`` and ``hash`` on a real backend,
    empty and filled: after a preview no entry a visitor reads holds the proposed
    text, and the visitor's page is unchanged. Again after a refusal. The test
-   first proves that it finds a text a visitor's page did store. A member
-   without a right on the page gets the live page.
+   first proves that it finds a text a visitor's page did store. Signed out, no
+   right to the run, no right to the page, a run that ended and a proposal that
+   was replaced: each gets the same refusal, compared as a whole answer.
 
 Blocking the version of a record
 --------------------------------

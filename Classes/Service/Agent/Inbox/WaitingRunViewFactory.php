@@ -24,8 +24,10 @@ use Netresearch\NrLlm\Service\Tool\ApprovalPreviewTranslator;
 use Netresearch\NrLlm\Service\Tool\PendingLanguageInterface;
 use Netresearch\NrLlm\Service\Tool\PendingTargetInterface;
 use Netresearch\NrLlm\Service\Tool\PreviewPlanInterface;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalPreview;
 use Netresearch\NrLlm\Service\Tool\SchemaPropertyClassifier;
 use Netresearch\NrLlm\Service\Tool\StructuredPreviewInterface;
+use Netresearch\NrLlm\Service\Tool\ToolApprovalRule;
 use Netresearch\NrLlm\Service\Tool\ToolEffectResolver;
 use Netresearch\NrLlm\Service\Tool\ToolInterface;
 use Netresearch\NrLlm\Service\Tool\ToolPreviewInterface;
@@ -63,6 +65,9 @@ final readonly class WaitingRunViewFactory
         // Reads the title of the workspace a card names (ADR-292). Without it a
         // card states the workspace by its id only.
         private ?ConnectionPool $connectionPool = null,
+        // The preview of a stored proposal on the page (ADR-327). Without it a
+        // card offers none.
+        private ?ProposalPreview $proposalPreview = null,
     ) {}
 
     /**
@@ -226,6 +231,8 @@ final readonly class WaitingRunViewFactory
                 }
             }
 
+            $proposal = $this->proposalOnCard($tool, $run, $state, $viewer);
+
             $calls[] = new PendingCallView(
                 name: $call->name,
                 argumentsJson: $this->encodeArguments($call->arguments),
@@ -256,6 +263,9 @@ final readonly class WaitingRunViewFactory
                 workspaceId: $runWorkspace,
                 workspaceTitle: $this->viewerMayWorkIn($runWorkspace, $viewer) ? $this->workspaceTitle($runWorkspace) : '',
                 language: $this->pendingLanguage($tool, $call->arguments),
+                proposalAddress: $proposal['address'],
+                proposalLinkText: $proposal['linkText'],
+                proposalNotices: $proposal['notices'],
             );
         }
 
@@ -271,6 +281,21 @@ final readonly class WaitingRunViewFactory
             turnDigest: $this->digest->forState($state),
             pendingCalls: $calls,
         );
+    }
+
+    /**
+     * What the card says about the preview on the page (ADR-327). A change is
+     * stored only when one call of the turn waits for an approval.
+     *
+     * @return array{address: string, linkText: string, notices: list<string>}
+     */
+    private function proposalOnCard(?ToolInterface $tool, AgentRun $run, SuspendedRunState $state, ?BackendUserAuthentication $viewer): array
+    {
+        if (!$this->proposalPreview instanceof ProposalPreview || !$viewer instanceof BackendUserAuthentication || !ToolApprovalRule::requiresApproval($tool)) {
+            return ['address' => '', 'linkText' => '', 'notices' => []];
+        }
+
+        return $this->proposalPreview->onCard($run, $state, $viewer);
     }
 
     /**

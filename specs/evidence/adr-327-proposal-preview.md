@@ -252,6 +252,39 @@ caches a visitor had filled.
   page. read: [BackendUserAuthentication.php:1703 at 13.4.42](https://github.com/TYPO3/typo3/blob/v13.4.42/typo3/sysext/core/Classes/Authentication/BackendUserAuthentication.php#L1703),
   [:1790 at 14.3.14](https://github.com/TYPO3/typo3/blob/v14.3.14/typo3/sysext/core/Classes/Authentication/BackendUserAuthentication.php#L1790).
 
+## The finished preview
+
+- measured, 13.4.42 and 14.3.14, Chromium: the answer of the finished preview of a
+  heading with a script, an image that fails with a handler, a form, an image and a frame
+  of the backend and an image on a second host, in a template that prints the heading raw.
+  The browser held a backend session cookie with `SameSite=Strict`.
+  - With the headers as sent: no script and no handler ran, the form was blocked, the
+    second host saw no request, and no request to the backend carried the cookie.
+  - The same answer without `Content-Security-Policy`: the script and the handler ran, the
+    form was sent, all requests to the backend carried the cookie, and the second host was
+    asked for its image with the address of the site as referrer.
+- measured, 13.4.42 and 14.3.14, real requests to PHP's own web server: a plugin that
+  prints and ends the request with `exit`, one that throws an
+  `ImmediateResponseException`, and one that breaks with an `Error` all answered with both
+  headers, for the preview address; `exit` also for a member at work. Without the headers
+  that are sent ahead, `exit` and `Error` answered without them. With the policy of the site
+  switched on, the answer had both policies, once each. A visitor's answer had neither
+  header of ours. A plugin that sent a `Cache-Control` of its own before `exit` kept that
+  one, and the sandbox stayed.
+- read: core's page resolving returns the answer for a page with restricted access and
+  throws no `PropagateResponseException`, on both versions. measured: the error page of the
+  site had both headers. A visitor got 403, an approver outside of the group 404.
+- measured, 13.4.42 and 14.3.14, Chromium: a web font from the site's own host was not
+  used in the preview. The page has the origin `null`, so the browser asks for
+  `Access-Control-Allow-Origin`, and the text appeared in a standard font. Without the
+  policy, and with that header on the font file, the web font was used.
+- measured, both versions: for the preview address, a member who works in the workspace
+  and a core preview link, each with empty and with filled caches, a visitor got the same
+  answer before and after. Without the listener for `stdWrap.cache` the test failed on
+  13.4.42.
+- measured, both versions: core switches the page cache off for a workspace. Switching it
+  off once more in the middleware changed no result, so the code does not do it.
+
 ## What stays after a discard
 
 - measured: the version was gone, core reported no error, and `tt_content` was as

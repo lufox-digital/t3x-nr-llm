@@ -4757,6 +4757,63 @@
             <trans-unit id="approvalPreview.card.withheld">
                 <source>The preview is not shown: you hold no permission on a record it describes.</source>
             </trans-unit>
+            <trans-unit id="approvalPreview.proposal.link">
+                <source>Open the preview of “%s” with the proposed change (opens in a new window)</source>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.otherHost">
+                <source>The preview opens on %s. Sign in to the TYPO3 backend there first, otherwise it cannot be shown.</source>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.changed">
+                <source>The preview is not offered any more because the record or the stored proposal changed. After an approval TYPO3 compares again. If the difference is still there, nothing goes live, and you get a new card with the current state.</source>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.noMember">
+                <source>There is a preview, but only members of the workspace for proposals can open it. Decide with the text on this card, or ask an administrator to add you to the workspace.</source>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.noAddress">
+                <source>There is no preview because this page cannot be opened on its own. Decide with the text on this card.</source>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.liveEdited">
+                <source>Somebody edited the live record after the last preview was made. Check the change again, then decide.</source>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.versionEdited">
+                <source>Somebody edited the stored proposal in the workspace, and the edited version stays there. You decide here only about the change in the text on this card. Check it, then decide.</source>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.notComparable">
+                <source>There is no preview because TYPO3 can no longer compare the stored proposal with the one that was shown. Decide with the text on this card, and tell an administrator, who can remove the old proposal from the workspace.</source>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.replaced">
+                <source>A newer proposal for the same page took the place of this one. Decide the newer one first, then come back to this card.</source>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.noSetup">
+                <source>There is no preview because the workspace for proposals is not set up correctly. Decide with the text on this card, and tell an administrator.</source>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.noRight">
+                <source>There is no preview because the person who started this run may not publish the change from the workspace for proposals. Decide with the text on this card. An administrator can grant the missing right.</source>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.noKind">
+                <source>There is no preview for this kind of change. Decide with the text on this card.</source>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.severalChanges">
+                <source>There is no preview because this run wants to make several changes at once. Decide with the text on this card, or deny and ask for one change at a time.</source>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.callRefused">
+                <source>There is no preview because this change would be refused at the moment. Deny it, or ask an administrator which permission is missing.</source>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.noRecord">
+                <source>There is no preview because the record does not exist in live. Deny this change.</source>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.pageOccupied">
+                <source>There is no preview because another change for this page already waits in the workspace for proposals. Decide that one first, or decide with the text on this card.</source>
+            </trans-unit>
+            <trans-unit id="approvalPreview.proposal.notStored">
+                <source>There is no preview because TYPO3 could not store this change for it. Decide with the text on this card. If this happens again, tell an administrator.</source>
+            </trans-unit>
+            <trans-unit id="proposalPreview.refused.title">
+                <source>This preview cannot be shown</source>
+            </trans-unit>
+            <trans-unit id="proposalPreview.refused.text">
+                <source>Sign in to the TYPO3 backend in this browser, then open the preview again from the approval.</source>
+            </trans-unit>
             <trans-unit id="approvalPreview.technical.languagePair">
                 <source>language codes %s to %s</source>
             </trans-unit>

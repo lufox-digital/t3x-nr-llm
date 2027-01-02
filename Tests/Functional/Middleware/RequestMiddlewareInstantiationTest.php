@@ -20,6 +20,9 @@ use Netresearch\NrLlm\Service\Agent\A2a\Server\A2aFileDownload;
 use Netresearch\NrLlm\Service\Agent\A2a\Server\A2aRpcServer;
 use Netresearch\NrLlm\Service\Agent\A2a\Server\A2aServerMiddleware;
 use Netresearch\NrLlm\Service\Agent\A2a\Server\A2aServerSettings;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalPreviewAccess;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalPreviewHeaders;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalWorkspace;
 use Netresearch\NrLlm\Tests\Functional\AbstractFunctionalTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -31,6 +34,7 @@ use ReflectionObject;
 use ReflectionProperty;
 use Symfony\Component\DependencyInjection\Container;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
+use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Http\NormalizedParams;
 use TYPO3\CMS\Core\Http\Response;
 use TYPO3\CMS\Core\Http\ServerRequest;
@@ -45,6 +49,8 @@ use TYPO3\CMS\Core\Site\SiteFinder;
  */
 #[CoversClass(A2aServerMiddleware::class)]
 #[CoversClass(McpOAuthCallbackBounce::class)]
+#[CoversClass(ProposalPreviewAccess::class)]
+#[CoversClass(ProposalPreviewHeaders::class)]
 final class RequestMiddlewareInstantiationTest extends AbstractFunctionalTestCase
 {
     /**
@@ -63,6 +69,18 @@ final class RequestMiddlewareInstantiationTest extends AbstractFunctionalTestCas
         ],
         McpOAuthCallbackBounce::class => [
             McpOAuthCallbackBounce::class,
+        ],
+        ProposalPreviewAccess::class => [
+            Context::class,
+            ProposalPreviewAccess::class,
+            ProposalWorkspace::class,
+            ExtensionConfiguration::class,
+        ],
+        ProposalPreviewHeaders::class => [
+            Context::class,
+            ExtensionConfiguration::class,
+            ProposalPreviewHeaders::class,
+            ProposalWorkspace::class,
         ],
     ];
 
