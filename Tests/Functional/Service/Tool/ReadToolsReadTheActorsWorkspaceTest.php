@@ -215,9 +215,9 @@ final class ReadToolsReadTheActorsWorkspaceTest extends AbstractFunctionalTestCa
     #[Test]
     public function readRecordsOnATableWithoutWorkspacesReadsAsBefore(): void
     {
-        $this->connectionPool->getConnectionForTable('sys_filemounts')->insert('sys_filemounts', ['uid' => 7, 'pid' => 0, 'title' => 'Mount', 'identifier' => '1:/']);
+        $this->connectionPool->getConnectionForTable('sys_file')->insert('sys_file', ['uid' => 7, 'pid' => 0, 'storage' => 1, 'identifier' => '/plan.pdf', 'name' => 'plan.pdf']);
 
-        self::assertStringContainsString('- sys_filemounts:7', $this->read(['table' => 'sys_filemounts', 'uid' => 7], $this->contextIn(self::DRAFT)));
+        self::assertStringContainsString('- sys_file:7', $this->read(['table' => 'sys_file', 'uid' => 7], $this->contextIn(self::DRAFT)));
     }
 
     #[Test]

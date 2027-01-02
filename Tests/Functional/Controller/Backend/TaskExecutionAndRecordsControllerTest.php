@@ -93,6 +93,7 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
 
         $this->importFixture('LlmConfigurations.csv');
         $this->importFixture('Tasks.csv');
+        $this->addCategories();
 
         // The record-picker endpoints require an admin (ADR-037);
         // execution and input refresh require the TASKS_USE grant (ADR-130).
@@ -378,8 +379,17 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
     #[Test]
     public function listTablesActionIncludesExtensionTables(): void
     {
+        $connectionPool = $this->get(ConnectionPool::class);
+        self::assertInstanceOf(ConnectionPool::class, $connectionPool);
+        $connection = $connectionPool->getConnectionByName('Default');
+        $connection->executeStatement('CREATE TABLE IF NOT EXISTS tx_myext_record (uid INT NOT NULL)');
+
         // Act
-        $response = $this->recordsController->listTablesAction();
+        try {
+            $response = $this->recordsController->listTablesAction();
+        } finally {
+            $connection->executeStatement('DROP TABLE IF EXISTS tx_myext_record');
+        }
 
         // Assert
         self::assertSame(200, $response->getStatusCode());
@@ -387,11 +397,12 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
         self::assertIsArray($body);
         self::assertTrue($body['success']);
 
-        // Verify our extension table is present
+        // Tables of other extensions are present, those of nr_llm are not.
         $tables = $body['tables'];
         self::assertIsArray($tables);
         $tableNames = array_column($tables, 'name');
-        self::assertContains('tx_nrllm_task', $tableNames);
+        self::assertContains('tx_myext_record', $tableNames);
+        self::assertNotContains('tx_nrllm_task', $tableNames);
     }
 
     // ========================================
@@ -402,7 +413,7 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
     public function fetchRecordsActionReturnsRecordsForValidTable(): void
     {
         $request = new ServerRequest('POST', self::AJAX_NRLLM_TASK_FETCH_RECORDS);
-        $request = $request->withParsedBody(['table' => 'tx_nrllm_task']);
+        $request = $request->withParsedBody(['table' => 'sys_category']);
 
         // Act
         $response = $this->recordsController->fetchRecordsAction($request);
@@ -423,7 +434,7 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
     public function fetchRecordsActionReturnsRecordStructureWithUidAndLabel(): void
     {
         $request = new ServerRequest('POST', self::AJAX_NRLLM_TASK_FETCH_RECORDS);
-        $request = $request->withParsedBody(['table' => 'tx_nrllm_task']);
+        $request = $request->withParsedBody(['table' => 'sys_category']);
 
         // Act
         $response = $this->recordsController->fetchRecordsAction($request);
@@ -511,7 +522,7 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
     public function fetchRecordsActionRespectsLimitParameter(): void
     {
         $request = new ServerRequest('POST', self::AJAX_NRLLM_TASK_FETCH_RECORDS);
-        $request = $request->withParsedBody(['table' => 'tx_nrllm_task', 'limit' => 2]);
+        $request = $request->withParsedBody(['table' => 'sys_category', 'limit' => 2]);
 
         // Act
         $response = $this->recordsController->fetchRecordsAction($request);
@@ -531,7 +542,7 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
     {
         $request = new ServerRequest('POST', self::AJAX_NRLLM_TASK_FETCH_RECORDS);
         $request = $request->withParsedBody(
-            ['table' => 'tx_nrllm_task', 'labelField' => 'identifier'],
+            ['table' => 'sys_category', 'labelField' => 'description'],
         );
 
         // Act
@@ -542,15 +553,15 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
         $body = json_decode((string) $response->getBody(), true);
         self::assertIsArray($body);
         self::assertTrue($body['success']);
-        self::assertSame('identifier', $body['labelField']);
+        self::assertSame('description', $body['labelField']);
         self::assertIsArray($body['records']);
         $labels = array_column($body['records'], 'label', 'uid');
         ksort($labels);
         self::assertSame(
             [
-                1 => 'test-manual-task',
-                2 => 'test-syslog-task',
-                3 => 'test-inactive-task',
+                1 => 'Apples, pears',
+                2 => 'Leeks',
+                3 => 'Oats',
             ],
             $labels,
         );
@@ -612,7 +623,7 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
     public function loadRecordDataReturnsErrorForMissingUids(): void
     {
         $request = new ServerRequest('POST', self::AJAX_NRLLM_TASK_LOAD_RECORD_DATA);
-        $request = $request->withParsedBody(['table' => 'tx_nrllm_task']);
+        $request = $request->withParsedBody(['table' => 'sys_category']);
 
         // Act
         $response = $this->recordsController->loadRecordDataAction($request);
@@ -629,7 +640,7 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
     public function loadRecordDataReturnsRecordsForValidRequest(): void
     {
         $request = new ServerRequest('POST', self::AJAX_NRLLM_TASK_LOAD_RECORD_DATA);
-        $request = $request->withParsedBody(['table' => 'tx_nrllm_task', 'uids' => '1,2']);
+        $request = $request->withParsedBody(['table' => 'sys_category', 'uids' => '1,2']);
 
         // Act
         $response = $this->recordsController->loadRecordDataAction($request);
@@ -658,7 +669,7 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
     {
         $request = new ServerRequest('POST', self::AJAX_NRLLM_TASK_LOAD_RECORD_DATA);
         $request = $request->withParsedBody([
-            'table' => 'tx_nrllm_task',
+            'table' => 'sys_category',
             'uids'  => '9999,9998',
         ]);
 
@@ -1088,7 +1099,7 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
     public function fetchRecordsActionReturnsDetectedLabelField(): void
     {
         $request = new ServerRequest('POST', self::AJAX_NRLLM_TASK_FETCH_RECORDS);
-        $request = $request->withParsedBody(['table' => 'tx_nrllm_task']);
+        $request = $request->withParsedBody(['table' => 'sys_category']);
 
         // Act
         $response = $this->recordsController->fetchRecordsAction($request);
@@ -1108,7 +1119,7 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
     {
         $request = new ServerRequest('POST', self::AJAX_NRLLM_TASK_LOAD_RECORD_DATA);
         $request = $request->withParsedBody([
-            'table' => 'tx_nrllm_task',
+            'table' => 'sys_category',
             'uids'  => '1',
         ]);
 
@@ -1133,8 +1144,8 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
         $record = $parsedData[0];
         self::assertIsArray($record);
         self::assertArrayHasKey('uid', $record);
-        self::assertArrayHasKey('identifier', $record);
-        self::assertArrayHasKey('name', $record);
+        self::assertArrayHasKey('title', $record);
+        self::assertArrayHasKey('description', $record);
     }
 
     #[Test]
@@ -1142,7 +1153,7 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
     {
         $request = new ServerRequest('POST', self::AJAX_NRLLM_TASK_LOAD_RECORD_DATA);
         $request = $request->withParsedBody(
-            ['table' => 'tx_nrllm_task', 'uids' => '1,2,3'],
+            ['table' => 'sys_category', 'uids' => '1,2,3'],
         );
 
         // Act
@@ -1168,7 +1179,7 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
     {
         $request = new ServerRequest('POST', self::AJAX_NRLLM_TASK_LOAD_RECORD_DATA);
         $request = $request->withParsedBody([
-            'table' => 'tx_nrllm_task',
+            'table' => 'sys_category',
             'uids'  => 'abc,def',
         ]);
 
@@ -1181,6 +1192,19 @@ final class TaskExecutionAndRecordsControllerTest extends AbstractFunctionalTest
         self::assertIsArray($body);
         self::assertFalse($body['success']);
         self::assertSame('No valid UIDs provided', $body['error']);
+    }
+
+    /**
+     * Three records the picker can offer, and a deleted one.
+     */
+    private function addCategories(): void
+    {
+        $connectionPool = $this->get(ConnectionPool::class);
+        self::assertInstanceOf(ConnectionPool::class, $connectionPool);
+        $categories = $connectionPool->getConnectionForTable('sys_category');
+        foreach ([[1, 'Fruit', 'Apples, pears', 0], [2, 'Vegetables', 'Leeks', 0], [3, 'Grain', 'Oats', 0], [4, 'Gone', 'Deleted', 1]] as [$uid, $title, $description, $deleted]) {
+            $categories->insert('sys_category', ['uid' => $uid, 'pid' => 0, 'title' => $title, 'description' => $description, 'deleted' => $deleted]);
+        }
     }
 
     private function assertTaskExecutionResponse(

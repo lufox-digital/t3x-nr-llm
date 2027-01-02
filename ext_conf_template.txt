@@ -188,6 +188,13 @@ tools.dataClassEnforcement = enforce
 tools.createRecordDraft.deniedTables =
 
 # =============================================================================
+# Closed tables of the read tools (ADR-341)
+# =============================================================================
+
+# cat=tools; type=string; label=Closed tables the read tools may read: Comma-separated TCA table names, for example "sys_template". The read tools leave out tables that only administrators manage (TCA ctrl adminOnly) and tables an extension closes for tools, for every user (ADR-341). A table named here is read again by users who may read it in the backend. Password fields, hidden fields and FlexForm fields of such a table stay closed. Tables with accounts, logs, file storages and the tables of nr_llm and nr_vault are never opened. Empty by default.
+tools.readRecords.allowedTables =
+
+# =============================================================================
 # Structured write preview (ADR-214)
 # =============================================================================
 

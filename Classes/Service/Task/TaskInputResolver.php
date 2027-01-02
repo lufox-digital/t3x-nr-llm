@@ -153,25 +153,21 @@ final readonly class TaskInputResolver implements TaskInputResolverInterface
         }
 
         $rows = $this->readTableRows($task, $table, $limit);
-        if ($rows === null) {
-            return $this->translate(
-                'task.table.readError',
-                'Error reading table. See system log for details.',
-            );
+        if (is_string($rows)) {
+            return $rows;
         }
 
         return $this->tableInputEncoder->encode($rows, TableInputFormat::fromOption($config['format'] ?? null));
     }
 
     /**
-     * Read the configured table rows, returning `null` on any read
-     * failure after logging it. Extracted from {@see resolveTable()} so
-     * the two error arms share a single user-facing return path while
-     * keeping their distinct log levels.
+     * Read the configured table rows, or return the text that stands in
+     * their place after logging the failure. A refused table and a failed
+     * read have a text and a log level of their own.
      *
-     * @return list<array<string, mixed>>|null
+     * @return list<array<string, mixed>>|string
      */
-    private function readTableRows(Task $task, string $table, int $limit): ?array
+    private function readTableRows(Task $task, string $table, int $limit): array|string
     {
         try {
             return $this->recordTableReader->fetchAll($table, $limit);
@@ -186,7 +182,7 @@ final readonly class TaskInputResolver implements TaskInputResolverInterface
                 ],
             );
 
-            return null;
+            return $this->translate('task.table.closed', 'This table is closed for tasks, or the database lists no table under this name. See https://docs.typo3.org/p/netresearch/nr-llm/main/en-us/Configuration/TaskInputs.html');
         } catch (Throwable $e) {
             $this->logInputFailure(
                 'warning',
@@ -199,7 +195,10 @@ final readonly class TaskInputResolver implements TaskInputResolverInterface
                 ],
             );
 
-            return null;
+            return $this->translate(
+                'task.table.readError',
+                'Error reading table. See system log for details.',
+            );
         }
     }
 

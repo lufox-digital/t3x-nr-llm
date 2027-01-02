@@ -141,7 +141,7 @@ final readonly class GetRecordHistoryTool implements ToolInterface, ToolEffectIn
         $entries = [];
         $skipped = 0;
         foreach ($rows as $row) {
-            $changes = $this->renderChanges($row, $fieldFilter);
+            $changes = $this->renderChanges($table, $row, $fieldFilter);
             if ($fieldFilter !== '' && $changes === null) {
                 ++$skipped;
                 continue;
@@ -354,7 +354,7 @@ final readonly class GetRecordHistoryTool implements ToolInterface, ToolEffectIn
      *
      * @param array<string, mixed> $row
      */
-    private function renderChanges(array $row, string $fieldFilter): ?string
+    private function renderChanges(string $table, array $row, string $fieldFilter): ?string
     {
         $data = json_decode(self::toStr($row['history_data'] ?? ''), true);
         if (!is_array($data)) {
@@ -375,8 +375,8 @@ final readonly class GetRecordHistoryTool implements ToolInterface, ToolEffectIn
                 continue;
             }
 
-            // Credential-like fields: the change is visible, the values are not.
-            if ($this->tableAccess->isSensitiveField($fieldName)) {
+            // Closed fields: the change is visible, the values are not.
+            if ($this->tableAccess->isClosedField($table, $fieldName)) {
                 $parts[] = sprintf('%s: [changed — detail withheld]', $fieldName);
                 continue;
             }

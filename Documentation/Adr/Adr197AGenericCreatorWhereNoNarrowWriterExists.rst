@@ -67,7 +67,7 @@ decision. Removing one reopens ADR-135's argument.
 1. **Table allow-list by exclusion, reviewed once.** The table must be in the
    loaded TCA, must not be ``pages`` or ``tt_content`` (they have their
    writers), must not be one of the tables no tool may read
-   (:php:`TableReadAccessService::SENSITIVE_TABLES` and the prefixes
+   (:php:`ProtectedTables::SENSITIVE_TABLES` and the prefixes
    ``tx_nrllm``, ``tx_nrvault``), must not be ``adminOnly`` or ``hideTable`` or
    ``readOnly`` in its ``ctrl``, must not be a ``sys_*`` table, and must not be
    a table another registered tool creates records in. A creator declares

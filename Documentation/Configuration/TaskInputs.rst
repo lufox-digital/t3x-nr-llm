@@ -26,7 +26,12 @@ The ``input_type`` selects how automatic task input is resolved.
 ``table``
    Reads rows from the configured ``table`` with ``limit`` (default ``50``).
    For example: ``{"table":"sys_log","limit":100}``. The record-picker
-   exclusion policy applies. The editor list and form do not offer table
+   exclusion policy applies: the picker and the run refuse accounts, sessions,
+   history and index tables, ``sys_file_storage`` and the tables of nr-llm and
+   nr-vault, and they leave out columns of the TCA type ``password`` and
+   the copy of the original values that TYPO3 keeps for a translation
+   (:ref:`ADR-341 <adr-341>`). Write the table name as the database lists it. ``sys_log`` can be read, because an
+   administrator asks for it by name. The editor list and form do not offer table
    tasks; the record-picker endpoints require administrator rights.
    A ``where`` option does not apply a SQL filter. ``format`` selects how
    the rows reach the model: ``json`` (default) or ``toon``, see
@@ -102,7 +107,8 @@ cause and task context are passed to diagnostic logging, while the task
 input receives the generic read-error placeholder rather than private paths
 or exception details. If diagnostic logging itself fails, the placeholder
 is preserved. The same diagnostic containment applies to failed syslog and
-table reads, including record-picker policy rejection.
+table reads. A table that the record-picker policy refuses has a text of its
+own, which says that the table is closed for tasks.
 
 .. _configuration-tasks-placements:
 

@@ -332,3 +332,4 @@ All decision records
    Adr338TheScaledImageOfAnEditorActionIsPrivate
    Adr339UsedUpCreditHasAReasonOfItsOwn
    Adr340TheDeleteCardNamesTheRedirectsItBreaks
+   Adr341TheReadToolsLeaveOutClosedTables

@@ -33,8 +33,9 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
  * model never concludes "unused" too strongly.
  *
  * Gates: the file's storage must pass {@see FalStorageGate} (same neutral
- * denial as read_fal_asset_meta), and non-admins only see references from
- * tables they may read ({@see TableReadAccessService}).
+ * denial as read_fal_asset_meta), and every user only sees references from
+ * tables they may read ({@see TableReadAccessService}); an admin also learns
+ * how many references lie in other tables.
  *
  * `sys_file_reference` is workspace-aware: in a run started in a draft
  * workspace the references are listed as that workspace shows them — new
@@ -136,8 +137,9 @@ final readonly class GetFalReferencesTool implements ToolInterface, ToolEffectIn
 
         $isAdmin = $user instanceof BackendUserAuthentication && $user->isAdmin();
 
-        $lines   = [];
-        $skipped = 0;
+        $lines    = [];
+        $skipped  = 0;
+        $withheld = 0;
         foreach ($rows as $row) {
             $table = self::toStr($row['tablenames'] ?? '');
             // A reference without a table name is dangling — skip it.
@@ -145,8 +147,11 @@ final readonly class GetFalReferencesTool implements ToolInterface, ToolEffectIn
                 continue;
             }
 
-            // Non-admins only see references from tables they may read.
-            if (!$isAdmin && !$this->tableAccess->canReadTable($user, $table)) {
+            // Nobody sees a record of a table the read tools leave out. An
+            // admin learns how many there are, so that a file used there is
+            // not taken for an unused one.
+            if (!$this->tableAccess->canReadTable($user, $table)) {
+                $withheld += $isAdmin ? 1 : 0;
                 continue;
             }
 
@@ -164,6 +169,11 @@ final readonly class GetFalReferencesTool implements ToolInterface, ToolEffectIn
             );
         }
 
+        $withheldNote = sprintf('%d in tables the tools do not read', $withheld);
+        if ($lines === [] && $withheld > 0) {
+            return ToolResult::text(sprintf('References to %s: none listed, %s.', self::toStr($file['name'] ?? ''), $withheldNote));
+        }
+
         if ($lines === []) {
             return ToolResult::text(sprintf(
                 'No references to %s — the file appears unused (soft references and inline RTE links are not tracked here).',
@@ -177,6 +187,10 @@ final readonly class GetFalReferencesTool implements ToolInterface, ToolEffectIn
             count($lines),
             $skipped > 0 ? sprintf(', %d more not shown', $skipped) : '',
         );
+
+        if ($withheld > 0) {
+            $lines[] = sprintf('(Further references: %s.)', $withheldNote);
+        }
 
         return ToolResult::text($header . "\n" . implode("\n", $lines));
     }

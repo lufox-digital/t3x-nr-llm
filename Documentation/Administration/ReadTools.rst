@@ -66,6 +66,35 @@ workspace the run was not started in is never read, and a version row named
 by its own uid is no record (:ref:`ADR-260 <adr-260>`,
 :ref:`ADR-263 <adr-263>`).
 
+.. _administration-tools-closed-tables:
+
+The read tools leave out tables that only administrators manage, for every
+user: each table whose TCA sets ``ctrl.adminOnly``, such as ``sys_template``,
+``sys_workspace`` or ``sys_filemounts``. An extension closes a table of its own
+the same way with a marker in its TCA:
+
+.. code-block:: php
+   :caption: Configuration/TCA/tx_myext_item.php
+
+   'ctrl' => [
+       'EXT' => ['nr_llm' => ['closedForTools' => true]],
+   ],
+
+``create_record_draft``, ``attach_file_to_record`` and
+``set_file_reference_alternative_text`` refuse a table with this marker as well.
+
+The extension setting ``tools.readRecords.allowedTables`` names single closed
+tables that the read tools may read, separated by commas. It is empty by
+default. It gives no user a right: a non-admin still needs ``tables_select`` and
+never reads an ``adminOnly`` table. Password fields are left out in every table,
+and so is the column where TYPO3 keeps the original values for a translation.
+Hidden fields and FlexForm
+fields of an allowed table stay closed. The setting does not open ``be_users``,
+``be_groups``, ``fe_users``, ``fe_groups``, the log, history and index tables,
+``sys_file_storage`` and the tables of nr-llm and nr-vault. Tools made for one
+subject, such as ``get_typoscript`` or ``list_scheduler_tasks``, do not depend
+on it (:ref:`ADR-341 <adr-341>`).
+
 The two tools below are the fullest illustrations of the contract:
 
 ``fetch_logs``
@@ -117,8 +146,9 @@ The remaining tools follow the same pattern:
    Where a file is used: ``sys_file_reference`` rows as ``table:uid
    (field)``, hidden references marked. Soft references (RTE links, plain
    URLs) are not tracked — stated in the output so "no references" is
-   never read as "safe to delete". Non-admins only see references from
-   tables they may read.
+   never read as "safe to delete". A user only sees references from
+   tables they may read. An admin also learns how many references lie in
+   tables the tools do not read.
 
 ``find_missing_files``
    ``sys_file`` records whose physical file is gone (``missing = 1``) —
@@ -156,7 +186,9 @@ The remaining tools follow the same pattern:
    input and text column when the table sets none; on TYPO3 v14 every column
    of a searchable type whose TCA does not set ``'searchable' => false``.
    Returns compact ``table:uid`` hits with a short excerpt around the match.
-   Credential and nr-llm configuration tables are never searched; non-admins
+   Credential and nr-llm configuration tables are never searched, and
+   :ref:`closed tables <administration-tools-closed-tables>` only when the
+   setting names them; non-admins
    are limited to their ``tables_select`` tables and to hits on pages they
    may show.
    With ``include_hidden`` the search also returns hidden records, marked
@@ -172,8 +204,8 @@ The remaining tools follow the same pattern:
 
 ``read_records``
    Generic equality-filtered read of one TCA table — never raw SQL. Fields
-   are validated against the TCA and credential-like columns are silently
-   dropped; the same table gates as ``search_records`` apply. With
+   are validated against the TCA, and credential-like and password columns are
+   silently dropped; the same table gates as ``search_records`` apply. With
    ``include_hidden`` hidden records are returned too, marked ``(hidden)``,
    under the same edit-permission rule as ``search_records``; deleted
    records are never returned.
@@ -181,7 +213,7 @@ The remaining tools follow the same pattern:
 ``get_record_history``
    One record's change history from ``sys_history``, newest first: when,
    which backend user, which action, and per modification the changed
-   fields as old → new values. Values of credential-like fields are never
+   fields as old → new values. Values of credential-like and password fields are never
    rendered — only the fact that they changed. Same table gates as
    ``read_records``, and non-admins additionally need page-show access on
    the record's page.

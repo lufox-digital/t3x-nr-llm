@@ -35,9 +35,9 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
  * column set.
  *
  * Security contract (see {@see ToolInterface} and ADR-042): table access is
- * gated through {@see TableReadAccessService} (sensitive-table denylist for
- * everyone; `tables_select` + `adminOnly` for non-admins, fail-closed
- * without a backend user); credential-ish columns are silently dropped from
+ * gated through {@see TableReadAccessService} (sensitive-table denylist and
+ * closed tables for everyone, ADR-341; `tables_select` for non-admins,
+ * fail-closed without a backend user); closed columns are silently dropped from
  * every field list and filter for every user; default query restrictions
  * keep deleted/hidden/timed rows out; and for non-admins each row's page is
  * checked against the acting user's PAGE_SHOW permission before it egresses.
@@ -151,7 +151,7 @@ final readonly class ReadRecordsTool implements ToolInterface, ToolEffectInterfa
 
         $fields = $this->withLanguageFields($table, $columns, $fields);
 
-        $filters = $this->resolveFilters($columns, $arguments);
+        $filters = $this->resolveFilters($table, $columns, $arguments);
         if ($filters === null) {
             return ToolResult::text('Invalid filter: only existing, non-credential TCA columns with scalar values are allowed.');
         }
@@ -295,7 +295,7 @@ final readonly class ReadRecordsTool implements ToolInterface, ToolEffectInterfa
                 continue;
             }
 
-            if ($this->tableAccess->isSensitiveField($field)) {
+            if ($this->tableAccess->isClosedField($table, $field)) {
                 continue;
             }
 
@@ -336,7 +336,7 @@ final readonly class ReadRecordsTool implements ToolInterface, ToolEffectInterfa
                     continue;
                 }
 
-                if ($this->tableAccess->isSensitiveField($field)) {
+                if ($this->tableAccess->isClosedField($table, $field)) {
                     continue;
                 }
 
@@ -351,13 +351,13 @@ final readonly class ReadRecordsTool implements ToolInterface, ToolEffectInterfa
             $definition = is_array($tca[$table] ?? null) ? $tca[$table] : [];
             $ctrl       = is_array($definition['ctrl'] ?? null) ? $definition['ctrl'] : [];
             $label      = self::toStr($ctrl['label'] ?? '');
-            if ($label !== '' && isset($columns[$label]) && !$this->tableAccess->isSensitiveField($label)) {
+            if ($label !== '' && isset($columns[$label]) && !$this->tableAccess->isClosedField($table, $label)) {
                 $fields[] = $label;
             }
 
             foreach (explode(',', self::toStr($ctrl['label_alt'] ?? '')) as $alt) {
                 $alt = trim($alt);
-                if ($alt !== '' && isset($columns[$alt]) && !$this->tableAccess->isSensitiveField($alt)) {
+                if ($alt !== '' && isset($columns[$alt]) && !$this->tableAccess->isClosedField($table, $alt)) {
                     $fields[] = $alt;
                 }
             }
@@ -380,7 +380,7 @@ final readonly class ReadRecordsTool implements ToolInterface, ToolEffectInterfa
      *
      * @return array<string, int|string>|null
      */
-    private function resolveFilters(array $columns, array $arguments): ?array
+    private function resolveFilters(string $table, array $columns, array $arguments): ?array
     {
         $filters = [];
 
@@ -403,7 +403,7 @@ final readonly class ReadRecordsTool implements ToolInterface, ToolEffectInterfa
                 }
 
                 $field = trim(self::toStr($field));
-                if ($field === '' || $this->tableAccess->isSensitiveField($field)) {
+                if ($field === '' || $this->tableAccess->isClosedField($table, $field)) {
                     return null;
                 }
 

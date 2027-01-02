@@ -1263,6 +1263,10 @@
                 <source>No table configured.</source>
                 <target>Keine Tabelle konfiguriert.</target>
             </trans-unit>
+            <trans-unit id="task.table.closed">
+                <source>This table is closed for tasks, or the database lists no table under this name. See https://docs.typo3.org/p/netresearch/nr-llm/main/en-us/Configuration/TaskInputs.html</source>
+                <target>Diese Tabelle ist für Aufgaben gesperrt, oder die Datenbank führt keine Tabelle unter diesem Namen. Siehe https://docs.typo3.org/p/netresearch/nr-llm/main/en-us/Configuration/TaskInputs.html</target>
+            </trans-unit>
             <trans-unit id="task.table.readError">
                 <source>Error reading table. See system log for details.</source>
                 <target>Fehler beim Lesen der Tabelle. Details siehe Systemlog.</target>

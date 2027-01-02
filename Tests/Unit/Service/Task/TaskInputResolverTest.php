@@ -427,7 +427,7 @@ final class TaskInputResolverTest extends AbstractUnitTestCase
     }
 
     #[Test]
-    public function tableExcludedByPickerPolicyLogsInfoAndReturnsGenericMessage(): void
+    public function tableExcludedByPickerPolicyLogsInfoAndSaysThatTheTableIsClosed(): void
     {
         $failure = new InvalidArgumentException(
             "Table 'be_groups' is not allowed for record selection",
@@ -461,10 +461,8 @@ final class TaskInputResolverTest extends AbstractUnitTestCase
         self::assertSame($failure, $logged['context']['exception'] ?? null);
         self::assertArrayHasKey('taskUid', $logged['context']);
         self::assertSame('be_groups', $logged['context']['table'] ?? null);
-        self::assertSame(
-            'Error reading table. See system log for details.',
-            $output,
-        );
+        self::assertStringStartsWith('This table is closed for tasks', $output);
+        self::assertStringNotContainsString('not allowed for record selection', $output);
     }
 
     #[Test]
@@ -635,7 +633,7 @@ final class TaskInputResolverTest extends AbstractUnitTestCase
                 Task::INPUT_TABLE,
                 true,
                 $failure,
-                'Error reading table. See system log for details.',
+                'This table is closed for tasks, or the database lists no table under this name. See https://docs.typo3.org/p/netresearch/nr-llm/main/en-us/Configuration/TaskInputs.html',
             ];
         }
     }

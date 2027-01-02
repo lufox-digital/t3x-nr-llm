@@ -13,9 +13,11 @@ use Netresearch\NrLlm\Exception\InvalidArgumentException;
 use Netresearch\NrLlm\Service\Task\RecordTableReader;
 use Netresearch\NrLlm\Tests\Functional\AbstractFunctionalTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Schema\TcaSchemaFactory;
+use TYPO3\CMS\Core\Utility\ArrayUtility;
 
 /**
  * The record-picker read path (schema introspection + fetches) against the
@@ -36,6 +38,9 @@ final class RecordTableReaderTest extends AbstractFunctionalTestCase
             $this->getService(ConnectionPool::class),
             $this->getService(TcaSchemaFactory::class),
         );
+        $categories = $this->getService(ConnectionPool::class)->getConnectionForTable('sys_category');
+        $categories->insert('sys_category', ['uid' => 1, 'pid' => 0, 'title' => 'Fruit', 'description' => 'Kingfisher value', 'l10n_diffsource' => '{"description":"Kingfisher original"}']);
+        $categories->insert('sys_category', ['uid' => 2, 'pid' => 0, 'title' => 'Vegetables', 'description' => 'Kingfisher value']);
     }
 
     #[Test]
@@ -44,8 +49,15 @@ final class RecordTableReaderTest extends AbstractFunctionalTestCase
         $tables = $this->reader->listAllowedTables();
         $names  = array_column($tables, 'name');
 
-        self::assertContains('be_users', $names);
-        self::assertContains('tx_nrllm_task', $names);
+        self::assertContains('sys_category', $names);
+        // adminOnly in TCA, and the log: both can be chosen for a task.
+        self::assertContains('sys_template', $names);
+        self::assertContains('sys_log', $names);
+        // The fixed list of the read tools, and the sessions.
+        foreach (['be_users', 'fe_users', 'sys_file_storage', 'tx_nrllm_task', 'tx_nrvault_secret', 'be_sessions', 'fe_sessions'] as $table) {
+            self::assertNotContains($table, $names);
+        }
+
         // Exact-name exclusions.
         self::assertNotContains('sys_refindex', $names);
         self::assertNotContains('sys_registry', $names);
@@ -98,24 +110,20 @@ final class RecordTableReaderTest extends AbstractFunctionalTestCase
     #[Test]
     public function fetchSampleRecordsReturnsUidAndLabel(): void
     {
-        $this->importFixture('BeUsers.csv');
-
-        $records = $this->reader->fetchSampleRecords('be_users', '', 10);
+        $records = $this->reader->fetchSampleRecords('sys_category', '', 10);
 
         self::assertNotSame([], $records);
         $byUid = array_column($records, 'label', 'uid');
-        self::assertSame('admin', $byUid[1]);
-        self::assertSame('editor', $byUid[2]);
+        self::assertSame('Fruit', $byUid[1]);
+        self::assertSame('Vegetables', $byUid[2]);
     }
 
     #[Test]
     public function fetchSampleRecordsHonorsLimitAndOrdersByUidDescForUidLabel(): void
     {
-        $this->importFixture('BeUsers.csv');
-
         // Passing 'uid' selects only uid, orders uid DESC and uses the uid
         // value itself as the label.
-        $records = $this->reader->fetchSampleRecords('be_users', 'uid', 1);
+        $records = $this->reader->fetchSampleRecords('sys_category', 'uid', 1);
 
         self::assertSame([['uid' => 2, 'label' => '2']], $records);
     }
@@ -123,20 +131,108 @@ final class RecordTableReaderTest extends AbstractFunctionalTestCase
     #[Test]
     public function fetchSampleRecordsFallsBackToUidPlaceholderWithoutLabelField(): void
     {
-        // tx_nrllm_service_usage has no TCA and none of the fallback label
-        // columns, so no label field resolves and the placeholder is used.
-        $connection = $this->getService(ConnectionPool::class)
-            ->getConnectionForTable('tx_nrllm_service_usage');
-        $connection->insert('tx_nrllm_service_usage', [
-            'pid'          => 0,
-            'service_type' => 'completion',
-            'request_date' => 1700000000,
-        ]);
-        $uid = (int) $connection->lastInsertId();
+        // The table has no TCA and none of the fallback label columns, so no
+        // label field resolves and the placeholder is used.
+        $connection = $this->getService(ConnectionPool::class)->getConnectionByName('Default');
+        $connection->executeStatement('CREATE TABLE IF NOT EXISTS test_no_label (uid INT NOT NULL, note VARCHAR(255))');
 
-        $records = $this->reader->fetchSampleRecords('tx_nrllm_service_usage', '', 5);
+        try {
+            $connection->insert('test_no_label', ['uid' => 7, 'note' => 'no label']);
 
-        self::assertSame([['uid' => $uid, 'label' => '[UID ' . $uid . ']']], $records);
+            self::assertSame([['uid' => 7, 'label' => '[UID 7]']], $this->reader->fetchSampleRecords('test_no_label', '', 5));
+        } finally {
+            $connection->executeStatement('DROP TABLE IF EXISTS test_no_label');
+        }
+    }
+
+    /**
+     * @return iterable<string, array{0: string}>
+     */
+    public static function closedTableProvider(): iterable
+    {
+        yield 'backend users' => ['be_users'];
+        yield 'file storages' => ['sys_file_storage'];
+        yield 'a table of this extension' => ['tx_nrllm_task'];
+        yield 'the vault' => ['tx_nrvault_secret'];
+        yield 'backend sessions' => ['be_sessions'];
+        yield 'frontend sessions' => ['fe_sessions'];
+    }
+
+    #[Test]
+    #[DataProvider('closedTableProvider')]
+    public function closedTableIsRejectedByEveryRead(string $table): void
+    {
+        $reads = [
+            fn (): array => $this->reader->fetchSampleRecords($table, '', 5),
+            fn (): array => $this->reader->loadRecordsByUids($table, [1]),
+            fn (): array => $this->reader->fetchAll($table, 5),
+        ];
+        foreach ($reads as $read) {
+            try {
+                $read();
+                self::fail($table . ' was read');
+            } catch (InvalidArgumentException $e) {
+                self::assertSame(1745430001, $e->getCode());
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{0: string}>
+     */
+    public static function otherSpellingProvider(): iterable
+    {
+        yield 'upper case' => ['BE_USERS'];
+        yield 'qualified with a schema' => ['main.be_users'];
+        yield 'quoted' => ['"be_users"'];
+        yield 'upper case of a table without protection' => ['SYS_CATEGORY'];
+        yield 'an unknown table' => ['tx_myext_unknown'];
+    }
+
+    /**
+     * A database may resolve another spelling to the same table, so only the
+     * name that the database lists is read.
+     */
+    #[Test]
+    #[DataProvider('otherSpellingProvider')]
+    public function otherSpellingOfATableNameIsRejectedByEveryRead(string $table): void
+    {
+        $this->closedTableIsRejectedByEveryRead($table);
+    }
+
+    #[Test]
+    public function logAndAdminOnlyTablesCanBeRead(): void
+    {
+        $this->getService(ConnectionPool::class)->getConnectionForTable('sys_log')->insert('sys_log', ['uid' => 1, 'details' => 'A log entry']);
+        $this->getService(ConnectionPool::class)->getConnectionForTable('sys_template')->insert('sys_template', ['uid' => 1, 'pid' => 1, 'title' => 'A template']);
+
+        self::assertSame('A log entry', $this->reader->fetchAll('sys_log', 5)[0]['details'] ?? null);
+        self::assertSame('A template', $this->reader->fetchAll('sys_template', 5)[0]['title'] ?? null);
+    }
+
+    #[Test]
+    public function passwordColumnIsLeftOutOfEveryRead(): void
+    {
+        self::assertSame('Kingfisher value', $this->reader->fetchAll('sys_category', 5)[0]['description'] ?? null);
+
+        $tca = $GLOBALS['TCA'] ?? null;
+        self::assertIsArray($tca);
+        $GLOBALS['TCA'] = ArrayUtility::setValueByPath($tca, 'sys_category/columns/description/config', ['type' => 'password']);
+
+        foreach ([$this->reader->fetchAll('sys_category', 5), $this->reader->loadRecordsByUids('sys_category', [1])] as $rows) {
+            self::assertSame('Fruit', $rows[0]['title'] ?? null);
+            self::assertArrayNotHasKey('description', $rows[0]);
+            // Holds the original values of all fields, passwords included.
+            self::assertArrayNotHasKey('l10n_diffsource', $rows[0]);
+        }
+
+        foreach (['description', 'Description', 'sys_category.description', 'description AS title'] as $labelField) {
+            self::assertSame(
+                ['[UID 2]', '[UID 1]'],
+                array_column($this->reader->fetchSampleRecords('sys_category', $labelField, 5), 'label'),
+                $labelField,
+            );
+        }
     }
 
     #[Test]
@@ -151,20 +247,18 @@ final class RecordTableReaderTest extends AbstractFunctionalTestCase
     #[Test]
     public function loadRecordsByUidsReturnsFullRowsInAnyOrder(): void
     {
-        $this->importFixture('BeUsers.csv');
-
-        $records = $this->reader->loadRecordsByUids('be_users', [2, 1]);
+        $records = $this->reader->loadRecordsByUids('sys_category', [2, 1]);
 
         self::assertCount(2, $records);
-        $usernames = array_column($records, 'username');
-        sort($usernames);
-        self::assertSame(['admin', 'editor'], $usernames);
+        $titles = array_column($records, 'title');
+        sort($titles);
+        self::assertSame(['Fruit', 'Vegetables'], $titles);
     }
 
     #[Test]
     public function loadRecordsByUidsWithEmptyListShortCircuits(): void
     {
-        self::assertSame([], $this->reader->loadRecordsByUids('be_users', []));
+        self::assertSame([], $this->reader->loadRecordsByUids('sys_category', []));
     }
 
     #[Test]
@@ -178,10 +272,8 @@ final class RecordTableReaderTest extends AbstractFunctionalTestCase
     #[Test]
     public function fetchAllReturnsRowsUpToLimit(): void
     {
-        $this->importFixture('BeUsers.csv');
-
-        self::assertCount(1, $this->reader->fetchAll('be_users', 1));
-        self::assertCount(2, $this->reader->fetchAll('be_users', 10));
+        self::assertCount(1, $this->reader->fetchAll('sys_category', 1));
+        self::assertCount(2, $this->reader->fetchAll('sys_category', 10));
     }
 
     #[Test]
