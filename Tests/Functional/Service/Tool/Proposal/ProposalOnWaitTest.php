@@ -75,6 +75,7 @@ use Netresearch\NrLlm\Service\Tool\Builtin\AskChoiceTool;
 use Netresearch\NrLlm\Service\Tool\Builtin\UpdateContentElementTool;
 use Netresearch\NrLlm\Service\Tool\Builtin\UpdatePageMetadataTool;
 use Netresearch\NrLlm\Service\Tool\EditorActionCatalogue;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalDiscard;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalPublisher;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalRows;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore;
@@ -183,7 +184,7 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
 
         $rows            = new ProposalRows($this->pool, $this->getService(CacheManager::class), new NullLogger());
         $environment     = new WorkerWriteEnvironment($this->getService(LanguageServiceFactory::class));
-        $this->store     = new RecordingProposalStore(new ProposalStore($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger()));
+        $this->store     = new RecordingProposalStore(new ProposalStore($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger(), new ProposalDiscard($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger())));
         $this->publisher = new ProposalPublisher($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger());
         $this->persister = new AgentRunPersister(
             AgentRunRepositoryFactory::create($this->pool, $this->getService(AgentStateCodec::class)),
@@ -321,7 +322,7 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
      */
     public static function reasonsForNoPreview(): iterable
     {
-        $nothing = static function (): void {};
+        $nothing = static fn (): null => null;
         $text    = self::change30();
 
         yield 'a chat in a workspace' => [ProposalRefusal::NOT_LIVE, $nothing, [$text], 0, AiActorContext::backendUser(self::EDITOR, workspaceId: self::WORKSPACE)];
@@ -805,6 +806,41 @@ final class ProposalOnWaitTest extends AbstractFunctionalTestCase
         self::assertSame(self::SECRET, $this->header(self::TEXT));
         self::assertSame('Sub', $this->value('tt_content', 'subheader', ['uid' => self::TEXT]));
         self::assertSame($versions, $this->versions());
+    }
+
+    /**
+     * Nobody can say any more whether the stored proposal is what was shown. The
+     * card comes back without a preview, and approving that card runs the tool.
+     */
+    #[Test]
+    public function aProposalThatCannotBeComparedShowsTheCardAgain(): void
+    {
+        $run      = $this->waiting(self::TEXT);
+        $versions = $this->versions();
+        $this->configure('TYPO3_CONF_VARS', ['SYS' => ['encryptionKey' => 'another key']]);
+
+        self::assertSame(AgentRunOutcome::AWAITING_APPROVAL, $this->decide($run, true)->outcome);
+        $again = $this->stateOf($this->reread($run));
+        self::assertSame(ProposalRefusal::NOT_COMPARABLE->value, $again->proposalLost);
+        self::assertSame(ProposalRefusal::PAGE_OCCUPIED->value, $again->proposalRefusal);
+        self::assertSame('Old 30', $this->header(self::TEXT));
+
+        self::assertSame(AgentRunOutcome::COMPLETED, $this->decide($run, true)->outcome);
+        self::assertSame(self::SECRET, $this->header(self::TEXT));
+        self::assertSame($versions, $this->versions());
+    }
+
+    /**
+     * The end of the run has nothing left to discard after the refusal did.
+     */
+    #[Test]
+    public function aRefusalDiscardsOnce(): void
+    {
+        $run                = $this->waiting(self::TEXT);
+        $this->store->calls = [];
+
+        self::assertSame(AgentRunOutcome::COMPLETED, $this->decide($run, false)->outcome);
+        self::assertSame(['discard'], $this->store->calls);
     }
 
     /**

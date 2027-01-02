@@ -24,13 +24,15 @@ field changes by `update_content_element` and `update_page_metadata` in live cha
   in the middle.
 - **R4 Discard.** The filled column decides, never a setting. The run's user discards. In
   the clean-up command and the purge, core's command line administrator does it when that
-  user cannot. Versions a person changed are kept and the column is cleared.
-  After a store that was cut off, only versions of the record, of its translations and
-  of the file references of both are discarded.
+  user cannot. Versions a person changed are kept and the column is cleared. The run and
+  the versions are locked, compared and removed in one transaction. What stops halfway is
+  taken back.
 - **R5 Clean-up.** `nrllm:agent:reap` discards for ended runs. It leaves runs alone that
   wait, are queued or are running.
-- **R6 Purge.** `nrllm:privacy:purge` discards before it deletes a run, finished or not,
-  and keeps a run whose proposal it could not discard.
+- **R6 Purge.** `nrllm:privacy:purge` discards before it deletes a run, finished or not.
+  The texts of the run are gone at the deadline in every case. Of a run whose proposal it
+  could not discard only the readable note stays, and the command names it. A proposal
+  stored while the purge runs keeps its note, or its store finds no run and leaves nothing.
 - **R7 Before the database update** both commands work as before.
 - **R8 No text** of a proposal is in the column or in a log entry of the store.
 - **R9 Page caches.** Storing and discarding a page flush the entries tagged with it.
@@ -84,9 +86,22 @@ does not offer it.
   least in part, with a partial write. Rows that cannot be read are reported as unknown,
   without a statement about the write.
 
+## Requirements before the first caller
+
+- **R22 Not comparable.** The note names the columns its digests cover and a digest of the
+  encryption key. With another key, or without a noted column, nothing is published and
+  nothing discarded; the versions and the note stay until a person removed the versions.
+  The same holds for what a store left that was cut off before it noted its versions.
+- **R23 A new column** of a table is no edit. A proposal that waits meanwhile is published
+  when the column holds the same in the version and in the live row. Otherwise the card is
+  shown again.
+- **R24 No mail** of the workspace is sent for storing, discarding, publishing or a
+  publication that is taken back, whatever the notification settings say.
+- **R25 Other extensions** see the text when it is stored; the manual says so.
+
 ## Later increments
 
-The six conditions before the first caller; the preview address; the link on the card;
+The preview address; the link on the card;
 the setting, the manual and the release notes. ADR-327 holds the plan.
 
 ## Not included
@@ -101,9 +116,9 @@ the setting, the manual and the release notes. ADR-327 holds the plan.
 | R1 the set | `ProposalStoreTest`: a text element, an element with an image, with a translation, with both, and a page, stored and discarded by a member who is no administrator, reading every versioned table |
 | R2 conditions | `ProposalStoreTest`: one case per reason |
 | R3 all or nothing | `ProposalStoreTest`: a tool that throws after its write, a commit in the middle, a proposal stored at the same moment |
-| R4 discard | `ProposalStoreTest`: a user who left, was disabled or lost the right; a changed version; an unreadable column; a cut-off store beside a person's version |
+| R4 discard | `ProposalStoreTest`: a user who left, was disabled or lost the right; a changed version; an unreadable column; an edit just before the removal and one from a second connection during it; a hook that stops halfway |
 | R5 clean-up | `ProposalStoreTest`: each state a crash can leave; a waiting run, a queued run, a run with a valid lease |
-| R6 purge | `ProposalStoreTest`: a finished and a waiting run, discarded and not discardable |
+| R6 purge | `ProposalStoreTest`: a finished and a waiting run, discarded; and with a deleted workspace, a hook that refuses, another key, a cut-off store and an unreadable note, reading every table of this extension; a store between the choice and the deletion of the runs, and one during it |
 | R7 before the update | `ProposalStoreTest`: the column is missing |
 | R8 no text | `ProposalStoreTest`: the column and every log entry of every case |
 | R9 page caches | `ProposalStoreTest`: the root line cache on the database backend |
@@ -119,4 +134,8 @@ the setting, the manual and the release notes. ADR-327 holds the plan.
 | R19 what was shown | `ProposalPublisherTest`: a live edit and an edit of the version for each kind of record; `ProposalOnWaitTest`: the card after each |
 | R20 all or nothing | `ProposalPublisherTest`: a hook that changes each kind of record, a file reference, one that throws, three lost rights, no transaction; an edit of each row after the comparison, from the same request and from a second connection |
 | R21 not taken back | `ProposalPublisherTest`: a hook that commits before, between and after the versions; a commit that fails with the changes stored, gone and unreadable |
+| R22 not comparable | `ProposalStoreTest`: a column that is gone, another key, no key, a cut-off store with and without an edit; `ProposalPublisherTest` and `ProposalOnWaitTest`: another key |
+| R23 a new column | `ProposalStoreTest`: unused, used in the live record, used in the version; `ProposalPublisherTest`: the same three |
+| R24 no mail | `ProposalSideEffectsTest`: every notification setting on and default recipients set, one case per step |
+| R25 other extensions | `ProposalSideEffectsTest`: a hook that reads the saved record |
 | Final checks | `make gate`; GitHub matrix |

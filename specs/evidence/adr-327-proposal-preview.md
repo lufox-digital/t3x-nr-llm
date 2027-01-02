@@ -187,8 +187,13 @@ after.
 - measured: called with the values of a staged page title, that listener sent
   nothing, because `SiteFinder` found no site for the version's uid. Called for a
   live write, it sent one message. The workspace aspect of the process was live.
-- read: a stage change sends mail where the workspace asks for it:
+- read: a stage change and a publication send mail to the recipients that the command
+  names, and to nobody without one (`StageChangeNotification::notifyStageChange()`, the same
+  at 13.4.42 and 14.3.14):
   [DataHandlerHook.php:269 at 13.4.42](https://github.com/TYPO3/typo3/blob/v13.4.42/typo3/sysext/workspaces/Classes/Hook/DataHandlerHook.php#L269), [:254 at 14.3.12](https://github.com/TYPO3/typo3/blob/v14.3.12/typo3/sysext/workspaces/Classes/Hook/DataHandlerHook.php#L254). Staging changes no stage.
+- measured, both versions: with all notification settings of the workspace on and default
+  recipients set, no step of a proposal sent a mail. When a command named a recipient, or
+  core was changed to use the default recipients, the same test failed.
 
 ## Who sees a stored version
 
@@ -367,7 +372,7 @@ one record. This way is rejected, for the first result below.
 | Several versions of one call | Taken over: a set, see [the versions of one call](#the-versions-of-one-call) |
 | Workspace and whole set in the column, one transaction | Taken over |
 | Clean-up leaves queued runs and runs with a valid lease alone | Taken over: it looks at ended runs only |
-| Purge discards for every run with a filled column | Taken over; a run it cannot discard for is kept |
+| Purge discards for every run with a filled column | Taken over; of a run it cannot discard for only the note is kept |
 | Who discards when the user is gone | The clean-up command, as core's command line administrator |
 | Workspace with stages of its own | Refused, except for owners and administrators |
 | Only a caller that asks | Taken over: the live chat |

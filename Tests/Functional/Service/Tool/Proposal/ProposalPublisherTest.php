@@ -11,8 +11,6 @@ namespace Netresearch\NrLlm\Tests\Functional\Service\Tool\Proposal;
 
 use Closure;
 use Doctrine\DBAL\Exception\DriverException;
-use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
-use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Netresearch\NrLlm\Domain\Enum\ProposalRefusal;
 use Netresearch\NrLlm\Domain\Enum\WriteCompleteness;
 use Netresearch\NrLlm\Domain\Enum\WriteKind;
@@ -23,6 +21,7 @@ use Netresearch\NrLlm\Domain\ValueObject\ToolCall;
 use Netresearch\NrLlm\Service\Tool\ActingBackendUserResolver;
 use Netresearch\NrLlm\Service\Tool\ActingBackendUserResolverInterface;
 use Netresearch\NrLlm\Service\Tool\Change\ToolChangeCollector;
+use Netresearch\NrLlm\Service\Tool\Proposal\ProposalDiscard;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalPublisher;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalRows;
 use Netresearch\NrLlm\Service\Tool\Proposal\ProposalStore;
@@ -38,7 +37,6 @@ use RuntimeException;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Cache\Backend\Typo3DatabaseBackend;
 use TYPO3\CMS\Core\Cache\CacheManager;
-use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\DataHandling\History\RecordHistoryStore;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 
@@ -87,7 +85,7 @@ final class ProposalPublisherTest extends AbstractFunctionalTestCase
 
         $rows        = new ProposalRows($this->pool, $this->getService(CacheManager::class), new NullLogger());
         $environment = new WorkerWriteEnvironment($this->getService(LanguageServiceFactory::class));
-        $this->store = new ProposalStore($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger());
+        $this->store = new ProposalStore($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger(), new ProposalDiscard($this->pool, new ActingBackendUserResolver(), $environment, $rows, new NullLogger()));
         $resolver    = new class (new ActingBackendUserResolver(), function (): void {
             if ($this->resolved instanceof Closure) {
                 ($this->resolved)();
@@ -205,6 +203,67 @@ final class ProposalPublisherTest extends AbstractFunctionalTestCase
         yield 'note of a store that was cut off' => ['tt_content', self::TEXT, static function (self $test): void {
             $test->change('tx_nrllm_agentrun', ['proposal' => (new StoredProposal(self::WORKSPACE, 'tt_content', self::TEXT, 2))->toJson()], ['uid' => self::RUN]);
         }, ProposalRefusal::REPLACED, 'replaced'];
+    }
+
+    /**
+     * An update adds a column while a proposal waits. Then exactly what was
+     * shown goes live, or the card is shown again.
+     *
+     * @param array<string, int> $edited the row somebody used the new column in
+     */
+    #[Test]
+    #[DataProvider('usesOfAnAddedColumn')]
+    public function aColumnThatAnUpdateAddedDoesNotGoLiveUnseen(array $edited, ?ProposalRefusal $cause): void
+    {
+        $before = $this->liveRows();
+        $this->storeProposal('tt_content', self::IMAGE);
+        $connection = $this->pool->getConnectionForTable('tt_content');
+        $connection->executeStatement("ALTER TABLE tt_content ADD COLUMN tx_test_new varchar(100) DEFAULT '' NOT NULL");
+        try {
+            if ($edited !== []) {
+                $this->change('tt_content', ['tx_test_new' => 'Used'], $edited);
+            }
+
+            $live = $this->liveRows();
+
+            self::assertSame($cause, $this->publisher->lost(self::RUN));
+            $result = $this->publisher->publish(self::RUN, $this->callFor('tt_content', self::IMAGE));
+
+            self::assertSame($cause instanceof ProposalRefusal, $result->isError, $result->content);
+            if ($cause instanceof ProposalRefusal) {
+                self::assertSame($live, $this->liveRows());
+            } else {
+                $before['tt_content:31']['header'] = self::SECRET;
+                self::assertSame($this->plain($before), $this->plain(array_map(static fn (array $row): array => array_diff_key($row, ['tx_test_new' => 0]), $this->liveRows())));
+            }
+        } finally {
+            $connection->executeStatement('ALTER TABLE tt_content DROP COLUMN tx_test_new');
+        }
+    }
+
+    /**
+     * @return iterable<string, array{array<string, int>, ?ProposalRefusal}>
+     */
+    public static function usesOfAnAddedColumn(): iterable
+    {
+        yield 'nobody used it' => [[], null];
+        yield 'an editor used it in the live record' => [['uid' => self::IMAGE], ProposalRefusal::LIVE_CHANGED];
+        yield 'a member used it in the version' => [['t3ver_oid' => self::IMAGE], ProposalRefusal::VERSION_CHANGED];
+    }
+
+    #[Test]
+    public function whatCannotBeComparedIsNotPublished(): void
+    {
+        $this->storeProposal('tt_content', self::IMAGE);
+        $live = $this->liveRows();
+        $this->configure('TYPO3_CONF_VARS', ['SYS' => ['encryptionKey' => 'another key']]);
+
+        self::assertSame(ProposalRefusal::NOT_COMPARABLE, $this->publisher->lost(self::RUN));
+        $result = $this->publisher->publish(self::RUN, $this->callFor('tt_content', self::IMAGE));
+
+        self::assertTrue($result->isError);
+        self::assertStringContainsString('cannot be compared', $result->content);
+        self::assertSame($live, $this->liveRows());
     }
 
     /**
@@ -491,23 +550,6 @@ final class ProposalPublisherTest extends AbstractFunctionalTestCase
 
         self::assertStringContainsString(self::IN_PART, $this->publisher->publish(self::RUN, $this->callFor('pages', 2))->content);
         self::assertFalse($cache->has('below'));
-    }
-
-    private function anotherConnection(): Connection
-    {
-        $database    = $this->configure('TYPO3_CONF_VARS', [])['DB'] ?? null;
-        $connections = is_array($database) ? ($database['Connections'] ?? null) : null;
-        self::assertIsArray($connections);
-        $this->configure('TYPO3_CONF_VARS', ['DB' => ['Connections' => ['Other' => $connections['Default']]]]);
-        $other    = $this->pool->getConnectionByName('Other');
-        $platform = $other->getDatabasePlatform();
-        $other->executeStatement(match (true) {
-            $platform instanceof SQLitePlatform     => 'PRAGMA busy_timeout = 100',
-            $platform instanceof PostgreSQLPlatform => "SET lock_timeout = '1s'",
-            default                                 => 'SET SESSION innodb_lock_wait_timeout = 1',
-        });
-
-        return $other;
     }
 
     private function storeProposal(string $table, int $uid): void

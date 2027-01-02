@@ -33,7 +33,8 @@ Showing the proposal without storing it was examined and is rejected: it wrote
 the proposed page title into a cache that visitors read
 (:ref:`alternatives <adr-327-alternatives>`).
 
-Steps 1 to 3 of the build plan are built. No caller asks for storing yet.
+Steps 1 to 3 of the build plan and the conditions for a caller are built. No
+caller asks for storing yet.
 
 What this record says about TYPO3 and this extension has its file, line and
 version in ``specs/evidence/adr-327-proposal-preview.md``, marked *read* or
@@ -146,13 +147,13 @@ such a proposal no version was left in any versioned table.
 **Storing.** The same tool runs once in the proposal workspace, inside one
 transaction. One new column of the run names the workspace and the record first,
 and then every version of the proposal, each with a keyed digest, and one digest
-of the live rows under them. Nothing is stored either when another proposal
-appeared on the page at the same moment. A value that did not take or an
-unexpected version rolls everything back. The column holds no text. On MySQL and
-MariaDB a hook can commit in the middle; the clean-up then discards what the
-store can have made of the record the column already names: its versions, those
-of its translations and those of the file references of both. Versions of
-anything else on the page stay, and a notice names the run.
+of the live rows under them. With them it notes the names of the columns that
+the digests cover, and one digest that depends on the encryption key alone.
+Nothing is stored either when another proposal appeared on the page at the same
+moment. A value that did not take or an unexpected version rolls everything
+back. The column holds no text. On MySQL and MariaDB a hook can commit in the
+middle, and the process can die then. The column names the record in that case,
+but no digest.
 
 **Preview.** An address of our own shows the page in the proposal workspace, for
 one request. :php:`BackendUserAuthentication::setTemporaryWorkspace()` lets only
@@ -190,6 +191,17 @@ the second comparison finds is the answer of the call. If a live row changed,
 the versions are discarded and the proposal is stored anew. If a person changed
 a version, all of them stay, and the call takes today's path.
 
+**An update between storing and approval.** A new column is a normal case. The
+note names the columns that existed when the proposal was stored, and only those
+are compared, so the proposal is still published or discarded. Publishing writes
+the whole version, so a new column has to hold the same in the version and in
+the live row. If an editor used it in the live record since, the card is shown
+again; if a member used it in the version, the version is theirs. What goes live
+is therefore exactly what was shown, or the card is shown again. If a noted
+column is gone or the encryption key is another one, nothing can be compared.
+Then nothing is published, the versions stay, and the card comes back without a
+preview.
+
 **Discarding.** The filled column decides, never the setting, so switching the
 setting off leaves nothing behind.
 
@@ -199,10 +211,24 @@ setting off leaves nothing behind.
   is gone or no longer a member, it does so as core's command line
   administrator, as core's own publishing command does. It never touches a run
   that waits, is queued or is running.
-- ``nrllm:privacy:purge`` discards before it deletes a run, finished or not, and
-  keeps a run whose proposal it could not discard.
+- One transaction locks the run and the versions, compares them and removes
+  them. What stops halfway is taken back.
+- ``nrllm:privacy:purge`` discards before it deletes a run, finished or not. If
+  that fails, the run is deleted all the same: the texts of a run are gone at
+  the deadline in every case. Only the note stays, with the workspace, the
+  record, the versions and their keyed digests, and the command names it until
+  a later run can discard the versions. A note that cannot be read goes with
+  the run, because nobody can say that it holds no text.
 - Both commands work before the database update has added the column.
 - Versions that a person changed since are kept, and the column is cleared.
+- Versions that cannot be compared are kept, and so is the column. The same
+  holds for what a store left that broke off before it noted its versions:
+  no evidence says for certain whether a person edited them, because the history
+  has no entry for a change past the DataHandler. The log and both commands name
+  the run. When a person has removed the versions, the column is cleared.
+- The purge locks the runs before it reads their columns and deletes them in the
+  same transaction. A proposal stored at that moment is seen, or its store finds
+  no run and leaves nothing.
 
 A refusal stands even when discarding fails.
 
@@ -231,13 +257,15 @@ Alternative: show one version only, which needs the overlay of the rejected way.
 Hooks that act before the approval
 ----------------------------------
 
-**Recommended: say it plainly, build nothing.** The manual and the release notes
-of the version that offers the setting say: storing runs the hooks of all
-installed extensions before a person has read the text. Core has no switch that
-keeps foreign hooks out of one write. The Configuration module of EXT:lowlevel
-lists the registered hooks, and the manual says to read that list before naming
-a workspace. Cost: the risk is the administrator's to judge. Alternative: a list
-the administrator confirms, which every extension update would switch off.
+**Recommended: say it plainly, build nothing.** The manual, the text of the
+setting and the release notes of the version that offers it say: other
+extensions that react to a saved record, for example an automatic translation,
+see the text already when it is stored, before the approval. Core has no switch
+that keeps foreign hooks out of one write. The Configuration module of
+EXT:lowlevel lists the registered hooks, and the manual says to read that list
+before naming a workspace. Cost: the risk is the administrator's to judge.
+Alternative: a list the administrator confirms, which every extension update
+would switch off.
 
 Publication by somebody else
 ----------------------------
@@ -481,6 +509,11 @@ changes.
        card. One test per cause of a difference.
      - 1,600
      - access, approval flow, database
+   * - 3a
+     - Six conditions for a caller (:ref:`built
+       <adr-327-before-the-first-caller>`), before anybody asks for storing.
+     - 1,500
+     - access, database, data protection
    * - 4
      - Preview address with both access questions, the header, the key of
        ``stdWrap.cache``. Address and reason in :php:`PendingCallView`, and the
@@ -507,25 +540,33 @@ switch it on.
 
 .. _adr-327-before-the-first-caller:
 
-**Before the first caller.** No code of this or another extension asks for
-storing until these six conditions hold, each with a test that failed before its
-change. They come after step 3 in a pull request of their own, before the
-preview.
+**Before the first caller (step 3a, built).** No code of this or another
+extension asks for storing without these six conditions. Each has a test that
+failed before its change; the mails needed no change, and their test fails when
+a command names a recipient or core sends to default recipients.
 
-- **Purge and store at the same moment.** The privacy purge deletes a run only
-  if its column is still empty when it deletes.
-- **A store that broke off.** A version that a person changed after that stays.
-- **Not comparable is not changed.** A changed or missing encryption key and a
-  new column of a table make every digest differ. That does not count as an edit
-  by a person. A new column after an update is a normal case, so these versions
-  get an end too.
-- **Compare and remove as one.** Discarding locks the rows it compared until they
-  are removed.
-- **Mails.** No mail about a change of the stage or a publication leaves for a
-  proposal that nobody approved or that was taken back.
+- **Purge and store at the same moment.** The purge locks the runs and deletes
+  them in one transaction. Tests:
+  ``aStoreThatCommitsWhileThePurgeRunsKeepsItsNote``,
+  ``nobodyElseStoresWhileThePurgeDeletes``,
+  ``nothingIsStoredForARunThatIsGone``.
+- **A store that broke off.** All it left stays, with the column. Test:
+  ``theVersionsOfACutOffStoreStay``.
+- **Not comparable is not changed.** The column is kept too. A new column of a
+  table is no such case, because only the noted columns are compared. Tests:
+  ``whatCannotBeComparedIsKeptWithItsNote``,
+  ``aColumnThatAnUpdateAddedIsNoEdit``,
+  ``aColumnThatAnUpdateAddedDoesNotGoLiveUnseen``,
+  ``aProposalThatCannotBeComparedShowsTheCardAgain``.
+- **Compare and remove as one.** Tests:
+  ``anEditJustBeforeTheVersionsAreRemovedIsKept``,
+  ``nobodyElseEditsWhatIsBeingRemoved``,
+  ``aDiscardThatStopsHalfwayIsTakenBack``.
+- **Mails.** Core mails only the recipients that a command names, and ours name
+  none. Test: ``noStepOfAProposalSendsAMail``.
 - **The deadline for data protection.** The texts of a run are gone when the
-  retention ends, also when its versions cannot be discarded. Only what is
-  needed to find the versions stays.
+  retention ends, also when its versions cannot be discarded. Test:
+  ``noTextOfARunOutlivesTheDeadline``.
 
 Cards that wait when the update is installed have an empty column and take
 today's path. Installations that name no workspace change nothing.

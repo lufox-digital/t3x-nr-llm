@@ -15,6 +15,7 @@ use Netresearch\NrLlm\Domain\Enum\WriteCompleteness;
 use Netresearch\NrLlm\Domain\ValueObject\AiActorContext;
 use Netresearch\NrLlm\Domain\ValueObject\StoredProposal;
 use Netresearch\NrLlm\Domain\ValueObject\ToolCall;
+use Netresearch\NrLlm\Exception\RuntimeException;
 use Netresearch\NrLlm\Service\Tool\ActingBackendUserResolverInterface;
 use Netresearch\NrLlm\Service\Tool\Builtin\ToolDataHandler;
 use Netresearch\NrLlm\Service\Tool\Scope\AssignmentScopeTransaction;
@@ -25,8 +26,6 @@ use Netresearch\NrLlm\Utility\SafeCastTrait;
 use Psr\Log\LoggerInterface;
 use Throwable;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
-use TYPO3\CMS\Core\Authentication\CommandLineUserAuthentication;
-use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -66,6 +65,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
         private WorkerWriteEnvironment $environment,
         private ProposalRows $proposals,
         private LoggerInterface $logger,
+        private ProposalDiscard $discard,
     ) {}
 
     /**
@@ -98,7 +98,11 @@ final readonly class ProposalStore implements ProposalStoreInterface
             return ProposalRefusal::RECORD;
         }
 
-        $page = $table === 'pages' ? (self::toInt($record['l10n_parent'] ?? 0) ?: $uid) : self::toInt($record['pid'] ?? 0);
+        $page = self::toInt($record['pid'] ?? 0);
+        if ($table === 'pages') {
+            $page = self::toInt($record['l10n_parent'] ?? 0) ?: $uid;
+        }
+
         // The column names one proposal: one an earlier discard left comes first.
         if (!$this->discard($runUid) || !$this->makeRoom($workspace, $page, $actor->backendUserUid)) {
             return ProposalRefusal::PAGE_OCCUPIED;
@@ -148,100 +152,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
 
     public function discard(int $runUid, bool $asAdministrator = false): bool
     {
-        try {
-            return $this->discardNoted($runUid, $asAdministrator);
-        } catch (Throwable $failure) {
-            $this->logger->error('Discarding a proposal failed.', ['run' => $runUid, 'exceptionClass' => $failure::class]);
-
-            return false;
-        }
-    }
-
-    private function discardNoted(int $runUid, bool $asAdministrator): bool
-    {
-        $connection = $this->connectionPool->getConnectionForTable(self::RUNS);
-        if (!self::hasColumn($connection)) {
-            return true;
-        }
-
-        $run  = $connection->select(['be_user', 'proposal'], self::RUNS, ['uid' => $runUid])->fetchAssociative();
-        $json = is_array($run) ? self::toStr($run['proposal'] ?? '') : '';
-        if (!is_array($run) || $json === '') {
-            return true;
-        }
-
-        $proposal = StoredProposal::fromJson($json);
-        if (!$proposal instanceof StoredProposal) {
-            $this->logger->error('The stored proposal of a run cannot be read; its versions stay.', ['run' => $runUid]);
-
-            return false;
-        }
-
-        $versions = $proposal->versions === [] ? $this->ofACutOffStore($proposal, $runUid) : $this->proposals->stillThere($proposal);
-        if (array_filter($versions, fn (array $version): bool => isset($version[3]) && $this->proposals->digest($version[0], $version[1]) !== $version[3]) !== []) {
-            $this->logger->notice('The versions of a proposal were changed by a person and stay.', ['run' => $runUid]);
-            $versions = [];
-        }
-
-        foreach ([$this->owner(self::toInt($run['be_user'] ?? 0), $proposal->workspace), $asAdministrator ? $this->administrator($proposal->workspace) : null] as $user) {
-            if ($versions === [] || !$user instanceof BackendUserAuthentication) {
-                continue;
-            }
-
-            try {
-                $this->environment->around($user, fn () => $this->discardVersions($versions, $user));
-            } catch (Throwable $failure) {
-                $this->logger->error('Discarding a proposal failed.', ['run' => $runUid, 'exceptionClass' => $failure::class]);
-            } finally {
-                ToolDataHandler::takeFailures();
-            }
-
-            $versions = array_values(array_filter($versions, fn (array $version): bool => $this->proposals->rows($version[0], [$version[1]]) !== []));
-        }
-
-        if ($versions !== []) {
-            $this->logger->warning('The versions of a proposal could not be discarded.', ['run' => $runUid, 'workspace' => $proposal->workspace, 'versions' => $versions]);
-
-            return false;
-        }
-
-        $connection->update(self::RUNS, ['proposal' => ''], ['uid' => $runUid]);
-        $this->proposals->flush($proposal);
-
-        return true;
-    }
-
-    /**
-     * Discard the proposals of the runs in these states, for the clean-up
-     * command and the privacy purge.
-     *
-     * @param list<string> $statuses
-     *
-     * @return array{int, int} runs whose proposal is gone, runs whose proposal stayed
-     */
-    public function discardOfRuns(array $statuses, ?int $createdBefore = null): array
-    {
-        $connection = $this->connectionPool->getConnectionForTable(self::RUNS);
-        if ($statuses === [] || !self::hasColumn($connection)) {
-            return [0, 0];
-        }
-
-        $query = $connection->createQueryBuilder();
-        $query->select('uid')->from(self::RUNS)->where(
-            $query->expr()->in('status', $query->createNamedParameter($statuses, Connection::PARAM_STR_ARRAY)),
-            $query->expr()->neq('proposal', $query->createNamedParameter('')),
-        )->orderBy('uid');
-        if ($createdBefore !== null) {
-            $query->andWhere($query->expr()->lt('crdate', $query->createNamedParameter($createdBefore, Connection::PARAM_INT)));
-        }
-
-        $gone   = 0;
-        $stayed = 0;
-        foreach ($query->executeQuery()->fetchFirstColumn() as $uid) {
-            $this->discard(self::toInt($uid), true) ? ++$gone : ++$stayed;
-        }
-
-        return [$gone, $stayed];
+        return $this->discard->discard($runUid, $asAdministrator);
     }
 
     /**
@@ -296,7 +207,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
             return ProposalRefusal::PUBLISH_STAGE;
         }
 
-        $user = $this->owner($actor->backendUserUid, $workspace);
+        $user = $this->users->resolve(AiActorContext::backendUser($actor->backendUserUid, workspaceId: $workspace));
         if (!$user instanceof BackendUserAuthentication) {
             return ProposalRefusal::MEMBER;
         }
@@ -327,7 +238,7 @@ final readonly class ProposalStore implements ProposalStoreInterface
         $fields = $call->arguments['fields'] ?? array_diff_key($call->arguments, ['uid' => true]);
         $copies = $this->unchangedTranslations($proposal, $made, is_array($fields) ? array_map(strval(...), array_keys($fields)) : []);
         if ($copies !== []) {
-            $this->discardVersions($copies, $user);
+            $this->discard->discardVersions($copies, $user);
             $made = array_diff_key($this->proposals->versionsIn($proposal->workspace), $before);
         }
 
@@ -349,18 +260,17 @@ final readonly class ProposalStore implements ProposalStoreInterface
             return ProposalRefusal::FILE_REFERENCES;
         }
 
-        $noted = [];
-        foreach ($versions as [$table, $version, $liveUid]) {
-            $noted[] = [$table, $version, $liveUid, (string) $this->proposals->digest($table, $version)];
-        }
+        $rows    = $this->proposals->under($versions, 1);
+        $columns = $this->proposals->columnsOf($versions, $rows);
+        $noted   = array_map(fn (array $version, array $row): array => [...$version, (string) $this->proposals->digestOf($version[0], $row, $columns)], $versions, $rows);
 
         // No encryption key, no digest: nothing could be compared later.
-        $liveDigest = $this->proposals->liveDigest($noted);
+        $liveDigest = $this->proposals->liveDigest($versions, $this->proposals->under($versions, 2), $columns);
         if ($liveDigest === null) {
             return ProposalRefusal::FAILED;
         }
 
-        return new StoredProposal($proposal->workspace, $proposal->table, $proposal->uid, $proposal->page, $noted, $liveDigest);
+        return new StoredProposal($proposal->workspace, $proposal->table, $proposal->uid, $proposal->page, $noted, $liveDigest, $columns, $this->proposals->key());
     }
 
     private function belongs(StoredProposal $proposal, string $table, int $live): bool
@@ -404,25 +314,6 @@ final readonly class ProposalStore implements ProposalStoreInterface
     }
 
     /**
-     * `clearWSID` discards on TYPO3 13.4 and 14.3 alike. One command per
-     * version: a reference is gone once its record is discarded.
-     *
-     * @param list<array{string, int, int}> $versions
-     */
-    private function discardVersions(array $versions, BackendUserAuthentication $user): void
-    {
-        foreach ($versions as [$table, $version]) {
-            if ($this->proposals->rows($table, [$version]) === []) {
-                continue;
-            }
-
-            $dataHandler = GeneralUtility::makeInstance(ToolDataHandler::class);
-            $dataHandler->start([], [$table => [$version => ['version' => ['action' => 'clearWSID']]]], $user);
-            $dataHandler->process_cmdmap();
-        }
-    }
-
-    /**
      * Undo a store that ended without a proposal. On MySQL and MariaDB a hook
      * can commit in the middle; what is there then is discarded by the note.
      */
@@ -436,78 +327,14 @@ final readonly class ProposalStore implements ProposalStoreInterface
             $this->logger->error('A proposal could not be rolled back.', ['run' => $runUid, 'exceptionClass' => $failure::class]);
         }
 
-        $this->discard($runUid);
-    }
-
-    private function owner(int $userUid, int $workspace): ?BackendUserAuthentication
-    {
-        return $this->users->resolve(AiActorContext::backendUser($userUid, workspaceId: $workspace));
-    }
-
-    /**
-     * Core's command line administrator, as `workspace:autopublish` uses it;
-     * null outside the command line.
-     */
-    private function administrator(int $workspace): ?BackendUserAuthentication
-    {
-        if (!Environment::isCli()) {
-            return null;
-        }
-
-        $user = GeneralUtility::makeInstance(CommandLineUserAuthentication::class);
-        $user->authenticate();
-
-        return $user->setTemporaryWorkspace($workspace) ? $user : null;
+        $this->discard->discard($runUid, justStored: true);
     }
 
     private function note(int $runUid, StoredProposal $proposal): void
     {
-        $this->connectionPool->getConnectionForTable(self::RUNS)->update(self::RUNS, ['proposal' => $proposal->toJson()], ['uid' => $runUid]);
-    }
-
-    /**
-     * What a store can have made that was cut off before it noted its
-     * versions: of the record, of its translations and of the file references
-     * of both. Whatever else the page holds is of a person and stays.
-     *
-     * @return list<array{string, int, int}>
-     */
-    private function ofACutOffStore(StoredProposal $proposal, int $runUid): array
-    {
-        $records  = [$proposal->uid, ...$this->translationsOf($proposal)];
-        $onPage   = $this->proposals->versionsOnPage($proposal->workspace, $proposal->page);
-        $versions = array_values(array_filter($onPage, static fn (array $version): bool => $version[0] === $proposal->table && in_array($version[2], $records, true)));
-        // A reference that is new in the workspace can point at the version.
-        $owners = [...$records, ...array_column($versions, 1)];
-        foreach ($onPage as $version) {
-            $uid       = $version[2] ?: $version[1];
-            $reference = $version[0] === self::REFERENCES ? ($this->proposals->rows(self::REFERENCES, [$uid])[$uid] ?? []) : [];
-            if (self::toStr($reference['tablenames'] ?? '') === $proposal->table && in_array(self::toInt($reference['uid_foreign'] ?? 0), $owners, true)) {
-                $versions[] = $version;
-            }
+        // Without a run nothing would ever name the versions.
+        if ($this->connectionPool->getConnectionForTable(self::RUNS)->update(self::RUNS, ['proposal' => $proposal->toJson()], ['uid' => $runUid]) !== 1) {
+            throw new RuntimeException('The run of a proposal is gone.', 1799990244);
         }
-
-        if (count($versions) < count($onPage)) {
-            $this->logger->notice('The page of a proposal that was cut off holds versions of somebody else; they stay.', ['run' => $runUid]);
-        }
-
-        return $versions;
-    }
-
-    /**
-     * @return list<int>
-     */
-    private function translationsOf(StoredProposal $proposal): array
-    {
-        $pointer = $this->proposals->translationPointer($proposal->table);
-        if ($pointer === '') {
-            return [];
-        }
-
-        $query = $this->connectionPool->getQueryBuilderForTable($proposal->table);
-        $query->getRestrictions()->removeAll();
-        $query->select('uid')->from($proposal->table)->where($query->expr()->eq($pointer, $query->createNamedParameter($proposal->uid, Connection::PARAM_INT)));
-
-        return array_map(self::toInt(...), $query->executeQuery()->fetchFirstColumn());
     }
 }

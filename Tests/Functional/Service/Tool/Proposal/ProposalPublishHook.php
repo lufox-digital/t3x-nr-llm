@@ -13,8 +13,8 @@ use Closure;
 use TYPO3\CMS\Core\DataHandling\DataHandler;
 
 /**
- * An extension of the installation that acts when a version is staged or
- * published.
+ * An extension of the installation that acts when a record is saved, or when a
+ * version is staged or published.
  */
 final class ProposalPublishHook
 {
@@ -23,6 +23,29 @@ final class ProposalPublishHook
 
     /** @var (Closure(): void)|null */
     public static ?Closure $staged = null;
+
+    /** @var (Closure(string, array<mixed>): void)|null */
+    public static ?Closure $saved = null;
+
+    /** @var (Closure(): void)|null */
+    public static ?Closure $discarding = null;
+
+    public function processCmdmap_preProcess(string $command, string $table, int|string $id, mixed $value): void
+    {
+        if (self::$discarding instanceof Closure && $command === 'version' && is_array($value) && ($value['action'] ?? '') === 'clearWSID') {
+            (self::$discarding)();
+        }
+    }
+
+    /**
+     * @param array<mixed> $fields
+     */
+    public function processDatamap_afterDatabaseOperations(string $status, string $table, int|string $id, array $fields, DataHandler $dataHandler): void
+    {
+        if (self::$saved instanceof Closure) {
+            (self::$saved)($table, $fields);
+        }
+    }
 
     public function processCmdmap_postProcess(string $command, string $table, int|string $id, mixed $value, DataHandler $dataHandler): void
     {

@@ -24,7 +24,7 @@ use SensitiveParameter;
  */
 final class ProposalStatementHook implements Middleware
 {
-    /** @var (Closure(string): void)|null called before each statement */
+    /** @var (Closure(string): void)|null called before each statement, and with BEGIN before a transaction */
     public static ?Closure $before = null;
 
     public function wrap(Driver $driver): Driver
@@ -38,6 +38,22 @@ final class ProposalStatementHook implements Middleware
                         ProposalStatementHook::before($sql);
 
                         return parent::prepare($sql);
+                    }
+
+                    /**
+                     * DBAL counts the transaction already, so what a test does
+                     * here uses savepoints. It gets a transaction of its own,
+                     * which is committed before the one that was asked for.
+                     */
+                    public function beginTransaction(): void
+                    {
+                        if (ProposalStatementHook::$before instanceof Closure) {
+                            parent::beginTransaction();
+                            ProposalStatementHook::before('BEGIN');
+                            parent::commit();
+                        }
+
+                        parent::beginTransaction();
                     }
 
                     public function query(string $sql): Result

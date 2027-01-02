@@ -102,19 +102,36 @@ final readonly class ProposalRows
         }));
     }
 
-    public function digest(string $table, int $uid): ?string
+    /**
+     * The columns of the tables of these versions that a digest covers. A note
+     * keeps them, because an update can add a column to a table while a
+     * proposal waits.
+     *
+     * @param list<array{0: string, 1: int, 2: int, 3?: string}> $versions
+     * @param list<array<string, mixed>>                         $rows     of the versions
+     *
+     * @return array<string, list<string>>
+     */
+    public function columnsOf(array $versions, array $rows): array
     {
-        return $this->digestOf($table, $this->rows($table, [$uid])[$uid] ?? []);
+        $columns = [];
+        foreach ($versions as $position => [$table]) {
+            $columns[$table] = array_values(array_diff(array_keys($rows[$position]), self::NOT_COMPARED));
+        }
+
+        return $columns;
     }
 
     /**
-     * The keyed digest of a whole row, so any edit of it shows.
+     * The keyed digest of a row, so any edit of these columns shows. A column
+     * that is gone counts as one that differs.
      *
-     * @param array<string, mixed> $row
+     * @param array<string, mixed>        $row
+     * @param array<string, list<string>> $columns by table
      */
-    public function digestOf(string $table, array $row): ?string
+    public function digestOf(string $table, array $row, array $columns): ?string
     {
-        return KeyedDigest::of(self::DIGEST, [$table, array_diff_key($row, array_flip(self::NOT_COMPARED))]);
+        return KeyedDigest::of(self::DIGEST, [$table, array_intersect_key($row, array_flip($columns[$table] ?? []))]);
     }
 
     /**
@@ -122,13 +139,67 @@ final readonly class ProposalRows
      * encryption key, because nothing could be compared then.
      *
      * @param list<array{0: string, 1: int, 2: int, 3?: string}> $versions
-     * @param list<array<string, mixed>>|null                    $live     the live rows, when they are read already
+     * @param list<array<string, mixed>>                         $live
+     * @param array<string, list<string>>                        $columns
      */
-    public function liveDigest(array $versions, ?array $live = null): ?string
+    public function liveDigest(array $versions, array $live, array $columns): ?string
     {
-        $live ??= $this->under($versions, 2);
+        return KeyedDigest::of(self::DIGEST, array_map(fn (array $version, array $row): ?string => $this->digestOf($version[0], $row, $columns), $versions, $live));
+    }
 
-        return KeyedDigest::of(self::DIGEST, array_map(fn (array $version, array $row): ?string => $this->digestOf($version[0], $row), $versions, $live));
+    /**
+     * Equal for as long as the encryption key is the same; '' without one.
+     */
+    public function key(): string
+    {
+        return KeyedDigest::of(self::DIGEST, 'the encryption key') ?? '';
+    }
+
+    /**
+     * Whether a digest that differs means an edit: the encryption key is the
+     * one of the note, and no column it covers is gone.
+     *
+     * @param list<array{0: string, 1: int, 2: int, 3?: string}> $versions
+     * @param list<array<string, mixed>>                         $rows     of the versions, empty for one that is gone
+     */
+    public function isComparable(StoredProposal $proposal, array $versions, array $rows): bool
+    {
+        foreach ($versions as $position => [$table]) {
+            if ($rows[$position] !== [] && (!isset($proposal->columns[$table]) || array_diff($proposal->columns[$table], array_keys($rows[$position])) !== [])) {
+                return false;
+            }
+        }
+
+        return hash_equals($proposal->key, $this->key());
+    }
+
+    /**
+     * Whether a person changed a version since it was stored. In a column that
+     * an update added since, a value counts that is neither empty nor the one
+     * of the live row, so the default of a new column is no edit.
+     *
+     * @param array{0: string, 1: int, 2: int, 3?: string} $version
+     * @param array<string, mixed>                         $row
+     * @param array<string, mixed>                         $live
+     */
+    public function wasEdited(StoredProposal $proposal, array $version, array $row, array $live): bool
+    {
+        $added = array_filter($this->added($proposal, $version[0], $row), static fn (string $value): bool => !in_array($value, ['', '0'], true));
+
+        return $this->digestOf($version[0], $row, $proposal->columns) !== ($version[3] ?? '')
+            || array_diff_assoc($added, $this->added($proposal, $version[0], $live)) !== [];
+    }
+
+    /**
+     * What the columns hold that an update added since the note was written.
+     *
+     * @param array<string, mixed> $row
+     *
+     * @return array<string, string>
+     */
+    public function added(StoredProposal $proposal, string $table, array $row): array
+    {
+        return array_map(self::toStr(...), array_diff_key($row, array_flip([...$proposal->columns[$table] ?? [], ...self::NOT_COMPARED])));
     }
 
     /**

@@ -74,6 +74,7 @@ administrators enable tools and groups before they are offered. The
    AssignmentScope
    ReadTools
    WriteTools
+   ProposalPreview
    SiteTools
    ToolNetwork
    ToolSkillPolicy

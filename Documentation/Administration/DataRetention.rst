@@ -145,6 +145,11 @@ approval carries the state needed to resume it, so it is only deleted on the
 ``approval`` window. Give it a longer value than ``agentRun`` if approvers may
 take days.
 
+A run can have stored its proposed change as a version in a workspace
+(:ref:`administration-proposal-preview`). What the purge leaves of such a run
+when the version cannot be discarded is described under
+:ref:`administration-proposal-preview-purge`.
+
 .. _administration-data-retention-purging:
 
 Running the purge
