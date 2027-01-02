@@ -951,6 +951,9 @@
             <trans-unit id="task.table.notConfigured">
                 <source>No table configured.</source>
             </trans-unit>
+            <trans-unit id="task.table.closed">
+                <source>This table is closed for tasks, or the database lists no table under this name. See https://docs.typo3.org/p/netresearch/nr-llm/main/en-us/Configuration/TaskInputs.html</source>
+            </trans-unit>
             <trans-unit id="task.table.readError">
                 <source>Error reading table. See system log for details.</source>
             </trans-unit>

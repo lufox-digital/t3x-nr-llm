@@ -107,7 +107,8 @@ cause and task context are passed to diagnostic logging, while the task
 input receives the generic read-error placeholder rather than private paths
 or exception details. If diagnostic logging itself fails, the placeholder
 is preserved. The same diagnostic containment applies to failed syslog and
-table reads, including record-picker policy rejection.
+table reads. A table that the record-picker policy refuses has a text of its
+own, which says that the table is closed for tasks.
 
 .. _configuration-tasks-placements:
 
